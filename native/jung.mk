@@ -1,3 +1,5 @@
+include check-flint.mk
+
 CXX ?= c++
 CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -Wpedantic
 JUNG ?= build/jung
@@ -16,7 +18,7 @@ JUNG_DEPS := jung.cpp jung_local.hpp jung_series.hpp plane_resolver.hpp common_f
 all: $(JUNG) $(JUNG_LIB)
 $(JUNG_LIB): $(JUNG_DEPS)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell pkg-config --cflags jsoncpp flint) $(HELPER_FLAGS) jung.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell pkg-config --libs jsoncpp flint)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) $(HELPER_FLAGS) jung.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs jsoncpp flint)
 $(JUNG): $(JUNG_DEPS)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell pkg-config --cflags jsoncpp flint) jung.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell pkg-config --libs jsoncpp flint)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) jung.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs jsoncpp flint)

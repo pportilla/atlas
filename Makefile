@@ -1,8 +1,17 @@
 PYTHON ?= python3
 DOCS_OUT ?= build/docs
 
-.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-native-boundary test-gpu test-triton bench docs check-docs clean
+# Keep cleanup, documentation generation and non-FLINT helpers usable before
+# dependencies are installed. Check the whole build before launching submakes.
+FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton bench check-docs check-deps
+ifneq ($(filter $(FLINT_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
+include native/check-flint.mk
+endif
+
+.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton bench docs check-docs clean
 all: ordinary plane jung chain toric newton groebner
+check-deps:
+	@echo "FLINT $(ATLAS_FLINT_VERSION) meets the minimum version $(ATLAS_FLINT_MIN_VERSION)."
 ordinary:
 	$(MAKE) -C native
 plane:

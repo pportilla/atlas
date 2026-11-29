@@ -13,7 +13,7 @@ sudo apt install git build-essential pkg-config python3 libgmp-dev libmpfr-dev \
 pkg-config --modversion flint
 ```
 
-Atlas requires FLINT 3.6 or later. If your distribution supplies an older version, install FLINT 3.6.0, the version tested with Atlas, and check that pkg-config finds it. [FLINT releases](https://flintlib.org/downloads.html) · [FLINT build instructions](https://flintlib.org/doc/guide/getting-started/building.html)
+Atlas requires FLINT 3.6 or later. The `apt` command installs your distribution's version, which may be older; `pkg-config --modversion flint` only reports the version it finds. If that version is too old, install FLINT 3.6.0, the version tested with Atlas. If pkg-config still finds the older installation, set `PKG_CONFIG_PATH` to the directory containing the newer installation's `flint.pc` file and use that environment for the build. [FLINT releases](https://flintlib.org/downloads.html) · [FLINT build instructions](https://flintlib.org/doc/guide/getting-started/building.html)
 
 Clone the repository and compile Atlas.
 
@@ -22,6 +22,10 @@ git clone https://github.com/pportilla/atlas.git
 cd atlas
 make -j4
 ```
+
+`make` automatically checks the FLINT version before starting any compiler jobs, including parallel builds. A missing or older FLINT installation stops the build with a message explaining how to select a supported version. Run `make check-deps` to check FLINT without compiling; set `PKG_CONFIG=/path/to/pkg-config` if you use a different pkg-config executable. `make clean` and `make docs` remain available without FLINT.
+
+After changing the FLINT installation or its selection through pkg-config, run `make clean` before rebuilding so every object uses the selected version.
 
 In this directory, `./atlas` opens the mathematical prompt and `./atlas --help` lists the command-line interfaces. Take the [tour](tour.md) or [run an Atlas script](tutorial/prompt-and-scripts.md#run-or-save-a-calculation).
 

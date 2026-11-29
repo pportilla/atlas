@@ -1,3 +1,5 @@
+include check-flint.mk
+
 CXX ?= c++
 CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -Wpedantic
 PLANE ?= build/plane
@@ -18,7 +20,7 @@ PLANE_INPUTS := plane.cpp plane_resolver.hpp common_field.cpp common_field.hpp a
 all: $(PLANE) $(PLANE_LIB)
 $(PLANE_LIB): $(PLANE_INPUTS)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell pkg-config --cflags jsoncpp flint) $(HELPER_FLAGS) plane.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell pkg-config --libs jsoncpp flint) -lgmpxx -lgmp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) $(HELPER_FLAGS) plane.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs jsoncpp flint) -lgmpxx -lgmp
 $(PLANE): $(PLANE_INPUTS)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell pkg-config --cflags jsoncpp flint) plane.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell pkg-config --libs jsoncpp flint) -lgmpxx -lgmp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) plane.cpp common_field.cpp -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs jsoncpp flint) -lgmpxx -lgmp
