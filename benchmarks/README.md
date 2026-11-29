@@ -44,6 +44,7 @@ Each report identifies the inputs, the check for agreement and the machine and t
 
 - A separate benchmark compares the intrinsic dual complex of the double-quadric surface with and without the canonical divisor labels. [Intrinsic gluing driver](zoo_intrinsic_gluing.py) · [Gluing trials](zoo-intrinsic-gluing-ryzen-6800h.json)
 
+- [Absolute irreducibility of plane curves](absolute_irreducibility.py) times the native test that a resolution sends for a plane equation against Singular's `absFactorize`. The 16 inputs come from the intrinsic resolution of $x^3+(y^3-z^5)^4$: eight equations that split over a quadratic field and eight absolutely irreducible shifts. No same-host Singular timings have been recorded yet. [Inputs](absolute-irreducibility-cases.json) · [Modular rank certificate](../native/resolution-algorithms.md#geometric-component-counts-on-coordinate-plane-curves)
 - [Arithmetic on chart coordinates](resolution-timings.md#arithmetic-on-chart-coordinates) times multiplication on a graph chart and division by an algebraic coefficient.
 - [Canonical blowup stages and centre choices in one native call, before and after](canonical-native-steps.md)
 - [Centre selection and exceptional intersections](canonical-chart-batches.md) and [replay of saved charts](native-resolution-boundary.md) compare the geometry returned by whole CLI runs.

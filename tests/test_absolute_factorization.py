@@ -86,6 +86,17 @@ class AbsoluteFactorizationTests(unittest.TestCase):
         self.assertEqual(result["ring"]["field"]["degree"], 2)
         self.assertEqual([p.total_degree() for p in factors], [2, 2])
 
+    def test_plane_curves_with_wide_coefficients(self):
+        # Both inputs reach the native count of plane absolute factors. The
+        # quadric splits over the field of sqrt(2^798+1). The smooth cubic
+        # stays irreducible over the algebraic closure.
+        wide = 2**400
+        result, factors = self.check_product(("x", "y"), f"x^2+{wide}*x*y-y^2", [1, 1], field_divisor=2)
+        self.assertEqual(result["ring"]["field"]["degree"], 2)
+        self.assertEqual([poly.total_degree() for poly in factors], [1, 1])
+        result, _ = self.check_product(("x", "y"), f"x^3+{wide}*y^3+x*y+1", [1])
+        self.assertEqual(result["ring"]["field"], "QQ")
+
     def test_sextic_changes_no_constant_field(self):
         D, A, B = "(y^3-x^5)", "(y^2-x^3)", "(x^4+y^3)"
         f = f"(z^2-{D})*((z-{A})^2-{D})*((z-{A}-{B})^2-{D})"

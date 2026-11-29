@@ -23,7 +23,11 @@
 #include <flint/fmpz_mpoly.h>
 #include <flint/fmpz_mpoly_factor.h>
 #include <flint/fmpz_mat.h>
+#include <flint/fmpq.h>
 #include <flint/fmpq_mpoly.h>
+#include <flint/nmod.h>
+#include <flint/nmod_mat.h>
+#include <flint/ulong_extras.h>
 #include <sstream>
 
 #include <map>
@@ -713,8 +717,259 @@ Z Euler::from_text(const std::string& input, bool use_lattice) {
     return state.integrate(closed, excluded);
 }
 
-// Nullity of the bounded logarithmic differential equation for a squarefree
-// plane polynomial. Each column is the contribution of one numerator monomial.
+namespace {
+
+struct ModMatrix {
+    nmod_mat_t a;
+    ModMatrix(slong rows, slong cols, ulong p) { nmod_mat_init(a, rows, cols, p); }
+    ~ModMatrix() { nmod_mat_clear(a); }
+    ModMatrix(const ModMatrix&) = delete;
+    ModMatrix& operator=(const ModMatrix&) = delete;
+};
+
+// The bounded logarithmic differential equation of a squarefree plane
+// polynomial f of bidegree (m,n): f(g_y-h_x)-g f_y+h f_x = 0 with
+// deg(g) <= (m-1,n) and deg(h) <= (m,n-1) coordinatewise. Column c holds the
+// image of one numerator monomial, a sum of terms of f with integer factors.
+class LogarithmicSystem {
+public:
+    LogarithmicSystem(const MP& f, int x, int y, long m, long n)
+        : m_(m), n_(n), rows_(4 * m * n), cols_(m * (n + 1) + (m + 1) * n), columns_(cols_) {
+        const slong length = fmpz_mpoly_length(f.p, f.ctx);
+        coefficients_.resize(static_cast<size_t>(length));
+        long exponents[MAX_VARIABLES];
+        for (slong t = 0; t < length; ++t) {
+            fmpz_mpoly_get_term_exp_si(exponents, f.p, t, f.ctx);
+            fmpz* c = &coefficients_[static_cast<size_t>(t)].v;
+            fmpz_mpoly_get_term_coeff_fmpz(c, f.p, t, f.ctx);
+            const long a = exponents[x], b = exponents[y];
+            powers_.emplace_back(a, b);
+            bits_ = std::max<flint_bitcnt_t>(bits_, fmpz_bits(c) + FLINT_BIT_COUNT(static_cast<ulong>(std::max(m, n))));
+            size_t column = 0;
+            for (long i = 0; i < m; ++i)
+                for (long j = 0; j <= n; ++j, ++column)
+                    if (j != b) columns_[column].push_back({(a+i)*2*n+b+j-1, t, j-b});
+            for (long i = 0; i <= m; ++i)
+                for (long j = 0; j < n; ++j, ++column)
+                    if (a != i) columns_[column].push_back({(a+i-1)*2*n+b+j, t, a-i});
+        }
+    }
+
+    // The nullity, which is at least one: (g,h) = (f_x,f_y) is a solution.
+    // Reduction modulo p can only lower the rank. Nullity one modulo p, with
+    // that solution checked exactly, therefore certifies nullity one over Q.
+    // A larger nullity k modulo p is certified by k independent rational
+    // solutions, lifted p-adically from the LU factorization modulo p and
+    // checked exactly. Otherwise the rank is computed exactly over Z.
+    long nullity() const {
+        for (const ulong p : primes()) {
+            ModMatrix matrix(rows_, cols_, p);
+            residues(matrix.a);
+            std::vector<slong> order(static_cast<size_t>(rows_)), pivots(static_cast<size_t>(cols_));
+            const slong rank = nmod_mat_lu_with_pivots(order.data(), pivots.data(), matrix.a);
+            const slong k = cols_ - rank;
+            if (k == 1) {
+                if (gradient_solves()) return 1;
+                break;
+            }
+            if (k < 2 || rank == 0) break;
+            const auto outcome = lift(matrix.a, order, pivots, rank);
+            if (outcome == Lift::certified) return k;
+            if (outcome == Lift::undecided) break;
+            // Unlucky prime: the rank over Q is larger. Try another one.
+        }
+        return exact_nullity();
+    }
+
+private:
+    struct Entry {
+        long row;
+        slong term;
+        long scale;
+    };
+    enum class Lift { certified, unlucky, undecided };
+
+    long m_, n_, rows_, cols_;
+    std::vector<Z> coefficients_;
+    std::vector<std::pair<long, long>> powers_;
+    std::vector<std::vector<Entry>> columns_;
+    flint_bitcnt_t bits_ = 0;  // a bound for the entries of the matrix
+
+    // Word-size primes of 26 bits keep the modular elimination in FLINT's
+    // fastest arithmetic. An unlucky one costs another factorization.
+    static const std::vector<ulong>& primes() {
+        static const std::vector<ulong> list = [] {
+            std::vector<ulong> found{n_nextprime(UWORD(1) << 25, 1)};
+            found.push_back(n_nextprime(found.back(), 1));
+            return found;
+        }();
+        return list;
+    }
+
+    void value(fmpz_t out, const Entry& e) const { fmpz_mul_si(out, &coefficients_[static_cast<size_t>(e.term)].v, e.scale); }
+
+    void residues(nmod_mat_t matrix) const {
+        const nmod_t mod = matrix->mod;
+        std::vector<ulong> reduced;
+        for (const auto& c : coefficients_) reduced.push_back(fmpz_get_nmod(&c.v, mod));
+        for (size_t column = 0; column < columns_.size(); ++column)
+            for (const auto& e : columns_[column]) {
+                ulong scale = static_cast<ulong>(e.scale < 0 ? -e.scale : e.scale) % mod.n;
+                if (e.scale < 0) scale = nmod_neg(scale, mod);
+                ulong& entry = nmod_mat_entry(matrix, e.row, static_cast<slong>(column));
+                entry = nmod_add(entry, nmod_mul(reduced[static_cast<size_t>(e.term)], scale, mod), mod);
+            }
+    }
+
+    // Whether A*D vanishes on the rows with where[row] >= 0 and on the others,
+    // for the n x k integer matrix D stored by rows.
+    std::pair<bool, bool> vanishes(const std::vector<Z>& d, slong k, const std::vector<slong>& where) const {
+        std::vector<Z> image(static_cast<size_t>(rows_ * k));
+        Z entry;
+        for (size_t column = 0; column < columns_.size(); ++column)
+            for (slong c = 0; c < k; ++c) {
+                const fmpz* scale = &d[column * static_cast<size_t>(k) + static_cast<size_t>(c)].v;
+                if (fmpz_is_zero(scale)) continue;
+                for (const auto& e : columns_[column]) {
+                    value(&entry.v, e);
+                    fmpz_addmul(&image[static_cast<size_t>(e.row * k + c)].v, &entry.v, scale);
+                }
+            }
+        bool pivot = true, rest = true;
+        for (long row = 0; row < rows_; ++row)
+            for (slong c = 0; c < k; ++c)
+                if (!fmpz_is_zero(&image[static_cast<size_t>(row * k + c)].v))
+                    (where.empty() || where[static_cast<size_t>(row)] < 0 ? rest : pivot) = false;
+        return {pivot, rest};
+    }
+
+    // (g,h) = (f_x,f_y), a nonzero solution since m > 0.
+    bool gradient_solves() const {
+        std::vector<Z> gradient(static_cast<size_t>(cols_));
+        for (size_t t = 0; t < powers_.size(); ++t) {
+            const auto [a, b] = powers_[t];
+            if (a > 0) fmpz_addmul_si(&gradient[static_cast<size_t>((a-1)*(n_+1)+b)].v, &coefficients_[t].v, a);
+            if (b > 0) fmpz_addmul_si(&gradient[static_cast<size_t>(m_*(n_+1)+a*n_+b-1)].v, &coefficients_[t].v, b);
+        }
+        const auto [pivot, rest] = vanishes(gradient, 1, {});
+        return pivot && rest;
+    }
+
+    // Write A modulo p as P*A = L*U and let B and C be the pivot rows of A at
+    // the r pivot and k nonpivot columns. B is invertible modulo p, hence over
+    // Q, and Dixon's p-adic lifting of B*X = C uses only the factors L and U.
+    // Rational reconstruction gives candidates X = N/d. The columns of D with
+    // d at a nonpivot column and -N at the pivot columns are independent; when
+    // A*D = 0 exactly they certify nullity k. If D annihilates the pivot rows
+    // but not the others, X is the exact solution and p was unlucky.
+    Lift lift(nmod_mat_t factors, const std::vector<slong>& order, const std::vector<slong>& pivots, slong r) const {
+        const ulong p = factors->mod.n;
+        const slong k = cols_ - r;
+        const size_t size = static_cast<size_t>(r * k);
+        std::vector<slong> where(static_cast<size_t>(rows_), -1);
+        for (slong i = 0; i < r; ++i) where[static_cast<size_t>(order[static_cast<size_t>(i)])] = i;
+        nmod_mat_t lower;
+        nmod_mat_window_init(lower, factors, 0, 0, r, r);
+        ModMatrix upper(r, r, p), rhs(r, k, p), middle(r, k, p), digits(r, k, p);
+        for (slong i = 0; i < r; ++i)
+            for (slong j = i; j < r; ++j)
+                nmod_mat_entry(upper.a, i, j) = nmod_mat_entry(factors, i, pivots[static_cast<size_t>(j)]);
+        // B by columns, and the residual, starting from C.
+        std::vector<std::vector<std::pair<slong, Z>>> b(static_cast<size_t>(r));
+        std::vector<Z> residual(size), solution(size);
+        Z entry;
+        for (slong j = 0; j < cols_; ++j) {
+            const slong column = pivots[static_cast<size_t>(j)];
+            for (const auto& e : columns_[static_cast<size_t>(column)]) {
+                const slong i = where[static_cast<size_t>(e.row)];
+                if (i < 0) continue;
+                value(&entry.v, e);
+                if (j < r) b[static_cast<size_t>(j)].emplace_back(i, entry);
+                else fmpz_add(&residual[static_cast<size_t>(i * k + j - r)].v, &residual[static_cast<size_t>(i * k + j - r)].v, &entry.v);
+            }
+        }
+        const flint_bitcnt_t budget = 1024 + 8 * bits_;
+        Z modulus;
+        fmpz_one(&modulus.v);
+        Lift outcome = Lift::undecided;
+        while (fmpz_bits(&modulus.v) < budget) {
+            for (slong i = 0; i < r; ++i)
+                for (slong c = 0; c < k; ++c)
+                    nmod_mat_entry(rhs.a, i, c) = fmpz_fdiv_ui(&residual[static_cast<size_t>(i * k + c)].v, p);
+            nmod_mat_solve_tril(middle.a, lower, rhs.a, 1);
+            nmod_mat_solve_triu(digits.a, upper.a, middle.a, 0);
+            for (slong j = 0; j < r; ++j)
+                for (slong c = 0; c < k; ++c) {
+                    const ulong digit = nmod_mat_entry(digits.a, j, c);
+                    if (!digit) continue;
+                    fmpz_addmul_ui(&solution[static_cast<size_t>(j * k + c)].v, &modulus.v, digit);
+                    for (const auto& [i, v] : b[static_cast<size_t>(j)])
+                        fmpz_submul_ui(&residual[static_cast<size_t>(i * k + c)].v, &v.v, digit);
+                }
+            for (auto& x : residual) fmpz_divexact_ui(&x.v, &x.v, p);
+            fmpz_mul_ui(&modulus.v, &modulus.v, p);
+            outcome = certify(solution, modulus, pivots, r, where);
+            if (outcome != Lift::undecided) break;
+        }
+        nmod_mat_window_clear(lower);
+        return outcome;
+    }
+
+    Lift certify(const std::vector<Z>& solution, const Z& modulus, const std::vector<slong>& pivots, slong r,
+                 const std::vector<slong>& where) const {
+        const slong k = cols_ - r;
+        Z bound, a, numerator, denominator, common;
+        fmpz_fdiv_q_2exp(&bound.v, &modulus.v, 1);
+        fmpz_sqrt(&bound.v, &bound.v);
+        fmpz_one(&common.v);
+        std::vector<Z> numerators(solution.size());
+        for (size_t e = 0; e < solution.size(); ++e) {
+            fmpz_mul(&a.v, &common.v, &solution[e].v);
+            fmpz_smod(&a.v, &a.v, &modulus.v);
+            if (fmpz_cmpabs(&a.v, &bound.v) <= 0) {
+                fmpz_swap(&numerators[e].v, &a.v);
+                continue;
+            }
+            fmpz_mod(&a.v, &a.v, &modulus.v);
+            if (!_fmpq_reconstruct_fmpz(&numerator.v, &denominator.v, &a.v, &modulus.v)) return Lift::undecided;
+            fmpz_mul(&common.v, &common.v, &denominator.v);
+            if (fmpz_cmp(&common.v, &bound.v) > 0) return Lift::undecided;
+            for (size_t earlier = 0; earlier < e; ++earlier)
+                fmpz_mul(&numerators[earlier].v, &numerators[earlier].v, &denominator.v);
+            fmpz_swap(&numerators[e].v, &numerator.v);
+        }
+        std::vector<Z> kernel(static_cast<size_t>(cols_ * k));
+        for (slong c = 0; c < k; ++c) {
+            fmpz_set(&kernel[static_cast<size_t>(pivots[static_cast<size_t>(r + c)] * k + c)].v, &common.v);
+            for (slong i = 0; i < r; ++i)
+                fmpz_neg(&kernel[static_cast<size_t>(pivots[static_cast<size_t>(i)] * k + c)].v,
+                         &numerators[static_cast<size_t>(i * k + c)].v);
+        }
+        const auto [pivot, rest] = vanishes(kernel, k, where);
+        if (!pivot) return Lift::undecided;
+        return rest ? Lift::certified : Lift::unlucky;
+    }
+
+    long exact_nullity() const {
+        fmpz_mat_t matrix;
+        fmpz_mat_init(matrix, rows_, cols_);
+        Z entry;
+        for (size_t column = 0; column < columns_.size(); ++column)
+            for (const auto& e : columns_[column]) {
+                value(&entry.v, e);
+                fmpz_add(fmpz_mat_entry(matrix, e.row, static_cast<slong>(column)),
+                         fmpz_mat_entry(matrix, e.row, static_cast<slong>(column)), &entry.v);
+            }
+        const long count = cols_ - fmpz_mat_rank(matrix);
+        fmpz_mat_clear(matrix);
+        return count;
+    }
+};
+
+}  // namespace
+
+// Number of absolute factors of a squarefree plane polynomial: the nullity of
+// its bounded logarithmic differential equation.
 static long absolute_factors(const MP& f, int x, int y) {
     const auto ctx = f.ctx;
     const long m = fmpz_mpoly_degree_si(f.p, x, ctx);
@@ -722,25 +977,7 @@ static long absolute_factors(const MP& f, int x, int y) {
     if (m == 0 || n == 0) return m + n;
     const long rows = 4 * m * n, cols = m * (n + 1) + (m + 1) * n;
     if (rows > 2000000 / cols) throw Limit("The absolute factor matrix exceeds the exact rank budget.");
-    fmpz_mat_t matrix;
-    fmpz_mat_init(matrix, rows, cols);
-    long exponents[MAX_VARIABLES];
-    Z coefficient;
-    for (slong term = 0; term < fmpz_mpoly_length(f.p, ctx); ++term) {
-        fmpz_mpoly_get_term_exp_si(exponents, f.p, term, ctx);
-        fmpz_mpoly_get_term_coeff_fmpz(&coefficient.v, f.p, term, ctx);
-        const long a = exponents[x], b = exponents[y];
-        long column = 0;
-        for (long i = 0; i < m; ++i)
-            for (long j = 0; j <= n; ++j, ++column)
-                if (j != b) fmpz_addmul_si(fmpz_mat_entry(matrix, (a+i)*2*n+b+j-1, column), &coefficient.v, j-b);
-        for (long i = 0; i <= m; ++i)
-            for (long j = 0; j < n; ++j, ++column)
-                if (a != i) fmpz_addmul_si(fmpz_mat_entry(matrix, (a+i-1)*2*n+b+j, column), &coefficient.v, a-i);
-    }
-    const long count = cols - fmpz_mat_rank(matrix);
-    fmpz_mat_clear(matrix);
-    return count;
+    return LogarithmicSystem(f, x, y, m, n).nullity();
 }
 
 std::pair<long, long> Euler::plane_components(const Poly& equation, int x, int y,

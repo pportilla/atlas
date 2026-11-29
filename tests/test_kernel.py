@@ -120,6 +120,34 @@ class KernelIdealTests(unittest.TestCase):
                 self.assertEqual(kernel.plane_components(*args), expected)
                 self.assertEqual(plane_components_reference(*args), expected)
 
+    def test_geometric_plane_factor_counts_certified_from_modular_ranks(self):
+        # The kernel takes the nullity modulo 2^25+35 or 2^25+41 and certifies
+        # it with exact kernel vectors. Over the first prime the conics below
+        # split into two lines although they are smooth over Q, so the lifted
+        # vectors fail on the remaining rows and the next prime or the exact
+        # rank decides. Wide coefficients need many p-adic lifting steps.
+        p, q = 33554467, 33554473
+        wide = 3*2**400 + 1
+        cases = (
+            (x**2*y + y**3 + x + 1, (1, 1)),
+            (x**2 + y**2, (2, 1)),
+            (x**3 - 2*y**3, (3, 1)),
+            ((x**2 - 2*y**2)*(x*y - 1)*(x**3 - y**2 - 5), (4, 3)),
+            (x**2 - y**2 + p*x, (1, 1)),
+            (x**2 - y**2 + p*q*x, (1, 1)),
+            (x**2 + y**2 + p*q*x*y, (2, 1)),
+        )
+        for f, expected in cases:
+            with self.subTest(f=f):
+                args = ((x, y, z), (2*z, f), (), ())
+                self.assertEqual(kernel.plane_components(*args), expected)
+                self.assertEqual(plane_components_reference(*args), expected)
+        self.assertFalse(sp.sqrt(wide).is_Integer)
+        for f, expected in ((x**2 - wide*y**2, (2, 1)), (x**2 + 2**400*x*y - y**2 + wide*x, (1, 1)),
+                            (x**4 - wide*y**4, (4, 1))):
+            with self.subTest(f=f):
+                self.assertEqual(kernel.plane_components((x, y, z), (2*z, f), (), ()), expected)
+
     def test_saturation_is_the_lexicographic_basis(self):
         cases = [((x, y), (x*y,), x), ((x, y, z), (x*z - y**2, x**3 - y*z), x),
                  ((x, y, z), (x**2*y - z, x*z**2 - y**2, y*z - x), x*y - z),

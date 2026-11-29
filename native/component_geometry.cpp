@@ -10,8 +10,11 @@
 #include <flint/fmpz_vec.h>
 #include <algorithm>
 #include <memory>
+#include <mutex>
 #include <numeric>
+#include <optional>
 #include <set>
+#include <unordered_map>
 
 extern "C" char* atlas_affine(const char*, size_t) noexcept;
 extern "C" char* atlas_ideal(const char*, size_t) noexcept;
@@ -381,7 +384,7 @@ bool quadratic_certificate(const Terms& f, size_t width) {
     return certified;
 }
 
-Json::Value absolute_factor(const Json::Value& q) {
+Json::Value certify_absolute_factor(const Json::Value& q) {
     const size_t n=q["width"].asUInt();
     const bool marked=!q["relation"].isNull();
     const auto input=local::decode_row(q["polynomial"].asString(),n+marked);
@@ -453,6 +456,52 @@ Json::Value absolute_factor(const Json::Value& q) {
         if (!answer.isNull()) return answer;
     }
     return coefficient_test(f,support,relation,effort);
+}
+
+// Resolutions ask again for the same certificates on equal charts. Keep the
+// answers of this process by the complete request. Only true and false are
+// kept: each certifies the geometric factors of the request's polynomial, so
+// an identical request has the same answer. Undecided answers and errors are
+// computed again.
+class CertificateCache {
+public:
+    std::optional<Json::Value> find(const std::string& key) {
+        std::lock_guard<std::mutex> guard(lock_);
+        const auto found = answers_.find(key);
+        if (found == answers_.end()) return std::nullopt;
+        return found->second;
+    }
+    void keep(std::string key, bool answer) {
+        const size_t size = key.size();
+        if (size > BYTES) return;
+        std::lock_guard<std::mutex> guard(lock_);
+        if (answers_.size() >= ENTRIES || bytes_ + size > BYTES) {
+            answers_.clear();
+            bytes_ = 0;
+        }
+        if (answers_.emplace(std::move(key), answer).second) bytes_ += size;
+    }
+    static CertificateCache& shared() {
+        static CertificateCache cache;
+        return cache;
+    }
+
+private:
+    static constexpr size_t ENTRIES = 16384, BYTES = size_t(64) << 20;
+    std::mutex lock_;
+    std::unordered_map<std::string, bool> answers_;
+    size_t bytes_ = 0;
+};
+
+Json::Value absolute_factor(const Json::Value& q) {
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    std::string key = Json::writeString(writer, q);
+    auto& cache = CertificateCache::shared();
+    if (auto known = cache.find(key)) return *known;
+    auto answer = certify_absolute_factor(q);
+    if (answer.isBool()) cache.keep(std::move(key), answer.asBool());
+    return answer;
 }
 
 Json::Value run(const Json::Value& q) {
