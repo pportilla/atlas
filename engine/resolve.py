@@ -718,7 +718,9 @@ def _resolve_polynomial(p, request, start, *, verified=None, notes=None):
             r = resolve_binomial(p,variables,mode,compute=compute)
     except computation_limits() as error:
         diagnostic['fast_path_limit']=str(error)
-    if r is None and native_range and len(variables) == 3:
+    if r is None and native_range and singular and 3 <= len(variables) <= 8:
+        # Central arrangements of rational hyperplanes: the native plane
+        # arrangement charts or the wonderful model, before the general rules.
         from .plane_arrangement import resolve_arrangement
         r = resolve_arrangement(p, variables, mode, verified, bool(selected_zetas(request)))
     if r is None and parallel_search and mode == "embedded" and len(p) <= 3 and len(variables) <= 4:

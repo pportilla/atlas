@@ -74,9 +74,9 @@ class SeparateStrictComponents(unittest.TestCase):
                  ("x*y*z*t*u*(x+y+z+t+u)*(x+2*y+3*z+4*t+5*u)", FIVE, 7, 5),
                  ("x*y*z*t*u*v*(x+y+z+t+u+v)*(x+2*y+3*z+4*t+5*u+6*v)", SIX, 8, -6)]
         # The fan of hyperplanes of the Newton method is the origin blowup
-        # here. When that method declines, the smooth-centre rules blow up
-        # the origin with every plane as a component. Both are compared with
-        # the intersection lattice.
+        # here. When that method and the arrangement construction decline,
+        # the smooth-centre rules blow up the origin with every plane as a
+        # component. Both are compared with the intersection lattice.
         routes = [("hyperplane-arrangement-fan", "E1", {}),
                   ("canonical-blowups", "B1", {"return_value": None})]
         for equation, names, planes, chi in cases:
@@ -86,7 +86,8 @@ class SeparateStrictComponents(unittest.TestCase):
                     request = {"polynomial": equation, "variables": names, "mode": "embedded",
                                "search": "quick", "compute": "cpu", "monodromy": True}
                     if newton:
-                        with patch("engine.newton_backend.resolve_newton", **newton):
+                        with patch("engine.newton_backend.resolve_newton", **newton), \
+                                patch("engine.plane_arrangement.resolve_arrangement", **newton):
                             record = resolve(request)
                     else:
                         record = resolve(request)

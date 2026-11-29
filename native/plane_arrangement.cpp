@@ -4,6 +4,7 @@
 // are ordinary blowups of direction points, with the radial coordinate fixed.
 #include "chart_expr.hpp"
 #include "branch_order.hpp"
+#include "hyperplane_arrangement.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include <array>
@@ -336,31 +337,11 @@ struct Arrangement {
     }
 };
 
-using Factors = std::vector<std::pair<atlas::local::Polynomial, Z>>;
+using Factors = atlas::ArrangementFactors;
 
 Factors rational_hyperplanes(const atlas::local::Polynomial& f, size_t width, int minimum,
                             Q* primitive_unit = nullptr) {
-    if (f.empty())
-        return {};
-    const Z d = atlas::local::total_degree(f.begin()->first);
-    // Bound the number of charts and the size of the expanded chart equations.
-    if (d < minimum || d > 12)
-        return {};
-    for (const auto &term : f)
-        if (atlas::local::total_degree(term.first) != d)
-            return {};
-    auto factors = atlas::primary::factors(f, width, primitive_unit);
-    if (Z(factors.size()) != d)
-        return {};
-    for (const auto &[factor, multiplicity] : factors) {
-        if (multiplicity != 1)
-            return {};
-        for (const auto &[e, c] : factor) {
-            if (atlas::local::total_degree(e) != 1)
-                return {};
-        }
-    }
-    return factors;
+    return atlas::arrangement_hyperplanes(f, width, minimum, primitive_unit);
 }
 
 V analyze_arrangement(const atlas::local::Polynomial& f, const V& names, bool intrinsic, bool nearby) {
@@ -390,6 +371,8 @@ V analyze_arrangement(const atlas::local::Polynomial& f, const V& names, bool in
 }
 
 V resolve_arrangement(const V &request) {
+    if (request["operation"] == "wonderful")
+        return atlas::wonderful_arrangement(request);
     if (request["operation"] == "hyperplanes") {
         std::vector<std::string> names;
         for (const auto& name : request["variables"]) names.push_back(name.asString());
@@ -417,6 +400,30 @@ V resolve_arrangement(const V &request) {
 } // namespace
 
 namespace atlas {
+ArrangementFactors arrangement_hyperplanes(const local::Polynomial& f, size_t width, int minimum,
+                                           mpq_class* primitive_unit) {
+    if (f.empty())
+        return {};
+    const mpz_class d = local::total_degree(f.begin()->first);
+    // Bound the number of charts and the size of the expanded chart equations.
+    if (d < minimum || d > 12)
+        return {};
+    for (const auto &term : f)
+        if (local::total_degree(term.first) != d)
+            return {};
+    auto factors = primary::factors(f, width, primitive_unit);
+    if (mpz_class(factors.size()) != d)
+        return {};
+    for (const auto &[factor, multiplicity] : factors) {
+        if (multiplicity != 1)
+            return {};
+        for (const auto &[e, c] : factor)
+            if (local::total_degree(e) != 1)
+                return {};
+    }
+    return factors;
+}
+
 Json::Value arrangement_nearby_strata(const local::Polynomial& f) {
     return analyze_arrangement(f, {}, false, true);
 }

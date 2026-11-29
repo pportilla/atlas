@@ -65,6 +65,7 @@ general search rejected or left undecided.
 | Smooth projectivized tangent cone | Try the ordinary blowup of the origin. [Ordinary points](../../native/ordinary.cpp) |
 | Diagonal surface or binomial | Try a fan adapted to the diagonal surface, or coordinate blowups for the binomial. [Diagonal surface fans](../../native/toricfan.cpp) · [Binomial charts](../../native/binomial_fan.cpp) |
 | Reduced central arrangement of four to twelve rational planes spanning three coordinates | Blow up the origin. Its exceptional plane carries the projective line arrangement. In embedded mode blow up the strict intersection lines whose directions have at least three incident planes. Intrinsic mode also separates each pair meeting at an ordinary double direction. [Arrangement charts and incidence](../../native/plane_arrangement.cpp) |
+| Reduced central arrangement of up to twelve rational hyperplanes whose normals span four to eight coordinates | Blow up the origin and the strict transforms of the flats of a building set in order of increasing dimension: the irreducible flats in embedded mode, every flat of rank at least two in intrinsic mode, so that the hyperplanes become disjoint smooth sheets. Each chart has coordinates adapted to a nested set of these flats. The dual complex is the nested set complex, and the Euler characteristics of the strata come from Möbius functions of the intersection lattice. In embedded mode Atlas keeps the regular Newton fan when it needs no more charts. Larger models decline. [Wonderful model charts](../../native/hyperplane_arrangement.cpp) · [Method](../../native/resolution-algorithms.md#central-hyperplane-arrangements) |
 
 A surface can have a diagonal Newton face in nonlinear coordinates. For
 `(x+y*z)^2+y^5+z^5`, the solver completes the square and uses the fan of
@@ -101,6 +102,15 @@ For $xyz(x+y)$, three planes meet along the $z$-axis. After blowing up the
 origin, the solver blows up the strict transform of that axis. The three
 planes then meet its exceptional divisor at distinct directions.
 [Four planes with a triple line](https://github.com/pportilla/resolution-zoo/blob/main/records/cone-d4-quartic.json)
+
+In four or more coordinates the same idea uses the wonderful model of De
+Concini and Procesi. For an intrinsic resolution of $xyzt(x+y)$, Atlas blows
+up the origin, the five lines where three or four of the hyperplanes meet,
+and then the eight planes where two or three meet. The strict transforms of
+the five hyperplanes become disjoint, and 69 charts with adapted coordinates
+cover the fibre over the origin. In embedded mode the irreducible flats
+suffice: the origin and the plane $x=y=0$. There the regular Newton fan needs
+only two charts, so Atlas keeps it.
 
 Before committing to point blowups, Atlas classifies the defects on all
 orbits of the candidate fan. A curve of defects rules out isolated point

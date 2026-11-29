@@ -1,0 +1,602 @@
+{
+  "processor": "x86_64",
+  "kernel": "7.0.0-44-generic",
+  "python": "3.14.4",
+  "cpus": 16,
+  "trials": 1,
+  "timeout_s": 60.0,
+  "singular": "unavailable",
+  "conditions": "Fresh Atlas process per trial with both zetas and a quick search, followed by replay of the dual complex and the topological zeta in that process. Singular resolve(ideal(f),\"A\") and zetaDL(re,1,\"local\",\"A\") in characteristic zero, embedded only, timed by rtimer, after the Atlas trials of the same case.",
+  "cases": {
+    "pencil_triple_line": {
+      "equation": "x*y*z*t*(x+y)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 24.94,
+            "status": "resolved",
+            "engine": "hyperplane-arrangement-fan",
+            "charts": 2,
+            "elapsed_ms": 21.273,
+            "complex": "complete",
+            "vertices": 1,
+            "cells": 0,
+            "topological": "-(s - 2)/((s + 1)^3*(3*s + 2))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 2.781,
+            "process_ms": 51.528
+          }
+        ],
+        "median_wall_ms": 24.94
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 21.792,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 69,
+            "elapsed_ms": 18.511,
+            "complex": "complete",
+            "vertices": 39,
+            "cells": 106,
+            "topological": "-(s - 2)/((s + 1)^3*(3*s + 2))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 19.927,
+            "process_ms": 62.511
+          }
+        ],
+        "median_wall_ms": 21.792
+      }
+    },
+    "generic_five": {
+      "equation": "x*y*z*t*(x+y+z+t)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 127.209,
+            "status": "resolved",
+            "engine": "hyperplane-arrangement-fan",
+            "charts": 4,
+            "elapsed_ms": 123.871,
+            "complex": "complete",
+            "vertices": 1,
+            "cells": 0,
+            "topological": "-(s^3 - 2*s^2 + 3*s - 4)/((s + 1)^3*(5*s + 4))",
+            "monodromy": "(1-T^5)",
+            "pole_check": "verified",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 11.918,
+            "process_ms": 164.013
+          }
+        ],
+        "median_wall_ms": 127.209
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 124.341,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 114,
+            "elapsed_ms": 120.831,
+            "complex": "complete",
+            "vertices": 55,
+            "cells": 170,
+            "topological": "-(s^3 - 2*s^2 + 3*s - 4)/((s + 1)^3*(5*s + 4))",
+            "monodromy": "(1-T^5)",
+            "pole_check": "verified",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 41.794,
+            "process_ms": 188.244
+          }
+        ],
+        "median_wall_ms": 124.341
+      }
+    },
+    "two_pencils": {
+      "equation": "x*y*(x+y)*z*t*(z+t)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 49.311,
+            "status": "resolved",
+            "engine": "hyperplane-arrangement-fan",
+            "charts": 4,
+            "elapsed_ms": 46.029,
+            "complex": "complete",
+            "vertices": 2,
+            "cells": 1,
+            "topological": "(s - 2)^2/((s + 1)^2*(3*s + 2)^2)",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 13.445,
+            "process_ms": 86.824
+          }
+        ],
+        "median_wall_ms": 49.311
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 39.947,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 92,
+            "elapsed_ms": 36.917,
+            "complex": "complete",
+            "vertices": 54,
+            "cells": 156,
+            "topological": "(s - 2)^2/((s + 1)^2*(3*s + 2)^2)",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 33.74,
+            "process_ms": 95.736
+          }
+        ],
+        "median_wall_ms": 39.947
+      }
+    },
+    "n07/f4-arrangement-6-1": {
+      "equation": "x*y*z*t*u*(x+y+z+t+u)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3045.587,
+            "status": "resolved",
+            "engine": "hyperplane-arrangement-fan",
+            "charts": 5,
+            "elapsed_ms": 3042.112,
+            "complex": "complete",
+            "vertices": 1,
+            "cells": 0,
+            "topological": "(s^4 - 2*s^3 + 3*s^2 - 4*s + 5)/((s + 1)^4*(6*s + 5))",
+            "monodromy": "1/(1-T^6)",
+            "pole_check": "verified",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 26.906,
+            "process_ms": 3106.343
+          }
+        ],
+        "median_wall_ms": 3045.587
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 3399.752,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 995,
+            "elapsed_ms": 3396.134,
+            "complex": "complete",
+            "vertices": 156,
+            "cells": 1830,
+            "topological": "(s^4 - 2*s^3 + 3*s^2 - 4*s + 5)/((s + 1)^4*(6*s + 5))",
+            "monodromy": "1/(1-T^6)",
+            "pole_check": "verified",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 744.178,
+            "process_ms": 4179.506
+          }
+        ],
+        "median_wall_ms": 3399.752
+      }
+    },
+    "n07/f4-arrangement-7-7": {
+      "equation": "x*y*z*t*u*(x-z-u)*(x-z+t)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3086.24,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 33,
+            "elapsed_ms": 3082.519,
+            "complex": "complete",
+            "vertices": 5,
+            "cells": 10,
+            "topological": "-(2*s^4 - 6*s^3 + 3*s^2 + s - 6)/((s + 1)^4*(3*s + 2)*(4*s + 3))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 18.447,
+            "process_ms": 3138.814
+          }
+        ],
+        "median_wall_ms": 3086.24
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 3457.332,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 1145,
+            "elapsed_ms": 3453.712,
+            "complex": "complete",
+            "vertices": 183,
+            "cells": 2132,
+            "topological": "-(2*s^4 - 6*s^3 + 3*s^2 + s - 6)/((s + 1)^4*(3*s + 2)*(4*s + 3))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 903.018,
+            "process_ms": 4398.952
+          }
+        ],
+        "median_wall_ms": 3457.332
+      }
+    },
+    "n07/f4-arrangement-8-14": {
+      "equation": "x*y*z*t*(z-t+u)*(y+z+u)*(x+y-t)*(x-y+u)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3113.857,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 32,
+            "elapsed_ms": 3110.226,
+            "complex": "complete",
+            "vertices": 6,
+            "cells": 9,
+            "topological": "(360*s^7 + 124*s^6 - 202*s^5 + 154*s^4 - 12*s^3 - 79*s^2 + 202*s + 120)/((s + 1)^4*(3*s + 2)*(4*s + 3)*(5*s + 4)*(8*s + 5))",
+            "monodromy": "1/(1-T^8)^6",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 29.524,
+            "process_ms": 3174.365
+          }
+        ],
+        "median_wall_ms": 3113.857
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 5009.797,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 2803,
+            "elapsed_ms": 5006.124,
+            "complex": "complete",
+            "vertices": 368,
+            "cells": 5268,
+            "topological": "(360*s^7 + 124*s^6 - 202*s^5 + 154*s^4 - 12*s^3 - 79*s^2 + 202*s + 120)/((s + 1)^4*(3*s + 2)*(4*s + 3)*(5*s + 4)*(8*s + 5))",
+            "monodromy": "1/(1-T^8)^6",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 3977.138,
+            "process_ms": 9036.08
+          }
+        ],
+        "median_wall_ms": 5009.797
+      }
+    },
+    "n07/f4-arrangement-8-21": {
+      "equation": "x*y*z*t*(y+t-u)*(x-y+z)*(y+t)*(x-t-u)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3126.711,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 35,
+            "elapsed_ms": 3123.08,
+            "complex": "complete",
+            "vertices": 6,
+            "cells": 11,
+            "topological": "(540*s^8 + 246*s^7 - 644*s^6 - 71*s^5 - 10*s^4 - 381*s^3 + 448*s^2 + 764*s + 240)/((s + 1)^4*(3*s + 2)^2*(4*s + 3)*(5*s + 4)*(8*s + 5))",
+            "monodromy": "1/(1-T^8)^3",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 30.52,
+            "process_ms": 3186.933
+          }
+        ],
+        "median_wall_ms": 3126.711
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 4334.298,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 2144,
+            "elapsed_ms": 4330.752,
+            "complex": "complete",
+            "vertices": 304,
+            "cells": 4102,
+            "topological": "(540*s^8 + 246*s^7 - 644*s^6 - 71*s^5 - 10*s^4 - 381*s^3 + 448*s^2 + 764*s + 240)/((s + 1)^4*(3*s + 2)^2*(4*s + 3)*(5*s + 4)*(8*s + 5))",
+            "monodromy": "1/(1-T^8)^3",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 2594.911,
+            "process_ms": 6969.431
+          }
+        ],
+        "median_wall_ms": 4334.298
+      }
+    },
+    "n07/f4-arrangement-8-40": {
+      "equation": "x*y*z*t*u*(y+z-u)*(z-u)*(y+z)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3056.167,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 45,
+            "elapsed_ms": 3052.5,
+            "complex": "complete",
+            "vertices": 6,
+            "cells": 13,
+            "topological": "(2*s^3 - 2*s^2 - s + 2)/((s + 1)^4*(2*s + 1)*(3*s + 2))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 24.981,
+            "process_ms": 3121.77
+          }
+        ],
+        "median_wall_ms": 3056.167
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "wall_ms": 3345.608,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 926,
+            "elapsed_ms": 3341.96,
+            "complex": "complete",
+            "vertices": 172,
+            "cells": 1868,
+            "topological": "(2*s^3 - 2*s^2 - s + 2)/((s + 1)^4*(2*s + 1)*(3*s + 2))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 640.755,
+            "process_ms": 4029.374
+          }
+        ],
+        "median_wall_ms": 3345.608
+      }
+    },
+    "n07/f5-arrangement-7-1": {
+      "equation": "x*y*z*t*u*v*(x+y+z+t+u+v)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u",
+        "v"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3066.037,
+            "status": "resolved",
+            "engine": "hyperplane-arrangement-fan",
+            "charts": 6,
+            "elapsed_ms": 3062.044,
+            "complex": "complete",
+            "vertices": 1,
+            "cells": 0,
+            "topological": "-(s^5 - 2*s^4 + 3*s^3 - 4*s^2 + 5*s - 6)/((s + 1)^5*(7*s + 6))",
+            "monodromy": "(1-T^7)",
+            "pole_check": "verified",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 29.066,
+            "process_ms": 3126.576
+          }
+        ],
+        "median_wall_ms": 3066.037
+      },
+      "intrinsic": {
+        "samples": [
+          {
+            "timeout_s": 60.0,
+            "process_ms": 60062.929
+          }
+        ],
+        "median_wall_ms": null
+      }
+    },
+    "n07/f5-arrangement-8-5": {
+      "equation": "x*y*z*t*(z-t-u)*(y+t+u)*(x-y+v)*(y-z+v)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u",
+        "v"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3073.643,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 38,
+            "elapsed_ms": 3070.067,
+            "complex": "complete",
+            "vertices": 4,
+            "cells": 7,
+            "topological": "(40*s^6 - 27*s^5 + 12*s^4 + 23*s^3 - 40*s^2 + 59*s + 60)/((s + 1)^5*(4*s + 3)*(5*s + 4)*(7*s + 5))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 42.849,
+            "process_ms": 3147.814
+          }
+        ],
+        "median_wall_ms": 3073.643
+      }
+    },
+    "n07/f5-arrangement-9-14": {
+      "equation": "x*y*z*t*u*(x+t-v)*(z+t-u)*(x+z+v)*(y-z+v)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u",
+        "v"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3106.657,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 63,
+            "elapsed_ms": 3103.029,
+            "complex": "complete",
+            "vertices": 7,
+            "cells": 16,
+            "topological": "-(700*s^8 - 21*s^7 - 339*s^6 + 492*s^5 - 258*s^4 - 21*s^3 + 243*s^2 - 534*s - 360)/(3*(s + 1)^5*(3*s + 2)*(4*s + 3)*(5*s + 4)*(7*s + 5))",
+            "monodromy": "(1-T^9)^5",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 80.303,
+            "process_ms": 3213.777
+          }
+        ],
+        "median_wall_ms": 3106.657
+      }
+    },
+    "n07/f5-arrangement-9-39": {
+      "equation": "x*y*z*t*u*v*(y-u)*(y+u)*(y+u+v)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u",
+        "v"
+      ],
+      "embedded": {
+        "samples": [
+          {
+            "wall_ms": 3058.76,
+            "status": "resolved",
+            "engine": "central-hyperplane-arrangement",
+            "charts": 39,
+            "elapsed_ms": 3055.125,
+            "complex": "complete",
+            "vertices": 4,
+            "cells": 7,
+            "topological": "(4*s^4 - 3*s^3 - 4*s^2 + 3*s + 2)/((s + 1)^5*(2*s + 1)^2*(3*s + 2))",
+            "monodromy": "1",
+            "pole_check": "unresolved",
+            "replayed_complex": true,
+            "replayed_topological": true,
+            "replay_ms": 34.649,
+            "process_ms": 3132.064
+          }
+        ],
+        "median_wall_ms": 3058.76
+      }
+    },
+    "n07/f5-arrangement-7-3": {
+      "equation": "x*y*z*t*u*v*(x+y)",
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "t",
+        "u",
+        "v"
+      ],
+      "intrinsic": {
+        "samples": [
+          {
+            "timeout_s": 60.0,
+            "process_ms": 60033.572
+          }
+        ],
+        "median_wall_ms": null
+      }
+    }
+  }
+}
