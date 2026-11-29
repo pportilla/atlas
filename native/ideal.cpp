@@ -11,6 +11,7 @@
 #include "graph_centre_incidence.hpp"
 #include "graph_regular.hpp"
 #include "local_io.hpp"
+#include "packed_saturation.hpp"
 #include "primary_decomposition.hpp"
 #include "polynomial_graph.hpp"
 #include "smooth_point_order.hpp"
@@ -3573,6 +3574,27 @@ static std::string op_smooth_point(Reader& in) {
     if (!axes.eof() || in.at != in.end) throw std::invalid_argument("Invalid free coordinates.");
     return local::smooth_point_direction_zero(frame, point, poly, coords, in.count(3), degree)
         ? "yes\n" : "unknown\n";
+}
+
+// The rows of "saturate" for callers inside the kernel. Limit marks an input
+// outside the packed range; other errors and deadlines propagate.
+std::optional<local::Basis> packed_saturation(const local::Basis& ideal, const local::Polynomial& by, size_t width) {
+    if (!width || width + 1 > static_cast<size_t>(MAX_VARIABLES)) return std::nullopt;
+    std::string request = "saturate " + std::to_string(width) + ' ' + std::to_string(ideal.size()) + '\n';
+    for (const auto& f : ideal) request += local::encode_row(f) + '\n';
+    request += local::encode_row(by) + '\n';
+    std::string answer;
+    try {
+        Reader in(request.data(), request.size());
+        answer = op_saturate(in);
+    } catch (const Limit&) {
+        return std::nullopt;
+    }
+    local::Basis out;
+    std::istringstream rows(answer);
+    for (std::string line; std::getline(rows, line);)
+        if (!line.empty()) out.push_back(local::decode_row(line, width));
+    return out;
 }
 }  // namespace atlas
 

@@ -107,6 +107,29 @@ class NewtonRepairKernel(unittest.TestCase):
         self.assertIsNone(parent([["1","0"],["-1","1"]],[x/9,-2*y]))
         self.assertIsNone(_repair_geometry("transition",source=source,target=dict(target,names=["Y","X"])))
 
+    def test_marked_field_saturations_in_and_beyond_the_packed_range(self):
+        # Repair components over K=QQ(w), w^2-w+1=0, saturate graph ideals by
+        # their denominators. The answers are reduced lex bases over K,
+        # largest head first; 1/w = 1-w. The packed engine takes the narrow
+        # inputs; a wide exponent or 32 coordinates use the unbounded route.
+        from engine.blowup_ideal import saturate
+        from engine.candidate_field import indexed_field
+        K, w = indexed_field((1, -1, 1), 0)
+        x, y, z = variables = np.symbols("x y z")
+        wide, a = 2**15+5, Fraction(2**97+5, 17)
+        for ideal, by, expected in [
+                ((x*(y-w),), x, (y-w,)),
+                ((x**3*(a*y-w*z),), a*x, (y-w*z/a,)),
+                ((x*(w*y-1),), x, (y+w-1,)),
+                ((x*(y-w*x**2), x*(z-y**2)), x, (x**2+(w-1)*y, y**2-z)),
+                ((x*y-w*x, x*z), x*y, (y-w, z)),
+                ((x*(y-w), y*z), x*z, (1,)),
+                ((y*(x**wide-w),), y, (x**wide-w,)),
+                ((x*(y**wide-w), x*z), x, (y**wide-w, z))]:
+            self.assertEqual(saturate(variables, ideal, by, domain=K), expected)
+        many = np.symbols(" ".join(f"z{i}" for i in range(32)))
+        self.assertEqual(saturate(many, (many[0]*(many[1]-w),), many[0], domain=K), (many[1]-w,))
+
     def test_deleting_sheet_requires_one_irreducible_nonlinear_parameter(self):
         from engine.repair_gluing import _repair_geometry
         x,y,t = variables = np.symbols("x y t")

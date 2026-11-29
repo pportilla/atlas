@@ -1,6 +1,8 @@
 // Standard smooth opens and graph transforms in QQ[x] and K[x], K=QQ[theta]/m.
 // Width and exponents are unbounded by the packed verifier's representation.
+// Saturations over K use the packed engine when they fit in its range.
 #include "local_io.hpp"
+#include "packed_saturation.hpp"
 #include "primary_decomposition.hpp"
 #include "rational_sparse_json.hpp"
 #include <algorithm>
@@ -189,9 +191,17 @@ struct Chart {
             subset.resize(subset.size()-1);
         }
     }
+    // Q[x,theta]/(m) is K[x] and saturation commutes with this quotient, so
+    // both routes saturate (g,m) in Q[x,theta]. Its reduced lex basis, with
+    // theta last, contains m. The packed engine eliminates the inverse of the
+    // pivot in a degree order and then converts to lex, which is much quicker
+    // than the direct lex elimination. Over QQ the callers reach this route
+    // only after the packed operation has declined.
     Basis saturated(const Basis& g,const Polynomial& pivot) const {
         if (pivot.empty()) return {one};
         if (pivot.size()==1 && pivot.begin()->first==Powers(width)) return reduced(g);
+        if (!field.empty())
+            if (auto basis=packed_saturation(lift(g),pivot,width)) return strip(std::move(*basis));
         return strip(primary::saturate_lex(lift(g),pivot,width));
     }
     // On a smooth centre C its irreducible components are disjoint. A

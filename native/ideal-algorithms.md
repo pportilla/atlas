@@ -20,6 +20,8 @@ Many operations reduce to one membership test or one elimination. In the table $
 
 The resolution kernel uses this saturation formula to get a reduced lexicographic basis of $I:f^\infty$. It first eliminates $t$ using a graded order on the original coordinates, then computes the lexicographic basis of the resulting ideal. Uniqueness of the reduced basis gives the same answer as direct lexicographic elimination.
 
+Over a number field $K=\mathbf Q[\theta]/(m)$ the chart kernel saturates $I+(m)$ in $\mathbf Q[x,\theta]$, with $\theta$ the last coordinate. Since $\mathbf Q[x,\theta]/(m)\cong K[x]$ and saturation commutes with this quotient, the reduced lexicographic basis contains $m$ and the remaining rows are the answer over $K$. When the ring with $t$ and $\theta$ and every exponent fit the packed representation, the kernel uses the graded elimination above. Otherwise it eliminates $t$ directly in a lexicographic order with unbounded exponents. Both routes return the same rows. [Chart saturation](graph_wide.cpp) · [Packed saturation](ideal.cpp)
+
 For $g\ne 0$, the division in the formula for $I:(g)$ is exact because every element of $I\cap(g)$ is a multiple of $g$. For $g=0$ the defining condition $ag\in I$ holds for every $a$, so $I:(0)$ is the whole ring.
 
 For a principal monomial divisor $d$, Atlas first attempts exact division of the input generators by $d$. If they all divide, $I=dJ$ and cancellation in the polynomial ring gives $I:(d)=J$. A single reduced basis computation on the quotients gives the result in the requested order. A nonzero remainder sends the original generators through the intersection calculation above. The coefficient of $d$ may be any nonzero rational.

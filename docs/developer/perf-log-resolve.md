@@ -909,3 +909,25 @@ python3 benchmarks/canonical_maximum.py --cpu 14 --reference "$before" --referen
 python3 benchmarks/fallback_resolution.py --cpu 4 --trials 3 --measured-suite benchmarks/fallback-resolution-ryzen-6800h.json.gz --output comparison.json
 python3 benchmarks/fallback_resolution.py --cpu 4 --record-corpus "$before" --replay --output records.json
 ```
+
+## Number-field saturations on Newton repair charts
+
+The reference for these measurements is Atlas `5aa1118` on a Ryzen 7 7800X3D shared with other jobs (load average 30–57 on 16 threads). The intrinsic resolution of `x^3+(y^3-z^5)^4` repairs one degenerate face with point blowups. The geometric components on its charts are defined over `K=QQ(w)`, `w^2-w+1=0`. Each projection saturates a graph ideal by its denominator over `K`. The chart kernel computed these saturations in `QQ[x,w]` with `w^2-w+1` among the generators: it adjoined the inverse of the denominator and computed one lexicographic basis in five variables. Two of the 96 recorded calls took 8.7 s each in a replay and dominated the resolution.
+
+The chart kernel now hands the same ideal to the packed saturation of `ideal.cpp`. That operation eliminates the inverse in a block order and converts the result to the lexicographic order. A modular route inside it is certified. The reduced basis is unique, so both routes return the same rows; the kernel drops `w^2-w+1` from them as before. A constant pivot still gives the reduced basis over `K`. More than 30 coordinates, an exponent or degree above the packed range, or a degree overflow during the computation keeps the original route. [Chart saturation](../../native/graph_wide.cpp) · [Ideal operations](../../native/ideal-algorithms.md#operations-on-ideals)
+
+| Measurement | Reference | Updated |
+| --- | ---: | ---: |
+| Two slowest recorded calls | 8.66 s, 8.68 s | 70 ms, 45 ms |
+| All 96 recorded calls, sum of medians | 17.5 s | 0.12 s |
+| 300 random saturations over five fields | 15.7 s | 0.61 s |
+
+The replies to all 96 recorded calls and to the random saturations were identical byte for byte. End to end, three alternating pairs of fresh `resolve --mode intrinsic --compute cpu --quick --seconds 60 --json` runs gave identical records apart from timing and execution fields. One reference run of the first equation exhausted its 60-second budget and returned an inconclusive record; the other two matched. The table gives median compute times.
+
+| Intrinsic resolution | Charts | Reference | Updated |
+| --- | ---: | ---: | ---: |
+| `x^3+(y^3-z^5)^4` | 101 | 59.8 s | 23.2 s |
+| `x^3+(y^3-z^4)^4` | 97 | 15.8 s | 4.0 s |
+| `x^3+(y^2-z^3)^4` | 87 | 16.0 s | 4.1 s |
+
+The host was heavily loaded, so absolute times are inflated. In an earlier run with less load the first resolution took 14.6 s before and 4.0 s after the change, with the same record. [Kernel and Singular comparison](../../benchmarks/field_saturation.py) times the three slowest recorded calls against `sat` over the same field in Singular. Singular was not installed on the measurement host, so that comparison has not been run yet.
