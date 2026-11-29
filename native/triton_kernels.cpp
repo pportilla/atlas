@@ -6,6 +6,7 @@
 namespace atlas {
 std::string triton_rank_ir(const std::string&, int prime, int rows_block, int cols_block, bool row_basis);
 std::string triton_trace_ir(const std::string&, const std::vector<int>&);
+std::string triton_matrix_ir(const std::string&, const std::vector<int>&);
 
 namespace {
 
@@ -386,6 +387,7 @@ extern "C" char* atlas_triton_ir(const char* input, size_t length) noexcept {
         if (name.rfind("poly_", 0)==0 && parameters.size()==1)
             return copy_text(polynomial_ir(name, parameters[0]));
         if (name.rfind("trace_", 0) == 0) return copy_text(triton_trace_ir(name, parameters));
+        if (name.rfind("modmat_", 0) == 0) return copy_text(triton_matrix_ir(name, parameters));
         if (name == "finite_field_batch" && parameters.size()==3)
             return copy_text(finite_field_ir(parameters[0],parameters[1],parameters[2]));
         if (name == "residue_batch" && parameters.size()==2)

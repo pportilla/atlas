@@ -468,7 +468,7 @@ class JacobianRingTests(unittest.TestCase):
         status, output, error = run_prompt(QUADRIC + "help L1\nhelp jacobian_ring\nquit")
         self.assertEqual((status, error), (0, ""))
         self.assertIn("complete intersection cycle", output)
-        self.assertIn("jacobian_ring(polynomial, *, seconds=None)", output)
+        self.assertIn("jacobian_ring(polynomial, *, seconds=None, compute='auto')", output)
 
 
 def verify_certificate_valid(certificate):

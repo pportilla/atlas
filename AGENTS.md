@@ -56,6 +56,19 @@ Use slower cases to guide optimization and rerun the original cases after
 each change, aiming to beat Singular consistently across the comparison
 suite. Report any remaining slower cases.
 
+## GPU device layers
+
+`native/DEVICE.md` lists every device computation from the runtime up to
+resolution, each with the CPU algorithm it mirrors. When you change an
+algorithm listed there as a host twin, change its device form in the same
+commit, and the reverse. Compute ranks, echelon forms, determinants, null
+spaces and products through `modular::` (`native/device_matrix.hpp`) and
+`rational::` (`native/device_rational.hpp`) instead of calling FLINT
+directly, so that new code inherits the device route and its CPU fallback.
+Emit kernels from C++ with `ttir::Builder`. Accept a device result only when
+its construction is exact or C++ certifies it. Run `make test-triton` and
+`make test-device-parity` after changing either side.
+
 ## Prompt help and public docstrings
 
 Give each new public session function a docstring with a one-sentence first

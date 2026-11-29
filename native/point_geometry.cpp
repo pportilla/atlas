@@ -1,5 +1,6 @@
 // Sparse rational point evaluation, Taylor forms and exact Jacobian row spaces.
 #include "rational_sparse_json.hpp"
+#include "device_rational.hpp"
 #include "local_dimension.hpp"
 #include "local_dimension_graph.hpp"
 #include "local_point_basis.hpp"
@@ -543,9 +544,69 @@ Json::Value row_space(const Matrix& rows, size_t width, const Json::Value& witne
 Json::Value determinant_plan(const Matrix& rows, size_t width);
 Json::Value certified_determinant(const Json::Value& plan, const Json::Value& candidate, size_t n);
 
+// Rows cleared of denominators: A = diag(scale) * integers.
+std::vector<Q> integer_rows(const Matrix& rows, size_t width, fmpz_mat_t integers) {
+    std::vector<Q> scale;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        Z den = 1;
+        for (size_t j = 0; j < width; ++j) den = lcm(den, rows[i][j].get_den());
+        for (size_t j = 0; j < width; ++j) {
+            const Z value = rows[i][j].get_num() * (den / rows[i][j].get_den());
+            fmpz_set_mpz(fmpz_mat_entry(integers, i, j), value.get_mpz_t());
+        }
+        scale.emplace_back(Q(1) / Q(den));
+    }
+    return scale;
+}
+
+// The certified multimodular echelon form from a device batch of primes.
+bool multimodular_pivots(const Matrix& rows, size_t width, Pivots& pivots) {
+    fmpz_mat_t integers;
+    fmpz_mat_init(integers, static_cast<slong>(rows.size()), static_cast<slong>(width));
+    integer_rows(rows, width, integers);
+    bool done = false;
+    if (atlas::rational::offered(integers)) {
+        atlas::rational::Echelon e(0, static_cast<slong>(width));
+        if ((done = atlas::rational::multimodular_echelon(e, integers))) {
+            Z den;
+            fmpz_get_mpz(den.get_mpz_t(), e.den);
+            for (slong k = 0; k < e.rank; ++k) {
+                Row row(width);
+                for (size_t j = 0; j < width; ++j) {
+                    Z value;
+                    fmpz_get_mpz(value.get_mpz_t(), fmpz_mat_entry(e.numerators, k, static_cast<slong>(j)));
+                    row[j] = Q(value, den);
+                    row[j].canonicalize();
+                }
+                pivots.emplace(static_cast<size_t>(e.pivots[static_cast<size_t>(k)]), std::move(row));
+            }
+        }
+    }
+    fmpz_mat_clear(integers);
+    return done;
+}
+
 Q square_determinant(const Matrix& rows) {
     if (rows.empty()) return 1;
     const auto n = rows.size();
+    {
+        fmpz_mat_t integers;
+        fmpz_mat_init(integers, static_cast<slong>(n), static_cast<slong>(n));
+        const auto scale = integer_rows(rows, n, integers);
+        if (atlas::rational::offered(integers)) {
+            fmpz_t det;
+            fmpz_init(det);
+            atlas::rational::det(det, integers);
+            Z value;
+            fmpz_get_mpz(value.get_mpz_t(), det);
+            fmpz_clear(det);
+            fmpz_mat_clear(integers);
+            Q result(value);
+            for (const auto& s : scale) result *= s;
+            return result;
+        }
+        fmpz_mat_clear(integers);
+    }
     fmpq_mat_t matrix;
     fmpq_mat_init(matrix, n, n);
     fmpq_t determinant;
@@ -564,8 +625,10 @@ Json::Value matrix_analysis(Matrix augmented, size_t width, bool solve, const Js
                             const Json::Value& candidate) {
     const auto height = augmented.size();
     Pivots pivots;
-    if (!echelon_rows(pivots, augmented, width+solve, witness)) return {};
-    back_substitute(pivots, width+solve);
+    if (!multimodular_pivots(augmented, width+solve, pivots)) {
+        if (!echelon_rows(pivots, augmented, width+solve, witness)) return {};
+        back_substitute(pivots, width+solve);
+    }
     // The last column can be a pivot precisely when the system is inconsistent.
     const bool inconsistent = solve && pivots.erase(width);
     Json::Value out;

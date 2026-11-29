@@ -3,12 +3,12 @@ DOCS_OUT ?= build/docs
 
 # Keep cleanup, documentation generation and non-FLINT helpers usable before
 # dependencies are installed. Check the whole build before launching submakes.
-FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton bench check-docs check-deps test-cohomology bench-cohomology
+FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton test-device-parity bench check-docs check-deps test-cohomology bench-cohomology
 ifneq ($(filter $(FLINT_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
 include native/check-flint.mk
 endif
 
-.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton bench docs check-docs clean test-cohomology bench-cohomology
+.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton test-device-parity bench docs check-docs clean test-cohomology bench-cohomology
 all: ordinary plane jung chain toric newton groebner
 check-deps:
 	@echo "FLINT $(ATLAS_FLINT_VERSION) meets the minimum version $(ATLAS_FLINT_MIN_VERSION)."
@@ -39,7 +39,16 @@ test-triton: all
 		tests.test_gpu_rank tests.test_gpu_replay tests.test_gpu_resolution \
 		tests.test_gpu_polynomial tests.test_gpu_marked_arithmetic tests.test_gpu_factor_division \
 		tests.test_gpu_crt tests.test_matrix_analysis tests.test_modular_arithmetic tests.test_hensel_factors \
-		tests.test_polynomial_arithmetic_modes tests.test_gpu_finite_fields tests.test_triton_native_ir
+		tests.test_polynomial_arithmetic_modes tests.test_gpu_finite_fields tests.test_triton_native_ir \
+		tests.test_gpu_matrix
+# The device layers of native/DEVICE.md, then the algorithms built on them with every
+# eligible operation forced onto the device. Answers must equal the host's.
+DEVICE_PARITY_TESTS := tests.test_gpu_matrix tests.test_matrix_analysis tests.test_finite_saturation \
+	tests.test_jacobian_ring tests.test_ae_graded tests.test_ae_special tests.test_ae_codimension_interface \
+	tests.test_centre_selection
+test-device-parity: all
+	$(PYTHON) -c 'import sys; from engine.gpu_replay import triton_available; sys.exit(0 if triton_available() else "No usable physical Triton device at the selected index")'
+	ATLAS_DEVICE_MIN_WORK=0 RESOLUTION_GPU_BACKEND=triton $(PYTHON) -m unittest $(DEVICE_PARITY_TESTS)
 # Jacobian rings, cycle classes and certificates: the native module through every public entry point.
 test-cohomology: groebner
 	$(PYTHON) -m unittest tests.test_jacobian_ring tests.test_native_math_boundary.NativeMathBoundaryTests

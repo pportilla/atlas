@@ -20,6 +20,8 @@ The proofs below explain how Atlas constructs the basis and how it checks a basi
 
 <a id="4-the-smooth-locus"></a><a id="41-the-exact-test"></a><a id="42-the-rank-test"></a><a id="43-when-b-is-known"></a><a id="5-charts-of-a-blowup-and-the-verification-of-a-centre"></a><a id="6-what-is-outside-the-kernel"></a><a id="9-operations-for-the-blowups"></a><a id="91-normal-crossings-crossings"></a><a id="92-blowup-of-a-linear-centre-blowup"></a><a id="93-the-step-on-a-smooth-surface-surface"></a><a id="94-euler-characteristics-of-strata-strata-eulercpp"></a><a id="95-affine-chart-maps"></a><a id="ideals-on-an-open-frame-of-the-invariant"></a><a id="chart-partitions-and-coefficient-embeddings"></a><a id="orders-on-a-projective-graph-chart"></a><a id="geometric-component-counts-on-coordinate-plane-curves"></a><a id="weights-on-smooth-local-blowup-charts"></a><a id="local-topological-zeta-reduction"></a><a id="finite-centres-over-the-rationals"></a><a id="common-torus-charts-and-incidence"></a><a id="recovering-omitted-repair-projections"></a><a id="strata-over-a-finite-centre"></a><a id="native-input-arithmetic"></a><a id="sparse-ideal-operations-and-dimension"></a><a id="jets-and-residual-orders"></a><a id="euler-characteristics-on-the-owned-fibre"></a><a id="lattice-volume-and-fan-ownership"></a>
 
+[Device layers](DEVICE.md) lists each GPU computation, from modular linear algebra to resultants, with the CPU algorithm it mirrors and the checks that keep the two in step.
+
 [Resolution and chart algorithms](resolution-algorithms.md) covers smoothness, normal crossings, strict transforms, centre selection, Euler characteristics and incidence on the owned fibre.
 
 ## Basis computation in C++

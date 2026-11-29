@@ -31,6 +31,9 @@ class NativeTritonIR(unittest.TestCase):
         modules.extend(("residue_batch", (action, 128)) for action in range(9))
         modules.extend(("finite_field_batch", (action,2,32)) for action in range(12))
         modules.append(("replay_clear", (256,)))
+        # The device linear-algebra layer, narrow and wide residues (native/DEVICE.md).
+        modules.extend((name, (32, 64, wide)) for name in ("modmat_echelon", "modmat_product", "modmat_gather")
+                       for wide in (0, 1))
         for operation in ("pivot", "axpy", "check", "inverse", "scale"):
             modules.append(("replay_" + operation, (256,)))
         with TemporaryDirectory() as tmp:

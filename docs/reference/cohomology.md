@@ -34,6 +34,8 @@ The hypersurface is smooth exactly when the partial derivatives have no common z
 
 $$\operatorname{Hilb}(R_F, t) = (1 + t + \cdots + t^{d-2})^N, \qquad \dim_{\mathbb Q} R_F = (d-1)^N, \qquad \text{socle degree } N(d-2).$$
 
+Pass `compute="gpu"` to run the ring's modular ranks, determinants and certified echelon forms on the GPU, or `compute="cpu"` to keep them on the CPU. The default `auto` uses the GPU only for very large pieces. The policy chosen when the ring is first prepared applies to all its later steps. `J.execution` records which stages ran on the GPU. [Device layers](../../native/DEVICE.md)
+
 Atlas checks that the leading ideal has this Hilbert series. Otherwise `J.smoothness["singular_locus_dimension"]` gives the projective dimension of the singular locus, read from the same Hilbert series. Graded pieces of a singular hypersurface are still available, but Hodge types, cycle classes and intersection numbers require a smooth one.
 
 ```atlas

@@ -16,6 +16,7 @@
 //
 // A condition is kept as the primitive squarefree polynomial with the same
 // zeros, so that equal conditions are equal polynomials.
+#include "device_rational.hpp"
 #include "euler_lattice.hpp"
 #include "groebner.hpp"
 #include "polynomial_gcd.hpp"
@@ -960,7 +961,7 @@ private:
                 fmpz_add(fmpz_mat_entry(matrix, e.row, static_cast<slong>(column)),
                          fmpz_mat_entry(matrix, e.row, static_cast<slong>(column)), &entry.v);
             }
-        const long count = cols_ - fmpz_mat_rank(matrix);
+        const long count = cols_ - rational::rank(matrix);
         fmpz_mat_clear(matrix);
         return count;
     }

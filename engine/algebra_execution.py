@@ -55,6 +55,10 @@ class _Execution:
         for reason in report.get("fallback_reasons", ()):
             if reason not in self.reasons:
                 self.reasons.append(reason)
+        # Native device stages of nested scopes, merged into this request's scope.
+        for stage in report.get("device_stages", ())[len(previous.get("device_stages", ())):]:
+            details = {key: value for key, value in stage.items() if key not in ("operation", "backend")}
+            self.append(stage["operation"], stage["backend"], details)
         self.previous = report
 
     def report(self):

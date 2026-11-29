@@ -1,4 +1,5 @@
 // Pullbacks, Jacobians and transitions of affine charts over Q. See KERNEL.md §9.5.
+#include "device_resultant.hpp"
 #include "monomial_square.hpp"
 #include "chart_equation.hpp"
 #include "groebner.hpp"
@@ -1183,6 +1184,8 @@ Polynomial resultant(const Polynomial& f, const Polynomial& g, slong v) {
             fmpq_mpoly_neg(value.p, value.p, ring.ctx);
         return value;
     }
+    // The device form: batches of Sylvester determinants (device_resultant.cpp).
+    if (device_algebra::resultant(value.p, f.p, g.p, v, ring.ctx)) return value;
     if (!fmpq_mpoly_resultant(value.p, f.p, g.p, v, ring.ctx))
         throw Limit("FLINT could not compute the polynomial resultant.");
     return value;

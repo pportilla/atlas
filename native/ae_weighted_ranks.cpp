@@ -1,5 +1,7 @@
 #include "ae_weighted_ranks.hpp"
 #include "ae_weighted_quotient.hpp"
+#include "device_matrix.hpp"
+#include "device_rational.hpp"
 #include "small_prime_rank.hpp"
 #include <flint/fmpz.h>
 #include <flint/fmpz_mat.h>
@@ -82,9 +84,9 @@ struct Table {
         nmod_mat_entry(residues,row,col) = mpz_fdiv_ui(value.get_mpz_t(),prime);
     }
     int corank(int rows, int cols) {
-        const slong lower = modular_rank_in_place<prime>(residues);
+        const slong lower = (modular::offered(residues) ? modular::rank(residues) : modular_rank_in_place<prime>(residues));
         if (lower == std::min(rows,cols)) return cols-lower;
-        return cols-fmpz_mat_rank(exact);
+        return cols-rational::rank(exact);
     }
 };
 

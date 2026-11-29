@@ -32,6 +32,12 @@ class MatrixAnalysisTests(unittest.TestCase):
         self.assertEqual(matrix_analysis([[],[]],rhs=[0,1]).solution, ("inconsistent",None))
 
     def test_large_rationals_bad_witness_and_failure_preserves_saved_value(self):
+        # The witness route serves matrices below the multimodular device size.
+        environment = {key: value for key, value in os.environ.items() if key != "ATLAS_DEVICE_MIN_WORK"}
+        with patch.dict(os.environ, environment, clear=True):
+            self._bad_witness_and_failure()
+
+    def _bad_witness_and_failure(self):
         wide = 2**15100+1
         matrix = [[wide,0],[wide,1000000007]]
         exact = matrix_analysis(matrix,rhs=[wide,wide+2*1000000007],compute="cpu")

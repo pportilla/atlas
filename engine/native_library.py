@@ -249,6 +249,8 @@ class _ReplayScope:
         self.trace_unavailable = set()
         self.trace_profiles = {}
         self.interrupted = None
+        # Stages of native device algorithms outside an algebra execution.
+        self.device_stages = []
 
     def settings(self):
         return {"compute": self.compute, "backend": self.backend, "index": self.index}
@@ -293,7 +295,8 @@ class _ReplayScope:
         if self.interrupted is not None:
             raise self.interrupted
         self.collect_cpu()
-        if not self.counts and not self.trace_counts and not self.reasons and not any(self.certification.values()):
+        if (not self.counts and not self.trace_counts and not self.reasons and not any(self.certification.values())
+                and not self.device_stages):
             return None
         backend = next(iter(self.counts), None) if len(self.counts) <= 1 else "mixed"
         data = {"backend": backend,
@@ -309,6 +312,8 @@ class _ReplayScope:
             data["trace"] = {"backends": {key: dict(counts) for key, counts in self.trace_counts.items()}}
         if self.reasons:
             data["fallback_reasons"] = list(self.reasons)
+        if self.device_stages:
+            data["device_stages"] = [dict(stage) for stage in self.device_stages]
         return data
 
     def merge(self, report):
@@ -324,6 +329,7 @@ class _ReplayScope:
             for reason in report.get("fallback_reasons", []):
                 if reason not in self.reasons:
                     self.reasons.append(reason)
+            self.device_stages.extend(report.get("device_stages", []))
 
     def count_trace(self, backend, batches, pairs):
         count = self.trace_counts.setdefault(backend, {"batches": 0, "pairs": 0})
@@ -469,61 +475,8 @@ def replay_scope(compute=None, backend=None, index=None):
     token = _replay.set(scope)
     try:
         library = _kernel()
-        if library is None or not hasattr(library, "atlas_groebner_use_batch"):
+        with _device_runtime(library, scope), _replay_hooks(library, scope):
             yield scope
-        elif not hasattr(library, "atlas_groebner_swap_batch"):
-            with _legacy_replay_scope(library):
-                yield scope
-        elif scope.compute == "cpu" and hasattr(library, "atlas_groebner_swap_cpu_scope"):
-            scope.library = library
-            batch, trace, active = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int(1)
-            counts = (ctypes.c_uint64 * 8)()
-            args = (ctypes.byref(batch), ctypes.byref(active), ctypes.byref(trace), counts)
-            swap = library.atlas_groebner_swap_cpu_scope
-            swap(*args)
-            try:
-                scope.start = _HostCounts(*counts)
-                yield scope
-            finally:
-                swap(*args)
-                scope.collect_cpu(_HostCounts(*counts))
-                scope.start = None
-        else:
-            scope.library = library
-            scope.start = _cpu_counts(library)
-            pointer = ctypes.cast(_dispatch_batch, ctypes.c_void_p) if scope.compute == "gpu" else ctypes.c_void_p()
-            active = ctypes.c_int(1)
-            # An inner CPU scope clears the outer GPU trace hook on this thread.
-            trace_swap = getattr(library, "atlas_groebner_swap_trace_screen", None)
-            if trace_swap and scope.compute == "auto" and scope.backend != "reference":
-                from .trace_policy import load_profiles
-                scope.trace_profiles = load_profiles(scope.backend, scope.index)
-            enable_trace = (scope.compute == "gpu" or scope.trace_profiles) and scope.backend != "reference"
-            trace = ctypes.cast(_dispatch_trace, ctypes.c_void_p) if enable_trace else ctypes.c_void_p()
-            if trace_swap:
-                trace_swap.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
-                trace_swap.restype = None
-                trace_swap(ctypes.byref(trace))
-            crt_swap = getattr(library, "atlas_groebner_swap_crt_pairs", None)
-            crt = ctypes.c_void_p()
-            if crt_swap:
-                from .gpu_crt import dispatch_crt
-                if scope.compute == "gpu" and scope.backend in ("auto", "triton"):
-                    crt = ctypes.cast(dispatch_crt, ctypes.c_void_p)
-                crt_swap.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
-                crt_swap.restype = None
-                crt_swap(ctypes.byref(crt))
-            library.atlas_groebner_swap_batch(ctypes.byref(pointer), ctypes.byref(active))
-            try:
-                yield scope
-            finally:
-                library.atlas_groebner_swap_batch(ctypes.byref(pointer), ctypes.byref(active))
-                if crt_swap:
-                    crt_swap(ctypes.byref(crt))
-                if trace_swap:
-                    trace_swap(ctypes.byref(trace))
-                scope.collect_cpu()
-                scope.start = None
         if scope.interrupted is not None:
             raise scope.interrupted
     finally:
@@ -531,6 +484,95 @@ def replay_scope(compute=None, backend=None, index=None):
         if outer is not None and outer.start is not None:
             # Nested work has its own report. The parent may merge it once.
             outer.start = _cpu_counts(outer.library)
+
+
+@contextmanager
+def _device_runtime(library, scope):
+    """Offer native algorithms device buffers and launches for this scope."""
+    swap = getattr(library, "atlas_device_swap_runtime", None) if library is not None else None
+    if swap is None or scope.compute == "cpu" or scope.backend not in ("auto", "triton"):
+        if swap is not None:
+            # An inner CPU scope hides the runtime of an outer device scope.
+            pointer = ctypes.c_void_p()
+            swap.argtypes, swap.restype = [ctypes.POINTER(ctypes.c_void_p)], None
+            swap(ctypes.byref(pointer))
+            try:
+                yield
+            finally:
+                swap(ctypes.byref(pointer))
+        else:
+            yield
+        return
+    from .gpu_runtime import DeviceRuntime
+    runtime = DeviceRuntime(scope)
+    pointer = runtime.pointer()
+    swap.argtypes, swap.restype = [ctypes.POINTER(ctypes.c_void_p)], None
+    swap(ctypes.byref(pointer))
+    try:
+        yield
+    finally:
+        swap(ctypes.byref(pointer))
+        runtime.finish()
+
+
+@contextmanager
+def _replay_hooks(library, scope):
+    """Install the modular replay, trace and CRT hooks of this scope."""
+    if library is None or not hasattr(library, "atlas_groebner_use_batch"):
+        yield
+    elif not hasattr(library, "atlas_groebner_swap_batch"):
+        with _legacy_replay_scope(library):
+            yield
+    elif scope.compute == "cpu" and hasattr(library, "atlas_groebner_swap_cpu_scope"):
+        scope.library = library
+        batch, trace, active = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int(1)
+        counts = (ctypes.c_uint64 * 8)()
+        args = (ctypes.byref(batch), ctypes.byref(active), ctypes.byref(trace), counts)
+        swap = library.atlas_groebner_swap_cpu_scope
+        swap(*args)
+        try:
+            scope.start = _HostCounts(*counts)
+            yield
+        finally:
+            swap(*args)
+            scope.collect_cpu(_HostCounts(*counts))
+            scope.start = None
+    else:
+        scope.library = library
+        scope.start = _cpu_counts(library)
+        pointer = ctypes.cast(_dispatch_batch, ctypes.c_void_p) if scope.compute == "gpu" else ctypes.c_void_p()
+        active = ctypes.c_int(1)
+        # An inner CPU scope clears the outer GPU trace hook on this thread.
+        trace_swap = getattr(library, "atlas_groebner_swap_trace_screen", None)
+        if trace_swap and scope.compute == "auto" and scope.backend != "reference":
+            from .trace_policy import load_profiles
+            scope.trace_profiles = load_profiles(scope.backend, scope.index)
+        enable_trace = (scope.compute == "gpu" or scope.trace_profiles) and scope.backend != "reference"
+        trace = ctypes.cast(_dispatch_trace, ctypes.c_void_p) if enable_trace else ctypes.c_void_p()
+        if trace_swap:
+            trace_swap.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+            trace_swap.restype = None
+            trace_swap(ctypes.byref(trace))
+        crt_swap = getattr(library, "atlas_groebner_swap_crt_pairs", None)
+        crt = ctypes.c_void_p()
+        if crt_swap:
+            from .gpu_crt import dispatch_crt
+            if scope.compute == "gpu" and scope.backend in ("auto", "triton"):
+                crt = ctypes.cast(dispatch_crt, ctypes.c_void_p)
+            crt_swap.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+            crt_swap.restype = None
+            crt_swap(ctypes.byref(crt))
+        library.atlas_groebner_swap_batch(ctypes.byref(pointer), ctypes.byref(active))
+        try:
+            yield
+        finally:
+            library.atlas_groebner_swap_batch(ctypes.byref(pointer), ctypes.byref(active))
+            if crt_swap:
+                crt_swap(ctypes.byref(crt))
+            if trace_swap:
+                trace_swap(ctypes.byref(trace))
+            scope.collect_cpu()
+            scope.start = None
 
 
 class Unavailable(ArithmeticError):

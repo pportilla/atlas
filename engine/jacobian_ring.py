@@ -8,6 +8,7 @@ polynomial, moves polynomials to and from the native rows, and presents the
 results. Conventions and scope: native/cohomology-algorithms.md.
 """
 import ctypes
+from contextlib import contextmanager
 from copy import deepcopy
 from fractions import Fraction
 from functools import cache, cached_property
@@ -69,19 +70,36 @@ def _encode(request):
 
 
 class _Context:
-    """A prepared native context. The native side serializes the calls on one context."""
+    """A prepared native context. The native side serializes the calls on one context.
 
-    __slots__ = ("_handle", "_library")
+    Every call runs in a device scope of the ring's compute policy, so its
+    modular ranks, echelon forms and determinants can use the device layer.
+    """
 
-    def __init__(self, request):
+    __slots__ = ("_handle", "_library", "compute", "stages", "reasons")
+
+    def __init__(self, request, compute="cpu"):
         library = _library()
-        handle = library.atlas_jacobian_open(_encode(request))
+        self._library, self.compute, self.stages, self.reasons = library, compute, [], []
+        with self._scope():
+            handle = library.atlas_jacobian_open(_encode(request))
         if not handle:
             _raise(json.loads(library.atlas_jacobian_error())["error"])
-        self._handle, self._library = handle, library
+        self._handle = handle
+
+    @contextmanager
+    def _scope(self):
+        from .native_library import replay_scope
+        with replay_scope(self.compute) as scope:
+            yield
+            report = scope.report() or {}
+        self.stages = report.get("device_stages", [])
+        self.reasons = report.get("fallback_reasons", [])
 
     def __call__(self, **request):
-        return _reply(self._library.atlas_jacobian_call(self._handle, _encode(request)))
+        with self._scope():
+            text = self._library.atlas_jacobian_call(self._handle, _encode(request))
+        return _reply(text)
 
     def __del__(self):
         handle = getattr(self, "_handle", None)
@@ -157,17 +175,37 @@ def _hodge(value):
     return None if value is None else tuple(value)
 
 
+class _Timing(NamedTuple):
+    elapsed_ns: int
+    compute: str = "cpu"
+    stages: tuple = ()
+    reasons: tuple = ()
+
+
 def _timed(call, **request):
     """One native call and its wall time. Timing is the only arithmetic in this module."""
     started = perf_counter_ns()
     data = call(**request)
-    return data, perf_counter_ns() - started
+    elapsed = perf_counter_ns() - started
+    context = data if isinstance(data, _Context) else call
+    if isinstance(context, _Context):
+        elapsed = _Timing(elapsed, context.compute, tuple(context.stages), tuple(context.reasons))
+    return data, elapsed
 
 
-def _execution(elapsed_ns, action):
-    return {"requested": "cpu", "backend": "cpu", "device": "CPU",
-            "stages": [{"operation": f"jacobian_ring_{action}", "backend": "cpu", "elapsed_ns": elapsed_ns}],
-            "fallback_reasons": [], "elapsed_ms": round(elapsed_ns / 1e6, 3)}
+def _execution(timing, action):
+    if not isinstance(timing, _Timing):
+        timing = _Timing(timing)
+    stages = [{"operation": f"jacobian_ring_{action}", "backend": "cpu", "elapsed_ns": timing.elapsed_ns},
+              *timing.stages]
+    devices = {f"{s['device'].get('name', 'GPU')} (triton, index {s['device'].get('index', 0)})"
+               for s in timing.stages if s.get("device")}
+    record = {"requested": timing.compute, "backend": "mixed" if devices else "cpu",
+              "device": " and ".join([*sorted(devices), "CPU"]), "stages": stages,
+              "fallback_reasons": list(timing.reasons), "elapsed_ms": round(timing.elapsed_ns / 1e6, 3)}
+    if timing.compute == "gpu" and not devices:
+        record["note"] = " ".join(timing.reasons) or "The ring's matrices were below the device's eligible size."
+    return record
 
 
 # ---------------------------------------------------------------------------
@@ -201,7 +239,8 @@ class _CohomologyValue(_Result):
         from .algebra_replay import make_replay
         ring = self.jacobian_ring
         operands = {"polynomial": str(ring.equation), "steps": self._steps(), "schema": SCHEMA}
-        request = {"operation": OPERATION, "ring": dict(ring.ring), "operands": operands, "compute": "cpu"}
+        request = {"operation": OPERATION, "ring": dict(ring.ring), "operands": operands,
+                   "compute": ring._context.compute}
         result = dict(self._result(), ring=dict(ring.ring))
         return {"status": "ok", "operation": OPERATION, "result": result,
                 "execution": _execution(*self._timing), "replay": make_replay(request, operands)}
@@ -229,7 +268,9 @@ class JacobianRing(_CohomologyValue):
         "hilbert_numerator", "socle_degree", "length", "hodge_pieces", "polarization", "groebner_basis",
         "piece", "element", "hessian_coefficient", "middle_degree"}
 
-    def __init__(self, equation, *, seconds=None):
+    def __init__(self, equation, *, seconds=None, compute="auto"):
+        if compute not in ("cpu", "auto", "gpu"):
+            raise ValueError("compute must be cpu, auto or gpu.")
         space = equation.parent
         if not isinstance(space, _CoordinateSpace) or space is QQ or space.coeffs is not QQ or space.has_relations:
             raise ValueError("A Jacobian ring needs a homogeneous polynomial over QQ in a polynomial ring.")
@@ -238,7 +279,7 @@ class JacobianRing(_CohomologyValue):
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float, Fraction)) or not seconds > 0:
                 raise ValueError("seconds must be a positive number.")
             request["seconds"] = float(seconds)
-        self._context, elapsed = _timed(_Context, **{"request": request})
+        self._context, elapsed = _timed(_Context, request=request, compute=compute)
         self._summary = self._context(action="summary")
         self._timing = (elapsed, "prepare")
         self._ring_space = space
@@ -918,7 +959,7 @@ class CertificateCheck(NamedTuple):
 # ---------------------------------------------------------------------------
 # Session functions.
 
-def jacobian_ring(polynomial, *, seconds=None):
+def jacobian_ring(polynomial, *, seconds=None, compute="auto"):
     """Return the graded Jacobian ring of a homogeneous polynomial, with its smoothness evidence.
 
     >>> x, y, z, w = coordinates("x", "y", "z", "w")
@@ -932,8 +973,9 @@ def jacobian_ring(polynomial, *, seconds=None):
     cached = polynomial.__dict__.get("_jacobian_ring")
     if cached is not None:
         return cached
-    ring = JacobianRing(polynomial, seconds=seconds)
-    # Concurrent first calls publish one context for this polynomial.
+    ring = JacobianRing(polynomial, seconds=seconds, compute=compute)
+    # Concurrent first calls publish one context for this polynomial. The
+    # compute policy of the first preparation serves its later steps.
     return polynomial.__dict__.setdefault("_jacobian_ring", ring)
 
 
@@ -1151,7 +1193,8 @@ def replay(request):
     checked = _request(request)
     names, operands = checked["ring"]["variables"], checked["operands"]
     space = _CoordinateSpace.named(names)
-    ring = jacobian_ring(polynomial(operands["polynomial"], ring=space), seconds=operands.get("seconds"))
+    ring = jacobian_ring(polynomial(operands["polynomial"], ring=space), seconds=operands.get("seconds"),
+                         compute=checked.get("compute", "auto"))
     value = ring
     for step in operands["steps"]:
         value = _replay_step(ring, step, names)

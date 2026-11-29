@@ -14,6 +14,9 @@
 #include <flint/fmpz_mat.h>
 #include <flint/nmod.h>
 #include <flint/nmod_mat.h>
+
+#include "device_matrix.hpp"
+#include "device_rational.hpp"
 #include <flint/ulong_extras.h>
 #include <json/json.h>
 
@@ -504,7 +507,7 @@ ulong minor_residue(const Matrix& A, const std::vector<size_t>& I, const std::ve
     nmod_mat_init(image, r, r, p);
     ulong det = 0;
     // Only the selected columns are reduced; rows outside I are skipped by position.
-    if (matrix_residue(A, I, J, p, image)) det = nmod_mat_det(image);
+    if (matrix_residue(A, I, J, p, image)) det = modular::det(image);
     nmod_mat_clear(image);
     return det;
 }
@@ -532,7 +535,7 @@ bool modular_full_rank(const Matrix& A, RankData& out) {
             nmod_mat_clear(M);
             continue;
         }
-        const slong rank = nmod_mat_rref(M);
+        const slong rank = modular::rref(M);
         check_deadline();
         if (static_cast<size_t>(rank) != std::min(A.rows, A.cols)) {
             nmod_mat_clear(M);
@@ -547,7 +550,7 @@ bool modular_full_rank(const Matrix& A, RankData& out) {
         nmod_mat_init(C, static_cast<slong>(A.rows), rank, p);
         matrix_residue(A, {}, out.pivots, p, C);
         nmod_mat_transpose(T, C);
-        nmod_mat_rref(T);
+        modular::rref(T);
         out.pivot_rows = nmod_pivots(T, rank);
         nmod_mat_clear(T);
         nmod_mat_clear(C);
@@ -572,7 +575,7 @@ RankData analyze(const Matrix& A, bool exact = true) {
     fmpz_mat_init(R, static_cast<slong>(A.rows), static_cast<slong>(A.cols));
     integer_rows(A, M);
     Z den;
-    const slong rank = fmpz_mat_rref(R, &den.v, M);
+    const slong rank = rational::rref(R, &den.v, M);
     check_deadline();
     out.rank = static_cast<size_t>(rank);
     out.pivots = echelon_pivots(R, rank);
@@ -596,7 +599,7 @@ RankData analyze(const Matrix& A, bool exact = true) {
             for (slong i = 0; i < static_cast<slong>(A.rows); ++i)
                 fmpz_set(fmpz_mat_entry(T, k, i), fmpz_mat_entry(M, i, static_cast<slong>(out.pivots[static_cast<size_t>(k)])));
         Z unused;
-        const slong again = fmpz_mat_rref(U, &unused.v, T);
+        const slong again = rational::rref(U, &unused.v, T);
         if (again != rank) internal("The pivot columns of a matrix lost rank.");
         out.pivot_rows = echelon_pivots(U, rank);
         fmpz_mat_clear(T);

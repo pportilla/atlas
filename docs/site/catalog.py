@@ -329,7 +329,7 @@ _GROUPS = {
                     "    Context(const Json::Value& request) : space(make_space(request)), N(space->n), F(*space) {"),
              native("Standard monomials of one degree", "jacobian_ring", "    Piece& piece(long k) {"),
              session("Reuse one prepared context per polynomial", "jacobian_ring",
-                     "def jacobian_ring(polynomial, *, seconds=None):")),
+                     "def jacobian_ring(polynomial, *, seconds=None, compute=\"auto\"):")),
             (example("Check the Fermat quartic and sextic fourfold graded dimensions", "jacobian_ring",
                      "fermat_dimensions_and_hodge_pieces"),
              example("Refuse smoothness for a singular hypersurface", "jacobian_ring",

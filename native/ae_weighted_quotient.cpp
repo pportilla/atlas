@@ -1,4 +1,5 @@
 #include "ae_weighted_quotient.hpp"
+#include "device_matrix.hpp"
 #include "small_prime_rank.hpp"
 
 #include <flint/fmpz.h>
@@ -123,7 +124,7 @@ int WeightedQuotient::finish() {
         nmod_mat_t mod;
         nmod_mat_init(mod,rows,width,prime);
         fmpz_mat_get_nmod_mat(mod,relations_);
-        const bool full = modular_rank_in_place<prime>(mod) == width;
+        const bool full = (modular::offered(mod) ? modular::rank(mod) : modular_rank_in_place<prime>(mod)) == width;
         nmod_mat_clear(mod);
         if (full) {
             Matrix next(columns,0);

@@ -1,5 +1,7 @@
 #include "ae_graded_surface.hpp"
 #include "ae_surface_coordinates.hpp"
+#include "device_matrix.hpp"
+#include "device_rational.hpp"
 #include "small_prime_rank.hpp"
 #include <flint/fmpz.h>
 #include <flint/fmpz_mat.h>
@@ -75,7 +77,7 @@ struct Matrix {
         }
         fmpz_mat_t remaining;
         fmpz_mat_window_init(remaining,m,0,0,fmpz_mat_nrows(m),kept);
-        const int rank = fmpz_mat_rank(remaining);
+        const int rank = rational::rank(remaining);
         fmpz_mat_window_clear(remaining);
         return rank;
     }
@@ -97,7 +99,7 @@ struct ModularMatrix {
             nmod_mat_swap_cols(m,nullptr,*i,--end);
         nmod_mat_t remaining;
         nmod_mat_window_init(remaining,m,0,0,nmod_mat_nrows(m),end);
-        const int rank = modular_rank_in_place<prime>(remaining);
+        const int rank = (modular::offered(remaining) ? modular::rank(remaining) : modular_rank_in_place<prime>(remaining));
         nmod_mat_window_clear(remaining);
         return rank;
     }

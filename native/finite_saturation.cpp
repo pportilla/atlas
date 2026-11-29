@@ -25,6 +25,8 @@
 #include <flint/fmpq.h>
 #include <flint/nmod.h>
 #include <flint/nmod_mat.h>
+
+#include "device_matrix.hpp"
 #include <flint/nmod_vec.h>
 #include <flint/ulong_extras.h>
 
@@ -347,12 +349,12 @@ void pivots_of(Echelon& e) {
 Echelon kernel_echelon(const nmod_mat_t P) {
     const slong D = P->r;
     Matrix X(D, D, P->mod.n);
-    const slong k = nmod_mat_nullspace(X.a, P);
+    const slong k = modular::nullspace(X.a, P);
     Echelon e;
     e.rows = std::make_unique<Matrix>(k, D, P->mod.n);
     for (slong i = 0; i < k; ++i)
         for (slong c = 0; c < D; ++c) nmod_mat_entry(e.rows->a, i, c) = nmod_mat_entry(X.a, D - 1 - c, i);
-    e.rank = nmod_mat_rref(e.rows->a);
+    e.rank = modular::rref(e.rows->a);
     pivots_of(e);
     return e;
 }
@@ -364,7 +366,7 @@ Echelon image_echelon(const nmod_mat_t P) {
     e.rows = std::make_unique<Matrix>(D, D, P->mod.n);
     for (slong j = 0; j < D; ++j)
         for (slong c = 0; c < D; ++c) nmod_mat_entry(e.rows->a, j, c) = nmod_mat_entry(P, D - 1 - c, j);
-    e.rank = nmod_mat_rref(e.rows->a);
+    e.rank = modular::rref(e.rows->a);
     pivots_of(e);
     return e;
 }
@@ -644,7 +646,7 @@ bool unit_modulo(const Engine& engine, const Staircase& Q, const Poly& u, ulong&
         image.normal_form(engine.R, u, w.data());
         Matrix M(D, D, p);
         image.multiplication(w.data(), M.a);
-        if (nmod_mat_rank(M.a) == D) return true;
+        if (modular::rank(M.a) == D) return true;
     }
     return false;
 }
@@ -744,7 +746,7 @@ std::optional<std::vector<Poly>> finite_saturation(Engine& basis, const std::vec
         image.normal_form(R, u, w.data());
         Matrix M(D, D, prime), P(D, D, prime);
         image.multiplication(w.data(), M.a);
-        long previous = nmod_mat_rank(M.a);
+        long previous = modular::rank(M.a);
         if (previous == D) return UNIT;
         nmod_mat_set(P.a, M.a);
         int N = 1;
@@ -755,7 +757,7 @@ std::optional<std::vector<Poly>> finite_saturation(Engine& basis, const std::vec
             w.swap(next);
             Matrix Q2(D, D, prime);
             image.multiplication(w.data(), Q2.a);
-            const long rank = nmod_mat_rank(Q2.a);
+            const long rank = modular::rank(Q2.a);
             if (rank == previous) break;
             previous = rank;
             nmod_mat_swap(P.a, Q2.a);

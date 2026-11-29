@@ -1,0 +1,303 @@
+{
+  "conditions": {
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "runtime": "cuda",
+    "architecture": "120",
+    "cpu": "x86_64",
+    "python": "3.14.4",
+    "trials": 3,
+    "statistic": "median wall time after one warm-up",
+    "protocol": "Same input with compute=cpu and compute=gpu in one process; answers compared.",
+    "torch": "2.15.0+cu132",
+    "triton": "3.9.0"
+  },
+  "cases": [
+    {
+      "case": "L2 echelon 256x256, 31-bit prime",
+      "cpu_ms": 4.06,
+      "gpu_ms": 4.29,
+      "speedup": 0.95,
+      "agree": true,
+      "device_stages": []
+    },
+    {
+      "case": "L2 echelon 512x512, 31-bit prime",
+      "cpu_ms": 25.77,
+      "gpu_ms": 14.5,
+      "speedup": 1.78,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon 1024x1024, 31-bit prime",
+      "cpu_ms": 148.09,
+      "gpu_ms": 52.7,
+      "speedup": 2.81,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon 2048x2048, 31-bit prime",
+      "cpu_ms": 925.73,
+      "gpu_ms": 209.19,
+      "speedup": 4.43,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 64 x 64x64, 31-bit primes",
+      "cpu_ms": 9.75,
+      "gpu_ms": 3.31,
+      "speedup": 2.94,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 64 x 128x128, 31-bit primes",
+      "cpu_ms": 44.7,
+      "gpu_ms": 10.18,
+      "speedup": 4.39,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 32 x 256x256, 31-bit primes",
+      "cpu_ms": 123.06,
+      "gpu_ms": 21.18,
+      "speedup": 5.81,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 product 512x512x512, 31-bit prime",
+      "cpu_ms": 17.37,
+      "gpu_ms": 2.51,
+      "speedup": 6.92,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L2 product 1024x1024x1024, 31-bit prime",
+      "cpu_ms": 116.51,
+      "gpu_ms": 18.82,
+      "speedup": 6.19,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L2 product 2048x2048x2048, 31-bit prime",
+      "cpu_ms": 853.08,
+      "gpu_ms": 120.45,
+      "speedup": 7.08,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L2 echelon 256x256, 61-bit prime",
+      "cpu_ms": 6.98,
+      "gpu_ms": 6.97,
+      "speedup": 1.0,
+      "agree": true,
+      "device_stages": []
+    },
+    {
+      "case": "L2 echelon 512x512, 61-bit prime",
+      "cpu_ms": 48.05,
+      "gpu_ms": 28.03,
+      "speedup": 1.71,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon 1024x1024, 61-bit prime",
+      "cpu_ms": 326.53,
+      "gpu_ms": 98.39,
+      "speedup": 3.32,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon 2048x2048, 61-bit prime",
+      "cpu_ms": 2273.55,
+      "gpu_ms": 379.62,
+      "speedup": 5.99,
+      "agree": true,
+      "device_stages": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 64 x 64x64, 61-bit primes",
+      "cpu_ms": 11.88,
+      "gpu_ms": 3.95,
+      "speedup": 3.01,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 64 x 128x128, 61-bit primes",
+      "cpu_ms": 68.28,
+      "gpu_ms": 37.54,
+      "speedup": 1.82,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 echelon batch 32 x 256x256, 61-bit primes",
+      "cpu_ms": 222.19,
+      "gpu_ms": 86.67,
+      "speedup": 2.56,
+      "agree": true,
+      "device_stages": [
+        "batched"
+      ]
+    },
+    {
+      "case": "L2 product 512x512x512, 61-bit prime",
+      "cpu_ms": 48.52,
+      "gpu_ms": 3.4,
+      "speedup": 14.29,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L2 product 1024x1024x1024, 61-bit prime",
+      "cpu_ms": 337.85,
+      "gpu_ms": 26.72,
+      "speedup": 12.64,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L2 product 2048x2048x2048, 61-bit prime",
+      "cpu_ms": 2408.45,
+      "gpu_ms": 195.38,
+      "speedup": 12.33,
+      "agree": true,
+      "device_stages": [
+        "tiled"
+      ]
+    },
+    {
+      "case": "L3 matrix_analysis 60x60, entries below 1000000",
+      "cpu_ms": 153.03,
+      "gpu_ms": 156.8,
+      "speedup": 0.98,
+      "agree": true,
+      "device_stages": [
+        "matrix_row_selection"
+      ]
+    },
+    {
+      "case": "L3 matrix_analysis 120x120, entries below 1000000",
+      "cpu_ms": 2690.06,
+      "gpu_ms": 55.97,
+      "speedup": 48.06,
+      "agree": true,
+      "device_stages": [
+        "matrix_row_selection",
+        "modular_echelon",
+        "rational_determinant",
+        "rational_echelon"
+      ]
+    },
+    {
+      "case": "L3 matrix_analysis 200x200, entries below 10",
+      "cpu_ms": 4256.39,
+      "gpu_ms": 130.5,
+      "speedup": 32.61,
+      "agree": true,
+      "device_stages": [
+        "matrix_row_selection",
+        "modular_echelon",
+        "rational_determinant",
+        "rational_echelon"
+      ]
+    },
+    {
+      "case": "L3 matrix_analysis 150x140 of rank 40",
+      "cpu_ms": 930.54,
+      "gpu_ms": 76.69,
+      "speedup": 12.13,
+      "agree": true,
+      "device_stages": [
+        "matrix_row_selection",
+        "modular_echelon",
+        "rational_echelon"
+      ]
+    },
+    {
+      "case": "L4 resultant, bivariate degree 12",
+      "cpu_ms": 150.79,
+      "gpu_ms": 2212.53,
+      "speedup": 0.07,
+      "agree": true,
+      "device_stages": [
+        "modular_echelon",
+        "resultant"
+      ]
+    },
+    {
+      "case": "L4 resultant, trivariate degree 5",
+      "cpu_ms": 135.96,
+      "gpu_ms": 144.4,
+      "speedup": 0.94,
+      "agree": true,
+      "device_stages": []
+    },
+    {
+      "case": "L4 resultant, bivariate degree 25",
+      "cpu_ms": 3601.02,
+      "gpu_ms": 3176.34,
+      "speedup": 1.13,
+      "agree": true,
+      "device_stages": [
+        "modular_echelon",
+        "modular_product",
+        "resultant"
+      ]
+    },
+    {
+      "case": "L4 resultant, trivariate degree 8",
+      "cpu_ms": 12965.12,
+      "gpu_ms": 2671.13,
+      "speedup": 4.85,
+      "agree": true,
+      "device_stages": [
+        "modular_echelon",
+        "modular_product",
+        "resultant"
+      ]
+    }
+  ]
+}

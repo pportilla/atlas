@@ -3,6 +3,7 @@
 
 #include "groebner.hpp"
 #include <flint/nmod_mat.h>
+#include "device_matrix.hpp"
 
 namespace atlas {
 
@@ -79,7 +80,7 @@ bool triangular_centre(const Ring& ring, size_t count, PolynomialAt polynomial) 
                     nmod_mat_entry(matrix, i, j) = fmpz_fdiv_ui(&poly.c[k].v, prime);
         }
     }
-    const size_t rank = nmod_mat_rank(matrix);
+    const size_t rank = modular::rank(matrix);
     nmod_mat_clear(matrix);
     return rank == rows.size();
 }

@@ -322,7 +322,8 @@ FUNCTIONS = {
                            '$\\theta^{n/2}$. [Fields](cohomology.md#prepare-a-jacobian-ring)',
                            polynomial='A nonzero homogeneous polynomial over `QQ` of degree at least two in a polynomial '
                                       'ring with at least two coordinates.',
-                           seconds='Optional positive time budget for the native preparation, in seconds.'),
+                           seconds='Optional positive time budget for the native preparation, in seconds.',
+                           compute=COMPUTE),
     'multiplication_map': entry('A multiplication map `M` with `.shape`, `.source_degree`, `.target_degree`, the '
                                 'certified `.rank` and `.nullity`, the `.kernel` as classes of the source degree, the '
                                 'rational `.matrix` and the `.rank_certificate`.',

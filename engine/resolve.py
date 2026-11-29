@@ -109,11 +109,15 @@ def _execution(compute, proofs, replay):
             stages.append(stage)
             backends.add(backend)
         if replay['batches']:
-            details = {key: value for key, value in replay.items() if key != 'trace'}
+            details = {key: value for key, value in replay.items() if key not in ('trace', 'device_stages')}
             if details.get('device', {}).get('backend') not in details['backends']:
                 details.pop('device', None)
             stages.append(dict(operation='groebner_replay', **details))
         backends.update(replay['backends'])
+        # Native device algorithms (native/DEVICE.md), such as centre ranks.
+        for stage in replay.get('device_stages', ()):
+            stages.append(dict(stage))
+            backends.add(stage['backend'])
     device_names = [name for key, name in [('triton', 'Triton GPU'), ('opencl', 'OpenCL GPU')] if key in backends]
     execution['device'] = ' and '.join([*device_names, 'CPU'])
     if compute == 'gpu' and not device_names:
