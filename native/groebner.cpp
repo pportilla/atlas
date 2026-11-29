@@ -542,7 +542,7 @@ void Engine::compute(const std::vector<Poly>& input, size_t known) {
         // when everything is declared a basis, since no pair is then formed.
         const bool open = cycle >= 6 || known >= input.size();
         // Tighter first limits when degrees are not compared first: the
-        // Hilbert route below then takes over early.
+        // auxiliary routes below then take over early.
         const bool plain = !(R.lex || R.eliminate) || R.graded;
         strategy_ = open ? plan[0] : plan[round % 3];
         bit_limit_ = open ? 0 : static_cast<size_t>(plain ? 256 : 128) << (2 * cycle);
@@ -557,30 +557,40 @@ void Engine::compute(const std::vector<Poly>& input, size_t known) {
             ++restarts;
         }
         // Two routes that do not depend on the strategy, each tried once per
-        // cycle with limits that grow like those above. For an order that
-        // does not compare degrees first: the homogenized ideal with its
-        // Hilbert function, which makes every useless pair disappear. For any
-        // order: modular images, which avoid swelling coefficients.
+        // cycle with limits that grow like those above: modular images, which
+        // avoid swelling coefficients, and, for an order that does not compare
+        // degrees first, the homogenized ideal with its Hilbert function,
+        // which makes every useless pair disappear. For an elimination order
+        // the modular route comes first: the Hilbert-driven route also needs a
+        // graded basis of the homogenized ideal, and on the saturations of a
+        // resolution it is much the slower. For a lexicographic order the
+        // Hilbert-driven route comes first: such bases can have coefficients
+        // of thousands of bits, which take very many primes. Either way the
+        // other route follows in the same cycle.
         // The homogenized auxiliary routes implement the QQ orders. The
         // coefficient-block order uses the exact Buchberger strategies.
         if (round % 3 == 0 && R.n < MAX_VARIABLES && !R.coefficient_last) {
-            Engine other;
             const long before = restarts;
-            if ((R.lex || R.eliminate) && !R.graded &&
-                hilbert_basis(R, input, other, static_cast<size_t>(1) << (16 + 2 * cycle),
-                              2e7 * static_cast<double>(1ULL << (3 * cycle)))) {
+            auto take = [&](Engine& other, int used) {
                 *this = std::move(other);
                 restarts = before;
-                route = 2;
-                return;
-            }
-            Engine images;
-            if (modular_basis(R, input, images, nullptr, static_cast<size_t>(1) << (22 + 2 * std::min(cycle, 3)))) {
-                *this = std::move(images);
-                restarts = before;
-                route = 1;
-                return;
-            }
+                route = used;
+                return true;
+            };
+            auto hilbert = [&] {
+                Engine other;
+                return (R.lex || R.eliminate) && !R.graded &&
+                       hilbert_basis(R, input, other, static_cast<size_t>(1) << (16 + 2 * cycle),
+                                     2e7 * static_cast<double>(1ULL << (3 * cycle))) &&
+                       take(other, 2);
+            };
+            auto modular = [&] {
+                Engine images;
+                return modular_basis(R, input, images, nullptr,
+                                     static_cast<size_t>(1) << (22 + 2 * std::min(cycle, 3))) &&
+                       take(images, 1);
+            };
+            if (R.eliminate ? modular() || hilbert() : hilbert() || modular()) return;
         }
     }
 }

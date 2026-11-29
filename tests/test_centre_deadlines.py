@@ -19,6 +19,10 @@ from engine.native_library import ideal_request
 
 ROOT = Path(__file__).resolve().parents[1]
 SLOW_STEP = Path(__file__).resolve().parent / "fixtures" / "slow-surface-step.json"
+# A centre choice from a Newton repair of the germ named in the fixture. The
+# grevlex basis of one frame's rows takes over ten minutes; a point of the
+# frame decides each vanishing test in well under a second.
+FRAME_WITNESS = Path(__file__).resolve().parent / "fixtures" / "newton-repair-frame-witness.json"
 GIVE_UP = {"raise": "GiveUp", "message": "The time allowed for the blowups is over."}
 # At T = 0 of the same mu-constant family the complete rule's first centre
 # choice used to convert a saturation to an enormous lexicographic basis.
@@ -36,6 +40,11 @@ class NativeDeadline(unittest.TestCase):
                 self.assertEqual(answer, GIVE_UP)
                 self.assertGreaterEqual(elapsed, seconds)
                 self.assertLess(elapsed, seconds + 2)
+
+    def test_a_point_of_the_frame_answers_before_the_basis_of_its_rows(self):
+        case = json.loads(FRAME_WITNESS.read_text())
+        answer = kernel_json("atlas_centre_maximum", "maximum", **dict(case["operands"], seconds=120))
+        self.assertEqual(answer, case["result"])
 
     def test_the_surface_step_passes_its_deadline_to_the_kernel(self):
         from engine import native_polynomial, surface

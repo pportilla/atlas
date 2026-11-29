@@ -6,9 +6,12 @@
 // Every step calls the native operation that the Python procedure called,
 // on the same values, in the same order and with the same caches where a
 // cache changes a later request, so the value, key and centre are those of
-// the step-by-step computation. A packed operation that is out of range, or
-// a ring outside the packed kernel, declines the call; the caller then runs
-// the arbitrary-width route.
+// the step-by-step computation. One test differs only in its order of
+// operations: whether a function vanishes on a frame (Frame::vanishes)
+// looks for a point of the frame where it does not before building any
+// basis, and decides the same question exactly. A packed operation that is
+// out of range, or a ring outside the packed kernel, declines the call; the
+// caller then runs the arbitrary-width route.
 #include "chart_expr.hpp"
 #include "membership_certificate.hpp"
 #include "finite_locus.hpp"
@@ -17,6 +20,7 @@
 #include "centre_record.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <string_view>
 #include <unordered_map>
@@ -466,14 +470,13 @@ bool frame_empty(const Variables& variables, const Ideal& equations, const Ideal
     });
 }
 
-Ideal frame_basis(const Variables& variables, const Ideal& equations, const Ideal& units) {
-    if (variables.empty()) return frame_empty(variables, equations, units) ? Ideal{constant(1)} : Ideal{};
+Strings frame_basis_rows(const Variables& variables, const Ideal& equations, const Ideal& units,
+                         const Strings& positional) {
     if (variables.size() <= MAX_VARIABLES) {
         try {
-            return decode_all(variables, measured_ideal("frame_basis " + std::to_string(variables.size()) + " " +
-                                                       std::to_string(equations.size()) + " " +
-                                                       std::to_string(units.size()),
-                                                       rows(variables, joined(equations, units))));
+            return measured_ideal("frame_basis " + std::to_string(variables.size()) + " " +
+                                  std::to_string(equations.size()) + " " + std::to_string(units.size()),
+                                  positional);
         } catch (const Unavailable&) {
         } catch (const Raise& error) {
             if (error.kind != "KeyError") throw;
@@ -481,7 +484,32 @@ Ideal frame_basis(const Variables& variables, const Ideal& equations, const Idea
     }
     Strings lines{"frame_basis", header(variables), std::to_string(equations.size())};
     for (const auto& f : joined(equations, units)) lines.push_back(text(variables, f));
-    return decode_all(variables, measured_affine(lines));
+    return measured_affine(lines);
+}
+
+// The same frames recur on the charts of one resolution, under other
+// coordinate names. The answer is a list of rows by position, so the cache
+// is keyed by the rows of the request and kept for the thread, with bounded
+// entries and characters.
+Ideal frame_basis(const Variables& variables, const Ideal& equations, const Ideal& units) {
+    if (variables.empty()) return frame_empty(variables, equations, units) ? Ideal{constant(1)} : Ideal{};
+    const Strings positional = rows(variables, joined(equations, units));
+    std::string key = std::to_string(variables.size()) + " " + std::to_string(equations.size()) + "\n";
+    for (const auto& line : positional) key += line + "\n";
+    thread_local std::unordered_map<std::string, Strings> cache;
+    thread_local size_t characters = 0;
+    auto found = cache.find(key);
+    if (found != cache.end()) return decode_all(variables, found->second);
+    Strings answer = frame_basis_rows(variables, equations, units, positional);
+    size_t size = key.size();
+    for (const auto& line : answer) size += line.size();
+    if (size > (static_cast<size_t>(16) << 20)) return decode_all(variables, answer);
+    if (cache.size() >= 4096 || characters + size > (static_cast<size_t>(64) << 20)) {
+        cache.clear();
+        characters = 0;
+    }
+    characters += size;
+    return decode_all(variables, cache.emplace(std::move(key), std::move(answer)).first->second);
 }
 
 // engine/native_polynomial.py `count_ops` (native/point_geometry.cpp, "expression_size").
@@ -556,6 +584,40 @@ struct Labelled {
         items.emplace_back(label, value);
     }
 };
+
+// A computation with a time budget inside the caller's deadline. Done: it
+// finished. Expired: it ran out of its budget, and whatever it returned is
+// not an answer. Declined: it left the packed kernel or its kernel is
+// unavailable. A computation that stops for a deadline answers nothing, so
+// the budget changes when an answer arrives, never which answer.
+using Budget = std::chrono::steady_clock::duration;
+enum class Turn { Done, Expired, Declined };
+constexpr Budget first_witness_budget = std::chrono::milliseconds(50);
+constexpr Budget last_witness_budget = std::chrono::hours(1);
+
+template<class Compute>
+Turn within(Budget budget, Compute&& compute) {
+    Turn turn = Turn::Done;
+    {
+        atlas::DeadlineScope scope(std::chrono::steady_clock::now() + budget);
+        try {
+            compute();
+        } catch (const atlas::Expired&) {
+        } catch (const Raise&) {
+            // An exhausted budget surfaces as the error of a kernel request.
+            if (!scope.expired()) throw;
+        } catch (const Unavailable&) {
+            turn = Turn::Declined;
+        } catch (const Declined&) {
+            turn = Turn::Declined;
+        }
+        if (scope.expired()) turn = Turn::Expired;
+    }
+    // The caller's own deadline, restored with its scope.
+    atlas::check_deadline();
+    check_time();
+    return turn;
+}
 
 // engine/centre_frame.py `Frame`.
 class Frame : public std::enable_shared_from_this<Frame> {
@@ -932,22 +994,131 @@ public:
         for (const auto& p : Strings(witness_points_))
             if (point_order(f, p)) return vanishing_[k] = false;
         MeasuredCall measure("frame_vanishes_global");
-        const Expr residue = reduced(f);
-        bool answer;
-        if (residue.zero()) answer = true;
-        else if (!basis_ && !coords.empty() && !units.empty() && witness(residue)) answer = false;
-        else answer = basis().contains(residue);
-        return vanishing_[k] = answer;
+        std::optional<Expr> residue;
+        auto decide = [&] {
+            if (!residue) residue = reduced(f);
+            return residue->zero() || basis().contains(*residue);
+        };
+        // With the basis of the rows at hand, the normal form is cheap and
+        // settles f in the rows.
+        if (reducer_) {
+            residue = reduced(f);
+            if (residue->zero()) return vanishing_[k] = true;
+        }
+        if (basis_ || coords.empty() || units.empty()) return vanishing_[k] = decide();
+        // Otherwise a point of the frame where f is nonzero disproves
+        // vanishing without any basis. The search for such a point and the
+        // decision by the basis take turns of growing length, so that
+        // neither waits long on the other, whatever the load of the machine.
+        // What a turn completes, such as the basis of the rows, is kept.
+        const Expr probe = residue ? *residue : f;
+        for (Budget budget = first_witness_budget; budget < last_witness_budget; budget *= 4) {
+            const Witness found = witness(probe, budget);
+            if (found == Witness::Point) return vanishing_[k] = false;
+            if (found == Witness::None) break;
+            if (4 * budget <= decide_exceeded_) continue;
+            bool answer = false;
+            const Turn turn = within(4 * budget, [&] { answer = decide(); });
+            if (turn == Turn::Done) return vanishing_[k] = answer;
+            if (turn == Turn::Declined) break;
+            decide_exceeded_ = 4 * budget;
+        }
+        return vanishing_[k] = decide();
     }
 
-    bool witness(const Expr& f) {
-        for (long start : {2L, -3L, 5L}) {
-            Ideal fixed;
-            for (size_t i = 0; i < coords.size(); ++i)
-                fixed.push_back(symbol(coords[i]) - constant(Q(start + static_cast<long>(i))));
-            if (!empty_on(fixed, {f})) return true;
+    // A point of the frame where the units and f are nonzero, in a fibre
+    // over fixed values of as many variables as the frame has free
+    // coordinates. Such a fibre is finite in general, and a nonempty one is
+    // an exact disproof that f vanishes on the frame. The sets of variables
+    // are those of witness_sets; each test has `budget`, and a set that
+    // exceeded a budget waits for a larger one. Point: one was found. None:
+    // no set gives one. Pending: a set waits for a larger budget.
+    enum class Witness { Point, None, Pending };
+    Witness witness(const Expr& f, Budget budget) {
+        if (witness_sets_.empty()) {
+            witness_sets_ = witness_sets();
+            witness_exceeded_.assign(witness_sets_.size(), Budget::zero());
+            witness_declined_.assign(witness_sets_.size(), false);
         }
-        return false;
+        bool pending = false;
+        for (size_t s = 0; s < witness_sets_.size(); ++s) {
+            if (witness_declined_[s]) continue;
+            if (witness_exceeded_[s] >= budget) {
+                pending = true;
+                continue;
+            }
+            const Variables& fixing = witness_sets_[s];
+            bool open = false;
+            for (long start : {2L, -3L, 5L}) {
+                Ideal fixed;
+                for (size_t i = 0; i < fixing.size(); ++i)
+                    fixed.push_back(symbol(fixing[i]) - constant(Q(start + static_cast<long>(i))));
+                bool empty = true;
+                Turn turn = Turn::Done;
+                if (const auto known = cached_empty(fixed, {f})) empty = *known;
+                else turn = within(budget, [&] { empty = empty_on(fixed, {f}); });
+                if (turn == Turn::Expired) {
+                    witness_exceeded_[s] = budget;
+                    open = true;
+                    break;
+                }
+                if (turn == Turn::Declined) {
+                    witness_declined_[s] = true;
+                    break;
+                }
+                if (!empty) return Witness::Point;
+            }
+            if (open) pending = true;
+            // Three empty fibres over the free coordinates: f most likely
+            // vanishes, which only the basis can show.
+            else if (s == 0 && !witness_declined_[s]) return Witness::None;
+        }
+        return pending ? Witness::Pending : Witness::None;
+    }
+
+    // The sets of variables a witness fixes, in the order they are tried:
+    // the free coordinates of the frame, then at most three other sets of as
+    // many variables, the least Bezout number of the rows in the remaining
+    // variables first. That number bounds the points of a finite fibre, and
+    // the fibres over different sets can differ widely in cost: on one frame
+    // of a Newton repair, 20 s over the free coordinate and 50 ms over a
+    // variable of high degree in the rows.
+    std::vector<Variables> witness_sets() const {
+        std::vector<Variables> out{coords};
+        const size_t n = variables.size(), d = coords.size();
+        if (d == 0 || d >= n) return out;
+        std::vector<std::pair<double, Variables>> others;
+        std::vector<size_t> pick(d);
+        for (size_t i = 0; i < d; ++i) pick[i] = i;
+        for (size_t count = 0; count < 64; ++count) {
+            Variables fixing;
+            for (size_t i : pick) fixing.push_back(variables[i]);
+            if (!std::is_permutation(fixing.begin(), fixing.end(), coords.begin(), coords.end())) {
+                double weight = 0;
+                for (const auto& g : rows) {
+                    long degree = 0;
+                    for (const auto& term : g.terms()) {
+                        long remaining = 0;
+                        for (size_t j = 0; j < g.coords().size(); ++j)
+                            if (std::find(fixing.begin(), fixing.end(), g.coords()[j]) == fixing.end())
+                                remaining += term.first[j].get_si();
+                        degree = std::max(degree, remaining);
+                    }
+                    weight += std::log(static_cast<double>(std::max(degree, 1L)));
+                }
+                others.emplace_back(weight, std::move(fixing));
+            }
+            // The next combination of d of the n variables.
+            size_t i = d;
+            while (i > 0 && pick[i - 1] == n - d + i - 1) --i;
+            if (i == 0) break;
+            ++pick[i - 1];
+            for (size_t j = i; j < d; ++j) pick[j] = pick[j - 1] + 1;
+        }
+        std::stable_sort(others.begin(), others.end(),
+                         [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (size_t i = 0; i < others.size() && i < 3; ++i) out.push_back(std::move(others[i].second));
+        return out;
     }
 
     Ideal jet(const Expr& f, unsigned order) {
@@ -1091,6 +1262,10 @@ private:
     std::unordered_map<std::pair<Expr, std::string>, std::optional<long>, ExprTextHash> point_orders_;
     std::vector<Ideal> witness_pieces_;
     Strings witness_points_;
+    std::vector<Variables> witness_sets_;
+    std::vector<Budget> witness_exceeded_;
+    std::vector<bool> witness_declined_;
+    Budget decide_exceeded_ = Budget::zero();
     std::unordered_map<std::pair<Ideal, Ideal>, bool, IdealPairHash> empty_;
     std::unordered_map<Expr, bool, ExprHash> vanishing_, regular_;
     bool known_nonempty_ = false;

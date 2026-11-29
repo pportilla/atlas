@@ -289,6 +289,10 @@ class ModularRouteTests(unittest.TestCase):
         self.assertEqual(modular, exact)
         self.assertEqual(len(exact.split("\n")) - 1, 6)
         self.assertGreater(counts[0], 50)  # primes: the coefficients have thousands of bits
+        # An elimination order: modular images come before the Hilbert function.
+        modular, exact, counts, used = self.bases(6, 2, katsura(5))
+        self.assertEqual(used, 1)
+        self.assertEqual(modular, exact)
 
     def test_removable_content_keeps_the_exact_strategy(self):
         # The centered dense quartics are the eager-degree case. In lex order,

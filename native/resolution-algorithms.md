@@ -140,7 +140,7 @@ For distinct coordinate divisors in affine space and one further hypersurface $f
 
 The `owned_crossings` test answers whether the smooth chart has normal crossings on its owned portion of the origin fibre. The vanishing of any fibre equation is covered by the vanishing sets of its rational factors, including their geometric conjugates. On each piece the kernel reduces the Jacobian entries modulo the ambient, fibre and selected boundary equations after differentiating the original generators. A point survives the removed ideals exactly when some product $u$ of one generator from each is nonzero. Adjoining $vu-1$ tests the rank defect there by a unit-ideal calculation. The sparse implementation uses the same Jacobian criterion directly on the unsplit fibre and Atlas's arbitrary-exponent rational Gröbner basis. [Native packed computation](ideal.cpp) · [Native sparse computation](affine.cpp) · [Atlas and Singular comparison](../benchmarks/owned-fibre-crossings-ryzen-6800h.json)
 
-Two entry points run these operations for a whole step of the canonical rule. `atlas_canonical_blowup` blows up one stage of charts ("stage") and decides which new charts still own points over the fibre and where normal crossings fail there ("failures"); `atlas_centre_maximum` computes the maximum of the invariant of Bierstone and Milman on a chart ("maximum", the procedure of `engine/centres.py` on the frames of `engine/centre_frame.py`) and the step of the procedure for a smooth surface ("surface_step"). Each composes the operations of this section and of the centre searches in the order of the Python modules, on the same requests and with the same fallbacks, so its charts and centres are those of the step-by-step computation; `tests/test_native_canonical_stage.py` compares the two routes. A packed operation that is out of range declines the call, and the Python modules then take the step-by-step route with the unpacked operations. When a function of the coefficient presentation vanishes identically on only part of a frame, both routes split the working loci by saturating the frame by that function. Only the zero sets of the pieces matter, so they use reduced grevlex bases (`saturate_grevlex`); a lexicographic basis of the same curve ideal can take minutes to compute. The `seconds` of a call also bound the Gröbner computations inside it, which then raise GiveUp. [Kernel deadlines](KERNEL.md#deadlines) · [Blowup stage](canonical_blowup.cpp) · [Frames and surfaces](centre_maximum.cpp) · [Chart values](chart_expr.hpp)
+Two entry points run these operations for a whole step of the canonical rule. `atlas_canonical_blowup` blows up one stage of charts ("stage") and decides which new charts still own points over the fibre and where normal crossings fail there ("failures"); `atlas_centre_maximum` computes the maximum of the invariant of Bierstone and Milman on a chart ("maximum", the procedure of `engine/centres.py` on the frames of `engine/centre_frame.py`) and the step of the procedure for a smooth surface ("surface_step"). Each composes the operations of this section and of the centre searches in the order of the Python modules, on the same requests and with the same fallbacks, so its charts and centres are those of the step-by-step computation; `tests/test_native_canonical_stage.py` compares the two routes. The test whether a function vanishes on a frame is decided in a different order of operations natively, a point of the frame first and its basis only when needed (see [Ideals on an open frame of the invariant](#ideals-on-an-open-frame-of-the-invariant)); the decision is exact on both routes, so they agree. A packed operation that is out of range declines the call, and the Python modules then take the step-by-step route with the unpacked operations. When a function of the coefficient presentation vanishes identically on only part of a frame, both routes split the working loci by saturating the frame by that function. Only the zero sets of the pieces matter, so they use reduced grevlex bases (`saturate_grevlex`); a lexicographic basis of the same curve ideal can take minutes to compute. The `seconds` of a call also bound the Gröbner computations inside it, which then raise GiveUp. [Kernel deadlines](KERNEL.md#deadlines) · [Blowup stage](canonical_blowup.cpp) · [Frames and surfaces](centre_maximum.cpp) · [Chart values](chart_expr.hpp)
 
 <a id="92-blowup-of-a-linear-centre-blowup"></a>
 
@@ -274,6 +274,22 @@ in $I+(tr-1)$ gives the reduced grevlex basis of that contraction. This
 preserves scheme multiplicities in ideal membership. It also proves
 equivalence with adjoining a separate inverse variable for each $u_j$,
 since a product is a unit exactly when all its factors are.
+
+Deciding whether $h$ vanishes on the open frame does not always need that
+basis. Fix as many variables as the frame has free coordinates at small
+integers. The fibre is finite in general, and a point of it where $rh\ne0$,
+shown by $I+(\text{fixed})+(trh-1)$ not being the unit ideal, proves exactly
+that $h\notin I:r^\infty$. The free coordinates are fixed first, then at
+most three other sets of variables, the least Bézout number of the rows in
+the remaining variables first: a fibre over a variable of low degree in the
+rows can have many points and take far longer. The fibre tests and the
+computation of the basis that decides membership take turns whose time
+budgets grow by a factor of four, so that neither a slow fibre nor an
+expensive basis holds up the other, also on a loaded machine. A turn that
+runs out of its budget answers nothing, so the budgets change only when the
+answer arrives. The contracted bases of the frames recur on the charts of one
+resolution; the kernel keeps them for its thread, keyed by the rows of the
+request, within bounds on their number and size.
 
 The vector field for a free coordinate is the last-row expansion of the
 Jacobian determinant of the defining rows followed by the function, in
