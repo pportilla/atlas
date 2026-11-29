@@ -33,6 +33,9 @@ std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size
 Basis radical_lex(const Basis& rows, size_t width);
 Basis intersection_lex(const Basis& a, const Basis& b, size_t width);
 Basis saturate_lex(const Basis& rows, const Polynomial& h, size_t width);
+// The same reduced lex basis of I : (product of the factors)^infinity,
+// saturating by one factor at a time (fewest terms first).
+Basis saturate_lex(const Basis& rows, const std::vector<Polynomial>& factors, size_t width);
 int dimension_lex(const Basis& rows, size_t width);
 Polynomial multiply(const Polynomial& a, const Polynomial& b);
 Basis reduced(const Basis& rows, size_t width, bool lex);

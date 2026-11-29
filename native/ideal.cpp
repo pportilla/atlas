@@ -8,6 +8,7 @@
 #include "membership_certificate.hpp"
 #include "centre_graph.hpp"
 #include "groebner.hpp"
+#include "first_finished.hpp"
 #include "graph_centre_incidence.hpp"
 #include "graph_regular.hpp"
 #include "local_io.hpp"
@@ -1347,7 +1348,11 @@ std::string op_saturate_grevlex(Reader& in) {
 // The closure of the graph of the identification of two ordinary affine
 // charts off their exceptional divisors. Embed their projections in the
 // two independent coordinate blocks before clearing denominators in each
-// difference. Saturating uses exactly the same basis order as op_saturate.
+// difference. I:(fg)^infinity = (I:f^infinity):g^infinity, so saturating
+// first by the product of the monomial pivots and then by each other pivot,
+// fewest terms first, gives the ideal of op_saturate by the product of all
+// pivots; its reduced lexicographic basis is the same answer. The two
+// routes are raced (first_finished.hpp).
 std::string op_affine_overlap(Reader& in) {
     const Ring left = grevlex(in.number(0)), right = grevlex(in.number(1));
     // Elimination adjoins an inverse to the product ring.
@@ -1370,7 +1375,7 @@ std::string op_affine_overlap(Reader& in) {
     }
 
     size_t header = 3;
-    Poly unit = one(product);
+    std::vector<Poly> pivots;
     auto include_divisors = [&](const Ring& ring, const std::vector<int>& places) {
         const size_t divisors = in.count(header++);
         for (size_t j = 0; j < divisors; ++j) {
@@ -1381,14 +1386,50 @@ std::string op_affine_overlap(Reader& in) {
                 if (pivot.empty() && !g.p.empty()) pivot = std::move(g.p);
             }
             if (pivot.empty()) throw std::invalid_argument("The exceptional ideal vanishes on its entire chart.");
-            unit = multiply(product, unit, convert(ring, product, pivot, places.data()));
+            Poly mapped = convert(ring, product, pivot, places.data());
+            if (!constant(mapped)) pivots.push_back(std::move(mapped));
         }
     };
     include_divisors(left, left_places);
     include_divisors(right, right_places);
     if (header != in.numbers.size() || in.at != in.end) throw std::invalid_argument("Bad overlap request.");
+    std::vector<Poly> steps;
+    Poly monomials;
+    for (Poly& pivot : pivots) {
+        if (pivot.size() == 1) {
+            monomials = monomials.empty() ? std::move(pivot) : multiply(product, monomials, pivot);
+        } else if (std::none_of(steps.begin(), steps.end(), [&](const Poly& p) { return same(p, pivot); })) {
+            steps.push_back(std::move(pivot));
+        }
+    }
+    std::stable_sort(steps.begin(), steps.end(), [](const Poly& a, const Poly& b) { return a.size() < b.size(); });
+    if (!monomials.empty()) steps.insert(steps.begin(), std::move(monomials));
+    pivots = std::move(steps);
+    const std::vector<Poly> generators = polys(expressions(graph));
     std::string out;
-    put(product, out, saturate(product, graph, normal(std::move(unit)), true));
+    if (pivots.empty() || generators.empty()) {
+        put(product, out, monic(Basis(product, generators).elements()));
+        return out;
+    }
+    // Saturating by the product at once and one factor at a time give the
+    // same ideal. Neither is consistently faster, so the two are raced.
+    auto stepwise = [&] {
+        std::vector<Poly> basis = generators;
+        for (const Poly& pivot : pivots) {
+            if (basis.size() == 1 && constant(basis.front())) break;
+            basis = saturation(product, basis, pivot);
+        }
+        return lexicographic(product, basis);
+    };
+    if (pivots.size() == 1) {
+        put(product, out, stepwise());
+        return out;
+    }
+    Poly whole = pivots.front();
+    for (size_t k = 1; k < pivots.size(); ++k) whole = multiply(product, whole, pivots[k]);
+    put(product, out, first_finished(stepwise, [&] {
+        return lexicographic(product, saturation(product, generators, whole));
+    }));
     return out;
 }
 

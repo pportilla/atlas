@@ -382,7 +382,9 @@ class FieldAndOpenOverlaps(unittest.TestCase):
         from engine.atlas_gluing import _prime_groups
         from engine.chart_expressions import runtime_expressions
         x, left, right = runtime_expressions().symbols("x left right")
-        chart = Chart((x,), (), (), (), (), (("x", x),), ())
+        # Without coordinate maps the kernel has no explicit transition and
+        # must request the supplied overlaps and transitions.
+        chart = Chart((x,), (), (), (), (), (), ())
         for removed in ((), ((x,),)):
             with self.subTest(removed=removed):
                 charts = [chart, chart, replace(chart, removed=removed), chart]
@@ -406,6 +408,14 @@ class FieldAndOpenOverlaps(unittest.TestCase):
                 self.assertEqual([{i for i,_ in group} for group in groups], [{0,1,3}, {2}])
                 self.assertEqual(comparisons, [(0,1), (0,2), (1,3), (2,3)])
 
+                # The identity map of each chart is birational. Its explicit
+                # transitions decide every pair without a closed overlap.
+                mapped = [replace(c, coordinates=(("x", x),)) for c in charts]
+                comparisons.clear()
+                groups = _prime_groups(mapped, pieces, overlap, lambda i, j: None)
+                self.assertEqual([{i for i,_ in group} for group in groups], [{0,1,3}, {2}])
+                self.assertEqual(comparisons, [])
+
     def test_only_the_retained_complement_counts_and_separate_embeddings_glue(self):
         names = list("xy")
         for text in ("y^2-x^3", "(y^2-2*x^4)^2-x^11"):
@@ -424,6 +434,54 @@ class FieldAndOpenOverlaps(unittest.TestCase):
                 # Blowing up the intersection removes its old edge completely.
                 if text == "y^2-x^3":
                     self.assertNotIn(frozenset(("E1", "E2")), edges)
+
+    def test_explicit_transitions_of_ordinary_charts(self):
+        from engine import native_polynomial as np
+        from engine.blowup_ideal import saturate
+        from engine.chart_gluing_kernel import chart_input, values
+        from engine.kernel_json import kernel_json
+
+        u, v, w, s, t, r = np.symbols("u v w s t r")
+        # Two charts of the blowup of the origin, the second naming the
+        # base coordinates in another order.
+        a = Chart((u, v, w), (), (("E", 1, 1, (u,)),), (), (), (("x", u), ("y", u*v), ("z", u*w)), ())
+        b = Chart((s, t, r), (), (("E", 1, 1, (t,)),), (), (), (("y", t), ("x", s*t), ("z", t*r)), ())
+        found = kernel_json("atlas_chart_geometry", "transition", a=chart_input(a), b=chart_input(b), fresh=True)
+        forward = [values(a.variables, pair) for pair in found["forward"]]
+        backward = [values(b.variables, pair) for pair in found["backward"]]
+        self.assertEqual(forward, [(np.S.One, v), (u*v, np.S.One), (w, v)])
+        self.assertEqual(backward, [(s*t, np.S.One), (np.S.One, s), (r, s)])
+        for chart in (a, b):
+            self.assertTrue(kernel_json("atlas_chart_geometry", "self", chart=chart_input(chart),
+                                        descended=False)["birational"])
+
+        # A double cover is not birational. A map that contracts y=0 is
+        # birational but is an open immersion only when y is exceptional.
+        x, y = np.symbols("x y")
+        for maps, components, expected in (
+                ((("x", x), ("y", y**2)), (("E", 1, 1, (x,)),), False),
+                ((("x", x*y), ("y", x*y**2)), (("E", 1, 1, (x,)),), False),
+                ((("x", x*y), ("y", x*y**2)), (("E", 1, 1, (x,)), ("F", 1, 1, (y,))), True)):
+            with self.subTest(maps=maps, components=components):
+                chart = Chart((x, y), (), components, (), (), maps, ())
+                self.assertEqual(kernel_json("atlas_chart_geometry", "self", chart=chart_input(chart),
+                                             descended=False)["birational"], expected)
+                self.assertEqual(glued_complex([chart], 2) is not None, expected)
+                other = Chart((x, y), (), components, (), (), (("x", x), ("y", y)), ())
+                transition = kernel_json("atlas_chart_geometry", "transition", a=chart_input(chart),
+                                         b=chart_input(other))
+                self.assertEqual(transition is not None, expected)
+
+        # Saturating one factor at a time keeps the reduced lexicographic
+        # basis of the saturation by the product, here with a binomial pivot.
+        c = Chart((u, v, w), (), (("E", 1, 1, (u-1,)), ("F", 1, 1, (v,))), (), (),
+                  (("x", u), ("y", (u-1)*v), ("z", v*w)), ())
+        d = Chart((s, t, r), (), (("E", 1, 1, (t,)),), (), (), (("x", s), ("y", t), ("z", t*r)), ())
+        diagonal = kernel_json("atlas_chart_geometry", "diagonal", a=chart_input(c), b=chart_input(d),
+                               transition=None, descended=False)
+        coords = (*c.variables, *d.variables)
+        graph = (u-s, (u-1)*v-t, v*w-t*r)
+        self.assertEqual(set(values(coords, diagonal["graph"])), set(saturate(coords, graph, (u-1)*v*t)))
 
 
 if __name__ == "__main__":

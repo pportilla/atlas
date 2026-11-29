@@ -1,6 +1,7 @@
 // Primary decomposition over QQ by zero-dimensional extension and contraction.
 // Block lex bases implement arithmetic over QQ(U) without building fractions.
 #include "primary_decomposition.hpp"
+#include "first_finished.hpp"
 #include "ideal_arithmetic.hpp"
 #include "local_monomial.hpp"
 #include "local_io.hpp"
@@ -658,6 +659,48 @@ std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size
 Basis radical_lex(const Basis& rows, size_t width) { return radical(rows,width,true); }
 Basis intersection_lex(const Basis& a, const Basis& b, size_t width) { return intersection(a,b,width); }
 Basis saturate_lex(const Basis& rows, const Polynomial& h, size_t width) { return saturate(rows,h,width); }
+Basis saturate_lex(const Basis& rows, const std::vector<Polynomial>& factors, size_t width) {
+    // I:(fg)^infty = (I:f^infty):g^infty. Either saturate by the product at
+    // once, or first by the product of the monomial factors and then by each
+    // other factor, fewest terms first, keeping only reduced grevlex bases in
+    // between. Both give the reduced lex basis of the same ideal. Neither
+    // route is consistently faster, so they are raced.
+    std::vector<Polynomial> order;
+    Polynomial monomials;
+    for (const auto& f : factors) {
+        if (constant(f)) continue;
+        if (f.size() == 1) monomials = monomials.empty() ? f : product(monomials,f);
+        else if (std::find(order.begin(),order.end(),f) == order.end()) order.push_back(f);
+    }
+    std::stable_sort(order.begin(),order.end(),[](const Polynomial& a, const Polynomial& b) {
+        return a.size() < b.size();
+    });
+    if (!monomials.empty()) order.insert(order.begin(),std::move(monomials));
+    if (order.empty()) return rows;
+    if (order.size() == 1) return saturate(rows,order.front(),width);
+    Polynomial whole = one(width);
+    for (const auto& f : order) whole = product(whole,f);
+    auto at_once = [&] { return saturate(rows,whole,width); };
+    auto stepwise = [&] {
+        Basis current = rows;
+        for (const auto& f : order) {
+            auto axes = sequence(width);
+            axes.insert(axes.begin(), width);
+            Basis extended = remap(current, axes);
+            Polynomial relation = one(width+1);
+            for (const auto& [e,c] : f) {
+                Powers p = e;
+                p.insert(p.begin(),1);
+                relation.emplace(std::move(p), -c);
+            }
+            extended.push_back(std::move(relation));
+            current = eliminate_first(extended,width,false);
+            if (current.size() == 1 && constant(current.front())) break;
+        }
+        return basis(current,width,1);
+    };
+    return first_finished(stepwise, at_once);
+}
 int dimension_lex(const Basis& rows, size_t width) { return dimension(rows,width); }
 Polynomial multiply(const Polynomial& a, const Polynomial& b) { return product(a,b); }
 

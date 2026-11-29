@@ -9,6 +9,10 @@ Elimination gives all linear relations d(X)t-n(X) for each coordinate t.
 Their denominators generate its regularity ideal on the source chart.
 Matching requires the two prime ideals to pull back into each other on
 these regular loci and the generic point to survive every removed centre.
+On ordinary charts the kernel instead inverts each chart map once and
+verifies G(F(u)) = u by substitution, which makes the map birational. A
+Jacobian test shows that it is an open immersion off the exceptional divisors. The graph is then that
+of the composed map, whose reduced denominators give the regular loci.
 
 For a fixed number field, adjoining one common parameter to every chart and
 equating its two copies in the diagonal matches the chosen sheets. The
@@ -262,7 +266,7 @@ def glued_complex(charts, dimension, intrinsic=False, *, counts=None, _descended
         self_check = kernel_json("atlas_chart_geometry","self",chart=chart_input(chart),descended=_descended)
         if self_check["ordinary_parent"]:
             parents_by_link[chart.repair_projection[0]] = chart
-        if self_check["identity"]:
+        if self_check["identity"] or self_check["birational"]:
             continue
         if "inverse" in self_check:
             from .repair_gluing import _birational_parameters

@@ -1,6 +1,7 @@
 // Incidence of prime strata of arbitrary affine charts. The chart transports
 // service requests to the existing absolute decomposition, Euler and SNC
 // kernels. All geometric decisions and the ordered face map are made here.
+#include "chart_transition.hpp"
 #include "component_partition.hpp"
 #include "local_io.hpp"
 #include "local_monomial.hpp"
@@ -17,6 +18,7 @@
 namespace {
 using namespace atlas::local;
 namespace primary = atlas::primary;
+namespace transition = atlas::transition;
 using V = Json::Value;
 using Names = std::vector<std::string>;
 using Section = std::pair<unsigned, std::string>;
@@ -99,6 +101,8 @@ Axes interval(size_t start, size_t count) {
 struct Chart {
     unsigned width;
     Basis ambient, owned, projections, repair_map;
+    // Names of the base coordinates in the order of `projections`.
+    Names names;
     std::vector<Basis> holes;
     std::vector<std::pair<std::string, Basis>> strict, boundary;
     int theta, parent;
@@ -109,6 +113,8 @@ struct Chart {
         : width(x["width"].asUInt()), ambient(parse(x["ambient"], width)), owned(parse(x["owned"], width)),
           projections(parse(x["maps"], width)), repair_map(parse(x["repair"], width)),
           theta(x["theta"].asInt()), parent(x["parent"].asInt()) {
+        for (const auto &name : x["coordinates"])
+            names.push_back(name.asString());
         for (const auto &hole : x["holes"])
             holes.push_back(parse(hole, width));
         for (const auto &f : x["components"])
@@ -135,6 +141,50 @@ struct Chart {
                             [&](const auto &hole) { return contains(prime, hole); });
     }
 };
+
+// One nonzero equation of each exceptional ideal of a chart without ambient
+// equations: the pivots by which the closed overlaps are saturated.
+std::optional<Basis> exceptional_pivots(const Chart &c) {
+    Basis out;
+    for (const auto &[id, divisor] : c.boundary) {
+        auto pivot = std::find_if(divisor.begin(), divisor.end(), [](const auto &f) { return !f.empty(); });
+        if (pivot == divisor.end())
+            return std::nullopt;
+        out.push_back(*pivot);
+    }
+    return out;
+}
+// An ordinary chart whose map is an open immersion off its exceptional
+// pivots. Its overlaps with other such charts are graphs of the explicit
+// transitions, so these replace the closed overlaps.
+bool explicit_chart(const Chart &c) {
+    if (!c.width || !c.ambient.empty() || c.theta >= 0 || c.projections.size() != c.width)
+        return false;
+    const auto pivots = exceptional_pivots(c);
+    return pivots && transition::open_immersion(c.projections, c.width, *pivots);
+}
+
+// The coordinates of chart b as reduced fractions on chart a, given the
+// inverse of the map of b. Both charts name the same base coordinates.
+std::optional<transition::Fractions> explicit_transition(const Chart &a, const Chart &b,
+                                                         const transition::Fractions &inverse) {
+    if (a.names.size() != a.width || b.names.size() != a.names.size())
+        return std::nullopt;
+    Basis images;
+    for (const auto &name : b.names) {
+        auto at = std::find(a.names.begin(), a.names.end(), name);
+        if (at == a.names.end())
+            return std::nullopt;
+        images.push_back(a.projections[at - a.names.begin()]);
+    }
+    try {
+        return transition::compose(inverse, images, a.width);
+    } catch (const atlas::Expired &) {
+        throw;
+    } catch (const std::exception &) {
+        return std::nullopt;
+    }
+}
 
 template <class Visit> void subsets(const Names &keys, size_t size, Visit visit) {
     Names current;
@@ -177,6 +227,13 @@ struct Driver {
     std::map<Pair, V> transitions, diagonals;
     std::map<Pair, primary::FractionMap> fraction_maps;
     std::map<Piece, std::vector<std::optional<Polynomial>>> images;
+    // Explicit transitions of ordinary charts: the certified inverse of each
+    // chart map and, for an ordered pair (i, j), the coordinates of chart j
+    // as reduced fractions on chart i.
+    std::map<unsigned, std::optional<transition::Fractions>> inverses;
+    std::map<Pair, std::optional<transition::Fractions>> explicit_maps;
+    // For one piece: whether the transition to a chart is regular there.
+    using Regular = std::map<unsigned, bool>;
     Driver(const V &q, Callback cb)
         : callback(cb), dimension(q["dimension"].asInt()), intrinsic(q["intrinsic"].asBool()),
           absolute(q["absolute"].asBool()), global_boundary_labels(q["global_boundary_labels"].asBool()) {
@@ -371,10 +428,88 @@ struct Driver {
         }
         return images.emplace(piece, std::move(values)).first->second;
     }
-    int compare(const Piece &p, const Piece &r) {
+    const transition::Fractions *inverse(unsigned i) {
+        auto it = inverses.find(i);
+        if (it == inverses.end()) {
+            std::optional<transition::Fractions> value;
+            const auto &c = charts[i];
+            if (c.parent < 0 && c.names.size() == c.width && explicit_chart(c))
+                value = transition::inverse(c.projections, c.width);
+            it = inverses.emplace(i, std::move(value)).first;
+        }
+        return it->second ? &*it->second : nullptr;
+    }
+    // G_j(F_i(u)) for birational chart maps F_i, F_j of the same base.
+    const transition::Fractions *explicit_map(unsigned i, unsigned j) {
+        const Pair key{i, j};
+        auto it = explicit_maps.find(key);
+        if (it == explicit_maps.end()) {
+            std::optional<transition::Fractions> value;
+            const auto *target = inverse(j);
+            if (target && inverse(i))
+                value = explicit_transition(charts[i], charts[j], *target);
+            it = explicit_maps.emplace(key, std::move(value)).first;
+        }
+        return it->second ? &*it->second : nullptr;
+    }
+    // On a factorial chart the reduced denominator generates the ideal of
+    // denominators of its coordinate fraction.
+    bool regular(unsigned i, const Basis &prime, const transition::Fractions &map) {
+        return std::none_of(map.begin(), map.end(), [&](const auto &fraction) {
+            const auto &d = fraction.second;
+            return !(d.size() == 1 && d.begin()->first == Powers(charts[i].width)) &&
+                   charts[i].contains(prime, {d});
+        });
+    }
+    // The decisions of generic_overlap on the explicit transitions, with
+    // regularity remembered per piece and target chart.
+    std::optional<int> explicit_compare(const Piece &p, const Piece &r, Regular *at_p, Regular *at_r) {
+        const unsigned i = p.first.first, j = r.first.first;
+        const auto *forward = explicit_map(j, i);
+        if (!forward)
+            return std::nullopt;
+        const auto *backward = explicit_map(i, j);
+        if (!backward)
+            return std::nullopt;
+        auto open = [&](Regular *known, const Piece &piece, unsigned target, const transition::Fractions &map) {
+            if (known) {
+                auto found = known->find(target);
+                if (found != known->end())
+                    return found->second;
+            }
+            const bool value = regular(piece.first.first, piece.second, map);
+            if (known)
+                known->emplace(target, value);
+            return value;
+        };
+        if (!open(at_r, r, i, *forward) || !open(at_p, p, j, *backward))
+            return 0;
+        auto &a = charts[i];
+        auto &b = charts[j];
+        const auto &left = b.quotient(r.second);
+        const auto &right = a.quotient(p.second);
+        for (const auto &f : p.second)
+            if (!primary::vanishes_under_map(f, *forward, left, b.width))
+                return -1;
+        for (const auto &f : r.second)
+            if (!primary::vanishes_under_map(f, *backward, right, a.width))
+                return -1;
+        for (const auto &hole : b.holes)
+            if (b.contains(r.second, hole))
+                return 0;
+        for (const auto &hole : a.holes)
+            if (std::all_of(hole.begin(), hole.end(), [&](const auto &f) {
+                    return primary::vanishes_under_map(f, *forward, left, b.width);
+                }))
+                return 0;
+        return 1;
+    }
+    int compare(const Piece &p, const Piece &r, Regular *at_p = nullptr, Regular *at_r = nullptr) {
         unsigned i = p.first.first, j = r.first.first;
         auto &a = charts[i];
         auto &b = charts[j];
+        if (auto decision = explicit_compare(p, r, at_p, at_r))
+            return *decision;
         if (a.parent >= 0 && a.parent == b.parent) {
             const auto &left = image_constants(p);
             const auto &right = image_constants(r);
@@ -421,10 +556,14 @@ struct Driver {
         if (pieces.empty())
             return {};
         std::vector<size_t> classes(pieces.size());
+        // A piece outside the domain of a transition is compared with no
+        // piece of its target chart through that transition again.
+        std::vector<Regular> regular_at(pieces.size());
         atlas::components::partition(
             pieces.size(), [&](size_t k) { return pieces[k].first.first; },
             [&](size_t k) -> const auto & { return pieces[k].first.second; },
-            [&](size_t p, size_t r) { return compare(pieces[p], pieces[r]); }, classes.data());
+            [&](size_t p, size_t r) { return compare(pieces[p], pieces[r], &regular_at[p], &regular_at[r]); },
+            classes.data());
         std::vector<std::vector<size_t>> groups;
         std::vector<std::set<Section>> sections;
         std::map<size_t, size_t> order;
@@ -932,7 +1071,8 @@ V diagonal(const V &request) {
     const size_t width = a.width + b.width;
     const auto left = interval(0, a.width), right = interval(a.width, b.width);
     Basis graph;
-    auto multiplier = unit(width);
+    // Saturate by these factors one at a time.
+    std::vector<Polynomial> multiplier;
     for (const auto &f : a.ambient)
         graph.push_back(mapped(f, left, width));
     for (const auto &f : b.ambient)
@@ -943,7 +1083,7 @@ V diagonal(const V &request) {
             auto h = mapped(decode_row(relation[1].asString(), b.width), right, width);
             auto d = mapped(decode_row(relation[2].asString(), a.width), left, width);
             graph.push_back(difference(primary::multiply(h, d), n));
-            multiplier = primary::multiply(multiplier, d);
+            multiplier.push_back(std::move(d));
         }
     } else {
         const bool same = request["descended"].asBool() && a.parent >= 0 && a.parent == b.parent;
@@ -966,7 +1106,7 @@ V diagonal(const V &request) {
                                       [&](const auto &f) { return !c.contains(c.ambient, {f}); });
             if (pivot == divisor.end())
                 throw std::invalid_argument("The exceptional ideal vanishes on its entire chart.");
-            multiplier = primary::multiply(multiplier, mapped(*pivot, axes, width));
+            multiplier.push_back(mapped(*pivot, axes, width));
         }
         for (const auto &hole : c.holes) {
             Basis equations;
@@ -1022,6 +1162,40 @@ V self_plan(const V &request) {
     out["ordinary_parent"] = parent;
     if (!complete && link)
         out["inverse"] = rows(images);
+    // G(F(u)) = u certifies generic injectivity of an ordinary chart map
+    // and, with its Jacobian, injectivity off the exceptional pivots. This
+    // is what the closure of its self-overlap would show.
+    out["birational"] = !complete && !link && explicit_chart(chart);
+    return out;
+}
+
+// The explicit transitions between two ordinary charts in both directions:
+// the coordinates of b on a ("forward") and of a on b ("backward"), each a
+// list of [numerator, denominator] rows. Null when either chart map is not an
+// open immersion off its exceptional pivots. "fresh" recomputes the inverses.
+V explicit_pair(const V &request) {
+    Chart a(request["a"]), b(request["b"]);
+    if (request["fresh"].asBool())
+        transition::forget();
+    if (a.parent >= 0 || b.parent >= 0 || !explicit_chart(a) || !explicit_chart(b))
+        return {};
+    const auto ga = transition::inverse(a.projections, a.width), gb = transition::inverse(b.projections, b.width);
+    const auto forward = explicit_transition(a, b, *gb), backward = explicit_transition(b, a, *ga);
+    if (!forward || !backward)
+        return {};
+    auto encode = [](const transition::Fractions &map) {
+        V out = array();
+        for (const auto &[n, d] : map) {
+            V pair = array();
+            pair.append(encode_row(n));
+            pair.append(encode_row(d));
+            out.append(std::move(pair));
+        }
+        return out;
+    };
+    V out;
+    out["forward"] = encode(*forward);
+    out["backward"] = encode(*backward);
     return out;
 }
 
@@ -1178,6 +1352,8 @@ extern "C" const char *atlas_chart_geometry(const char *input) noexcept {
             return self_plan(request);
         if (op == "faithful")
             return faithful(request);
+        if (op == "transition")
+            return explicit_pair(request);
         if (op == "character_field")
             return character_field(request);
         if (op == "prime_plan")

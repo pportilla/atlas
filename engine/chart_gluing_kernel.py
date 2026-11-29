@@ -36,6 +36,7 @@ def chart_input(chart):
     axes = chart.variables
     return dict(width=len(axes), ambient=rows(axes, chart.ambient), owned=rows(axes, (*chart.fibre,*chart.region)),
                 holes=[rows(axes, z) for z in chart.removed], maps=rows(axes, tuple(f for _,f in chart.coordinates)),
+                coordinates=[str(name) for name,_ in chart.coordinates],
                 theta=axes.index(chart.coefficient_field[0]) if chart.coefficient_field else -1,
                 parent=chart.repair_projection[0] if chart.repair_projection else -1,
                 repair=rows(axes, chart.repair_projection[1]) if chart.repair_projection else (),
