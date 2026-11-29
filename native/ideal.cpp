@@ -6,6 +6,7 @@
 // Every routine follows engine/blowup_ideal.py step by step and returns the
 // same generators, so the two implementations can be compared exactly.
 #include "membership_certificate.hpp"
+#include "finite_saturation.hpp"
 #include "centre_graph.hpp"
 #include "groebner.hpp"
 #include "first_finished.hpp"
@@ -395,11 +396,10 @@ Poly inverse_relation(const Ring& R, const Ring& T, const Poly& f) {
     return relation;
 }
 
-// The reduced grevlex basis of I : by^infinity, for by not zero. With t
+// The reduced grevlex basis of I : by^infinity, for by not constant. With t
 // compared first and grevlex after it, the elements without t of the basis
 // of I + (t*by - 1) are that basis.
-std::vector<Poly> saturation(const Ring& R, const std::vector<Poly>& generators, const Poly& by) {
-    if (constant(by) || generators.empty()) return Basis(R, generators).elements();
+std::vector<Poly> eliminated_saturation(const Ring& R, const std::vector<Poly>& generators, const Poly& by) {
     Ring E;
     E.init(R.n + 1, 2);
     const std::vector<int> up = shifted(R.n, 1);
@@ -418,6 +418,75 @@ std::vector<Poly> saturation(const Ring& R, const std::vector<Poly>& generators,
         out.push_back(convert(E, R, e.p, down.data()));
     }
     return out;
+}
+
+// The reduced grevlex basis of I : by^infinity from that of I, when I is
+// zero-dimensional and the multiplication map of by on R/I settles it
+// (finite_saturation.cpp); otherwise by elimination.
+std::vector<Poly> saturation(Basis& basis, const std::vector<Poly>& generators, const Poly& by) {
+    if (basis.unit() || constant(by)) return basis.elements();
+    if (auto finite = finite_saturation(basis.engine, generators, by)) return std::move(*finite);
+    return eliminated_saturation(basis.engine.R, basis.elements(), by);
+}
+
+// Every variable has a pure power among the heads of the reduced basis.
+bool zero_dimensional(const Engine& engine) {
+    const Ring& R = engine.R;
+    std::vector<char> bounded(R.n, 0);
+    long e[MAX_VARIABLES];
+    for (const Element& g : engine.G) {
+        R.unpack(g.p.m.data(), e);
+        int support = 0, last = -1;
+        for (int v = 0; v < R.n; ++v)
+            if (e[v]) ++support, last = v;
+        if (support == 1) bounded[last] = 1;
+    }
+    return std::all_of(bounded.begin(), bounded.end(), [](char b) { return b != 0; });
+}
+
+// The reduced grevlex basis of an ideal, kept for the last few
+// zero-dimensional ideals of this thread: one resolution step saturates
+// the same ideal by many functions.
+std::shared_ptr<Basis> finite_basis(const Ring& R, const std::vector<Poly>& generators) {
+    struct Entry {
+        Ring ring;
+        std::vector<Poly> generators;
+        std::shared_ptr<Basis> basis;
+    };
+    thread_local std::vector<Entry> recent;
+    auto same_ring = [&](const Ring& S) {
+        return S.n == R.n && S.lex == R.lex && S.eliminate == R.eliminate && S.graded == R.graded &&
+               S.coefficient_last == R.coefficient_last;
+    };
+    for (size_t i = 0; i < recent.size(); ++i) {
+        const Entry& entry = recent[i];
+        if (!same_ring(entry.ring) || entry.generators.size() != generators.size()) continue;
+        bool equal = true;
+        for (size_t k = 0; k < generators.size() && equal; ++k) equal = same(entry.generators[k], generators[k]);
+        if (!equal) continue;
+        std::rotate(recent.begin(), recent.begin() + i, recent.begin() + i + 1);
+        return recent.front().basis;
+    }
+    auto basis = std::make_shared<Basis>(R, generators);
+    if (!basis->unit() && zero_dimensional(basis->engine)) {
+        recent.insert(recent.begin(), Entry{R, generators, basis});
+        if (recent.size() > 4) recent.pop_back();
+    }
+    return basis;
+}
+
+// The reduced grevlex basis of I : by^infinity, for by not zero. A
+// zero-dimensional ideal needs at least as many generators as variables;
+// only then is its grevlex basis computed first.
+std::vector<Poly> saturation(const Ring& R, const std::vector<Poly>& generators, const Poly& by) {
+    if (constant(by) || generators.empty()) return Basis(R, generators).elements();
+    const size_t count = std::count_if(generators.begin(), generators.end(), [](const Poly& g) { return !g.empty(); });
+    if (count >= static_cast<size_t>(R.n) && !R.lex && !R.eliminate) {
+        const std::shared_ptr<Basis> basis = finite_basis(R, generators);
+        if (basis->unit()) return basis->elements();
+        if (auto finite = finite_saturation(basis->engine, generators, by)) return std::move(*finite);
+    }
+    return eliminated_saturation(R, generators, by);
 }
 
 // The reduced lexicographic basis of the ideal, largest head first, written
@@ -1345,6 +1414,22 @@ std::string op_saturate_grevlex(Reader& in) {
     return out;
 }
 
+// "finite_saturation n s": the reduced grevlex basis of I : by^infinity when
+// I is zero-dimensional and the multiplication map of by settles it (see
+// saturation); otherwise "unknown", and the caller eliminates.
+std::string op_finite_saturation(Reader& in) {
+    const Ring R = grevlex(in.number(0));
+    const std::vector<Poly> generators = polys(expressions(in.ideal(R, in.count(1))));
+    const Gen by = in.gen(R);
+    if (by.p.empty() || constant(by.p) || generators.size() < static_cast<size_t>(R.n)) return "unknown\n";
+    const std::shared_ptr<Basis> basis = finite_basis(R, generators);
+    std::string out;
+    if (basis->unit()) put(R, out, unit_ideal(R));
+    else if (auto finite = finite_saturation(basis->engine, generators, by.p)) put(R, out, monic(*finite));
+    else out = "unknown\n";
+    return out;
+}
+
 // The closure of the graph of the identification of two ordinary affine
 // charts off their exceptional divisors. Embed their projections in the
 // two independent coordinate blocks before clearing denominators in each
@@ -2221,7 +2306,7 @@ std::string op_surface(Reader& in) {
                             Poly by = open.remainder(invertible);
                             const Timed saturating("saturation of the centre");
                             if (by.empty()) centre = {one(R)};
-                            else if (!constant(by)) centre = saturation(R, centre, by);
+                            else if (!constant(by)) centre = saturation(open, centre, by);
                         }
                         Basis closed(R, centre);
                         if (!closed.unit()) {
@@ -3480,7 +3565,9 @@ static Poly principal_saturation(const Ring& R, const Poly& z, const Poly& u) {
 // Work with a frame on the open set where every specified unit is nonzero.
 static std::string frame_locus_grevlex(const Ring& R, const std::vector<Poly>& generators,
                                        const std::vector<Poly>& units, bool closure) {
-    Basis basis(R, generators);
+    // A closure saturates; its basis may serve the saturations that follow.
+    const std::shared_ptr<Basis> held = closure ? finite_basis(R, generators) : std::make_shared<Basis>(R, generators);
+    Basis& basis = *held;
     Poly unit = one(R);
     for (const Poly& u : units) {
         if (unit.empty() || basis.unit()) break;
@@ -3498,7 +3585,7 @@ static std::string frame_locus_grevlex(const Ring& R, const std::vector<Poly>& g
         // remaining generator, or the unit ideal when no factor remains.
         const Poly rest = principal_saturation(R, basis.elements()[0], unit);
         put(R, out, constant(rest) ? unit_ideal(R) : monic({rest}));
-    } else put(R, out, monic(saturation(R, basis.elements(), unit)));
+    } else put(R, out, monic(saturation(basis, generators, unit)));
     return out;
 }
 
@@ -3665,6 +3752,7 @@ char* atlas_ideal(const char* input, size_t length) noexcept {
         else if (in.op == "dimension") out = op_dimension(in);
         else if (in.op == "saturate") out = op_saturate(in);
         else if (in.op == "saturate_grevlex") out = op_saturate_grevlex(in);
+        else if (in.op == "finite_saturation") out = op_finite_saturation(in);
         else if (in.op == "saturation_regular") out = saturation_regular(in) ? "yes\n" : "unknown\n";
         else if (in.op == "smooth_reduced_centre" || in.op == "smooth_reduced_graph") out = op_smooth_reduced_centre(in);
         else if (in.op == "affine_overlap") out = op_affine_overlap(in);

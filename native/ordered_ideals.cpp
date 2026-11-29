@@ -9,6 +9,8 @@
 #include <numeric>
 #include <set>
 #include <memory>
+#include <optional>
+#include <sstream>
 
 extern "C" {
 char* atlas_ideal(const char*, size_t) noexcept;
@@ -159,6 +161,31 @@ struct OrderedIdeals {
         end();
         return std::string_view(proof.get())=="yes\n";
     }
+    // A zero-dimensional ideal saturates through the multiplication map on its
+    // finite quotient (native/finite_saturation.cpp), which returns the reduced
+    // grevlex basis; any other answer leaves the elimination below.
+    std::optional<Basis> finite_saturation(const Basis& ideal, const Polynomial& f) const {
+        Basis rows;
+        for (const auto& g : ideal) if (!g.empty()) rows.push_back(g);
+        if (ring.empty() || rows.size() < ring.size()) return {};
+        begin("finite_saturation",{{"generators",rows.size()}});
+        std::ostringstream packet;
+        packet << "finite_saturation " << ring.size() << ' ' << rows.size() << '\n';
+        for (const auto& row : rows) packet << encode_row(row) << '\n';
+        packet << encode_row(f) << '\n';
+        auto input=packet.str();
+        std::unique_ptr<char,decltype(&atlas_groebner_release)> answer(
+            atlas_ideal(input.data(), input.size()),atlas_groebner_release);
+        end();
+        if (!answer) return {};  // for instance exponents outside the packed range
+        std::istringstream lines{std::string(answer.get())};
+        Basis out;
+        for (std::string line; std::getline(lines, line);) {
+            if (line == "unknown") return {};
+            if (!line.empty()) out.push_back(decode_row(line, ring.size()));
+        }
+        return out;
+    }
     Value apply(const Value& request) const {
         const auto left=decode(request["left"],ring.size());
         const auto op=request["operation"].asString(); Axes output=ring;Basis result;
@@ -185,6 +212,8 @@ struct OrderedIdeals {
             else if((f.size()==1 && f.begin()->first==Powers(ring.size())) ||
                     (request["native_ring"].asBool() && saturation_regular(left,f)))
                 result=basis("saturation_basis",ring,left,order);
+            else if(auto finite=request["native_ring"].asBool() ? finite_saturation(left,f) : std::nullopt)
+                result=basis("saturation_basis",ring,*finite,order);
             else {
                 Axes vars=ring;vars.insert(vars.begin(),ring.size());
                 begin("adjoin_inverse",{{"generators",left.size()}});
