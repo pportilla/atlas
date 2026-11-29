@@ -176,11 +176,11 @@ class NativeBasis:
             except Exception:  # the interpreter is shutting down
                 pass
 
-    def _device_remainder(self, row):
+    def _device(self, decision, row):
         run = current_execution()
         if run is not None and run.replay.compute == "gpu":
-            from .gpu_normal_form import normal_form
-            return normal_form(self.gens, self.rows, row)
+            from . import gpu_normal_form
+            return getattr(gpu_normal_form, decision)(self.gens, self.rows, row)
         return None
 
     def _wide_divisors_on_overflow(self):
@@ -207,15 +207,13 @@ class NativeBasis:
         return result
 
     def contains(self, expr):
+        """Return the kernel's membership verdict for this basis."""
         row = _line(self.gens, expr)
-        device = self._device_remainder(row)
+        device = self._device("membership", row)
         if device is not None:
-            return not device
-        contains = getattr(self._library, "atlas_groebner_contains", None)
-        if contains is None:
-            return not self._cpu_remainder(expr, row)
+            return device
         payload = (row + "\n").encode("ascii")
-        result = contains(self._handle, payload, len(payload))
+        result = self._library.atlas_groebner_contains(self._handle, payload, len(payload))
         if result < 0:
             wide = self._wide_divisors_on_overflow()
             if wide is not None:
@@ -227,7 +225,7 @@ class NativeBasis:
     def remainder(self, expr):
         from .affine_kernel import _sparse_expression
         row = _line(self.gens, expr)
-        result = self._device_remainder(row)
+        result = self._device("normal_form", row)
         if result is None:
             result = self._cpu_remainder(expr, row)
         return _sparse_expression(self.gens, result)

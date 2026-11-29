@@ -1,4 +1,5 @@
 """One rational ideal arithmetic protocol for the Atlas CLI, HTTP and sessions."""
+import json
 import re
 from subprocess import TimeoutExpired
 
@@ -83,6 +84,7 @@ OPERATION_OPERANDS = {
     "quotient-basis": ("ideal",),
     "multiplicity": ("ideal",),
     "hilbert-series": ("ideal",),
+    "jacobian-ring": ("polynomial", "steps"),
     **LOCAL_QUOTIENT_OPERANDS,
     **LOCAL_STANDARD_OPERANDS,
     **HILBERT_SAMUEL_OPERANDS,
@@ -166,6 +168,8 @@ def _request(data):
         optional += ("degrees",)
     if operation == "localization":
         optional += ("numerator", "denominator")
+    if operation == "jacobian-ring":
+        optional += ("seconds", "schema")
     required = OPERATION_OPERANDS[operation]
     if operation == "matrix-analysis":
         optional += ("rhs", "columns")
@@ -217,6 +221,18 @@ def _request(data):
         operands = dict(operands, exponent=("-" if exponent.startswith("-") and digits != "0" else "") + digits)
     if "degrees" in operands:
         operands = dict(operands, degrees=_degrees(operands["degrees"]))
+    if operation == "jacobian-ring":
+        from .jacobian_ring import check_steps
+        check_steps(operands["steps"])
+        if "seconds" in operands:
+            seconds = operands["seconds"]
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0:
+                raise InputError("seconds must be a positive number.")
+        if names and len(names) < 2:
+            raise InputError("A projective hypersurface needs at least two coordinates.")
+        if operands.get("schema", 1) != 1:
+            raise InputError("This jacobian-ring request uses schema " + json.dumps(operands["schema"]) +
+                             "; this version of Atlas reads schema 1.")
     if "point" in operands:
         operands = dict(operands, point=normalize_point(operands["point"], len(names)))
     elif operation in LOCAL_STANDARD_OPERANDS:
@@ -333,6 +349,8 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
             from . import hilbert_samuel as handler
         elif operation == "hilbert-series":
             from . import hilbert_series as handler
+        elif operation == "jacobian-ring":
+            from . import jacobian_ring as handler
         elif operation in TANGENT_CONE_OPERANDS:
             from . import tangent_cone as handler
         elif operation == "modular-arithmetic":

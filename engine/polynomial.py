@@ -37,6 +37,10 @@ class LimitError(ValueError):
     pass
 
 
+class UnsupportedComputation(ValueError):
+    """A valid input whose requested statement lies outside the implemented mathematical scope."""
+
+
 def parse(source, variables, *, bounded=True):
     if not isinstance(variables, list) or not variables or any(
         not isinstance(s, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,23}', s)

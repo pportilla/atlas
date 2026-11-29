@@ -27,6 +27,9 @@ def _expanded_row(variables, f):
     return row
 
 
+_VERDICTS = {"1": True, "0": False}
+
+
 def _ask(library, operation, n, order, field, rows):
     function = library.atlas_wide_block
     function.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
@@ -89,7 +92,11 @@ class WideBlockBasis:
         return self.expression(self._remainder_row(expr))
 
     def contains(self, expr):
-        return not self._remainder_row(expr)
+        """Return the kernel's membership verdict: whether ordered division leaves no term."""
+        if not hasattr(self.library, "atlas_wide_contains_abi"):
+            raise gb.Unavailable("Rebuild the native kernel with make groebner to test wide membership.")
+        verdict, = self._division(expr, "contains")
+        return _VERDICTS[verdict]
 
     def reduce(self, expr):
         *quotients, remainder = self._division(expr)

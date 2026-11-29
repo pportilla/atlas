@@ -316,6 +316,42 @@ FUNCTIONS = {
                                              'unresolved or an exhaustive check is refuted, and reports it in '
                                              '`P.milnor_number`.',
                              **RESOLUTION_INPUT),
+    'jacobian_ring': entry('A Jacobian ring `J` owned by the parent of the polynomial. `J.smooth` and `J.smoothness` give '
+                           'the decision and its evidence, `J.hodge_pieces` the primitive Hodge numbers, `J.piece(k)` a '
+                           'graded piece, `J.element(P)` the class of a polynomial and `J.polarization` the class '
+                           '$\\theta^{n/2}$. [Fields](cohomology.md#prepare-a-jacobian-ring)',
+                           polynomial='A nonzero homogeneous polynomial over `QQ` of degree at least two in a polynomial '
+                                      'ring with at least two coordinates.',
+                           seconds='Optional positive time budget for the native preparation, in seconds.'),
+    'multiplication_map': entry('A multiplication map `M` with `.shape`, `.source_degree`, `.target_degree`, the '
+                                'certified `.rank` and `.nullity`, the `.kernel` as classes of the source degree, the '
+                                'rational `.matrix` and the `.rank_certificate`.',
+                                ring='A Jacobian ring returned by `jacobian_ring`.',
+                                multiplier='A homogeneous polynomial in the ring of the hypersurface, a rational scalar, '
+                                           'or a class of the same Jacobian ring.',
+                                source_degree='The integer degree of the source piece.'),
+    'complete_intersection_cycle': entry('An algebraic class `Z` with the cycle `.degree`, the coefficient `.ambient` of '
+                                         '$\\theta^{n/2}$, the raw `.determinant`, the normalized `.primitive` class, '
+                                         'the `.hypotheses` with their evidence and the `.convention`. Classes of one '
+                                         'Jacobian ring can be added, subtracted and multiplied by rationals.',
+                                         ring='A Jacobian ring of a smooth hypersurface of even dimension 2p.',
+                                         equations='The p+1 homogeneous equations f_i of positive degree, as polynomials '
+                                                   'of the ring of the hypersurface.',
+                                         cofactors='The p+1 cofactors g_i, each zero or homogeneous of degree d - deg f_i, '
+                                                   'with F = f_1 g_1 + ... + f_{p+1} g_{p+1}.'),
+    'intersection_number': entry('An intersection number `N` with the rational `.value`, the `.socle_coefficient` c, '
+                                 'the `.evidence` and, on request, the `.certificate`.',
+                                 left='A class of a Jacobian ring: a complete intersection cycle, `J.polarization` or a '
+                                      'rational combination of them.',
+                                 right='A class of the same Jacobian ring.',
+                                 certificate='With `True`, also compute cofactors that prove the quotient identity.'),
+    'class_relations': entry('Relations `R` with the span dimension `.rank`, the rational `.relations`, the '
+                             '`.kernel_certificate` and, on request, the `.relation_certificates`.',
+                             classes='A nonempty list of classes of one Jacobian ring.',
+                             certificate='With `True`, also compute cofactors for each relation.'),
+    'verify_certificate': entry('A check with `.valid`, the certificate `.kind` and, when it fails, the `.reason`.',
+                                certificate='A certificate record such as `N.certificate`, `M.rank_certificate` or '
+                                            '`R.kernel_certificate`, or its JSON text.'),
     'print': entry('Writes text and returns `None`.',
                    args='Zero or more values in display order.', sep='Text placed between values.',
                    end='Text written after the final value, normally a newline.',

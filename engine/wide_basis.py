@@ -17,7 +17,9 @@ class WideBasis(WideBlockBasis):
         return None, self.remainder(value)
 
     def contains(self, value):
-        return self.remainder(value) == 0
+        result = super().contains(value)
+        record_stage("membership", "cpu", divisors=len(self.rows), algorithm="wide")
+        return result
 
 
 def wide_basis_from_rows(rows, gens, order):

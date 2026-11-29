@@ -44,6 +44,7 @@ OPERATION_DESCRIPTIONS = {
     "dimension": "compute the Krull dimension of the quotient ring",
     "multiplicity": "compute the dimension over QQ of a finite-colength quotient across all its points",
     "hilbert-series": "compute the standard graded Hilbert series of a quotient by a homogeneous ideal over QQ",
+    "jacobian-ring": "prepare the graded Jacobian ring of a projective hypersurface and run cohomology steps",
     "tangent-cone": "compute the homogeneous ideal of the tangent cone at a rational point",
     "zariski-tangent-space": "compute the linear equations and a basis of tangent directions at a rational point",
     "embedding-dimension": "compute the dimension of the Zariski tangent space at a rational point",
@@ -97,6 +98,16 @@ def _integer_entries(text):
         import json
         return json.loads(text)
     return _comma_list(text)
+
+
+def _step(text):
+    try:
+        step = json.loads(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Write each step as a JSON object.") from exc
+    if not isinstance(step, dict):
+        raise argparse.ArgumentTypeError("Write each step as a JSON object.")
+    return step
 
 
 def register_parser(subparsers):
@@ -191,6 +202,17 @@ def register_parser(subparsers):
         if name in POINT_OPERATIONS:
             parser.add_argument("--point", type=_comma_list, metavar="q1,q2,...",
                                 help="rational coordinates in --vars order (default: origin)")
+        if name == "jacobian-ring":
+            parser.add_argument("--step", dest="steps", action="append", default=[], type=_step, metavar="JSON",
+                                help='one action as a JSON object, for example \'{"action":"piece","degree":4}\' (repeatable)')
+            parser.add_argument("--seconds", type=float, help="time budget for the native computation")
+            parser.add_argument("--schema", type=int, help="version of the request format (default 1)")
+            parser.epilog = ("Steps run in order on one prepared hypersurface. Classes created by earlier steps are\n"
+                             "numbered from 0 and can be named as {\"id\": k}.\n\n"
+                             "Example\n  ./atlas algebra jacobian-ring --vars x,y,z,w --poly 'x*y+z*w' "
+                             "--step '{\"action\":\"intersection\",\"left\":{\"cycle\":{\"equations\":[\"x\",\"z\"],"
+                             "\"cofactors\":[\"y\",\"w\"]}},\"right\":{\"polarization\":true}}'")
+            parser.formatter_class = argparse.RawDescriptionHelpFormatter
         if name == "hilbert-samuel-function":
             parser.add_argument("--degrees", type=_comma_list, metavar="n[,n,...]",
                                 help="ordered nonnegative degrees (default: 0 through 5; use '' for none)")
@@ -236,6 +258,23 @@ def normalization_lines(result):
             yield f"  {var} = ({fraction['numerator']})/({fraction['denominator']})"
 
 
+def jacobian_lines(result):
+    summary = result["summary"]
+    kind = "smooth" if summary["smooth"] else "singular"
+    yield f"Hypersurface: {summary['polynomial']} = 0, degree {summary['degree']}, {kind}"
+    yield "Smoothness evidence: " + summary["smoothness"]["method"]
+    if summary["smooth"]:
+        yield f"Length {summary['length']}, socle degree {summary['socle_degree']}"
+        for piece in summary["primitive_hodge_pieces"]:
+            p, q = piece["type"]
+            yield f"  degree {piece['degree']}: h^({p},{q})_prim = {piece['dimension']}"
+    for index, step in enumerate(result["steps"]):
+        if "error" in step:
+            yield f"Step {index}: {step['error']['code']}: {step['error']['message']}"
+            continue
+        yield f"Step {index}: " + json.dumps(step["result"], separators=(", ", ": "), ensure_ascii=False)
+
+
 def _show(record):
     result = record["result"]
     ring = result["ring"]
@@ -254,6 +293,8 @@ def _show(record):
         print("Point: (" + ", ".join(result["point"]) + ")")
     if result["type"] == "modular-values":
         print("Modulo", result["modulus"], ", ".join(str(v) if v is not None else "None" for v in result["values"]))
+    elif result["type"] == "jacobian-ring":
+        print("\n".join(jacobian_lines(result)))
     elif result["type"] == "matrix-analysis":
         for key in ("rank", "determinant", "pivot_columns", "rref", "image", "kernel", "solution"):
             print(key, result[key])
@@ -390,6 +431,8 @@ def run(args):
             args.images = []
     if args.operation == "quotient-ring":
         optional = ("action", "polynomial", "other_polynomial", "exponent")
+    if args.operation == "jacobian-ring":
+        optional = ("seconds", "schema")
     for key in optional:
         value = getattr(args, key, None)
         if value is not None:

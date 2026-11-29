@@ -5,7 +5,7 @@ from subprocess import TimeoutExpired
 
 from .algebra import dispatch, error_record
 from .native_library import Unavailable
-from .polynomial import InputError, LimitError, parse_expression
+from .polynomial import InputError, LimitError, UnsupportedComputation, parse_expression
 
 
 def _literal(request):
@@ -33,6 +33,8 @@ def main():
         status = 200
     except (InputError, UnicodeEncodeError) as exc:
         status, record = 400, error_record("invalid_request", str(exc))
+    except UnsupportedComputation as exc:
+        status, record = 422, error_record("unsupported", str(exc))
     except (LimitError, TimeoutExpired, MemoryError, RecursionError) as exc:
         status, record = 422, error_record("computation_limit", str(exc) or "Computation budget exceeded.")
     except Unavailable as exc:

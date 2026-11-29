@@ -61,6 +61,12 @@ def _command(request):
             args.append(flag + "=" + value)
     if "action" in operands:
         args.extend(["--action", operands["action"]])
+    for step in operands.get("steps", ()):
+        args.append("--step=" + json.dumps(step, separators=(",", ":"), ensure_ascii=False))
+    if "seconds" in operands:
+        args.extend(["--seconds", str(operands["seconds"])])
+    if "schema" in operands:
+        args.extend(["--schema", str(operands["schema"])])
     if "exponent" in operands:
         args.extend(["--exponent", operands["exponent"]])
     if "variables" in operands:
@@ -94,7 +100,8 @@ def _script(request, prepared, generator_text):
             args.append(f"rhs={prepared['rhs']!r}")
         return f"result = matrix_analysis({', '.join(args)})"
     if "relations" in request["ring"] or request["operation"] in (
-            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "polynomial-arithmetic", "modular-arithmetic"):
+            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "polynomial-arithmetic", "modular-arithmetic",
+            "jacobian-ring"):
         # Preserve the original operands for one-shot declarations, quotient
         # operations and ordered maps without expanding polynomials for presentation.
         return None

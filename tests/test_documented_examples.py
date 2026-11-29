@@ -45,7 +45,7 @@ class DocumentedExamplesTests(TestZooMixin, unittest.TestCase):
                       "docs/reference/dimension.md", "docs/reference/local-algebra.md",
                       "docs/reference/tangent-geometry.md", "docs/reference/germ-invariants.md",
                       "docs/reference/resolution.md", "docs/reference/resolution-values.md",
-                      "docs/reference/output.md", "docs/thematic/zeta-functions.md"):
+                      "docs/reference/output.md", "docs/reference/cohomology.md", "docs/thematic/zeta-functions.md"):
             contents = (ROOT / guide).read_text(encoding="utf-8")
             for section in contents.split("\n## ")[1:]:
                 heading, _, body = section.partition("\n")

@@ -4,6 +4,8 @@ from fractions import Fraction
 from typing import NamedTuple
 
 from .help_card import usage_card
+from .jacobian_ring import (AlgebraicClass, CertificateCheck, ClassRelations, GradedOperator, GradedPiece, HodgePiece,
+                            IntersectionNumber, JacobianElement, JacobianRing)
 from .polynomial import integer_text
 from .session_algebra import Ideal, _AbsoluteFactorization, _LinearSolution, _NormalizedComponent, _Result, _ScalarResult
 from .session_function_help import function_documentation, function_help
@@ -20,6 +22,7 @@ IDEALS = "docs/tutorial/polynomials-and-ideals.md#add-multiply-and-raise-ideals-
 QUOTIENT_IDEALS = "docs/tutorial/rings.md#create-an-ideal-in-a-quotient-ring"
 MAPS = "docs/tutorial/rings.md#move-a-polynomial-between-rings"
 SAVED_VALUES = "docs/tutorial/prompt-and-scripts.md#inspect-a-saved-value"
+COHOMOLOGY = "docs/reference/cohomology.md#"
 RINGS = "docs/tutorial/rings.md#name-select-and-delete-rings"
 CHARTS = "docs/tutorial/resolving-a-cusp.md#look-inside-a-chart"
 
@@ -144,6 +147,17 @@ def algebra_value_help(name, value, variables=None, active=None):
         return usage_card(value.description.format(**context), value.examples.format(**context), value.reference)
     if isinstance(value, _NumberField):
         return usage_card(f"{name} is the coefficient field {value}.", name, CHARTS)
+    if isinstance(value, CertificateCheck):
+        verdict = "passed" if value.valid else "failed"
+        return usage_card(f"{name} records that a {value.kind} certificate {verdict} its exact check.",
+                          f"{name}.valid\n{name}.reason", COHOMOLOGY + "check-a-certificate")
+    if isinstance(value, HodgePiece):
+        return usage_card(f"{name} records the primitive Hodge number h^{value.type} = {value.dimension} "
+                          f"in degree {value.degree} of a Jacobian ring.",
+                          f"{name}.dimension\n{name}.type", COHOMOLOGY + "prepare-a-jacobian-ring")
+    if isinstance(value, (JacobianRing, GradedPiece, JacobianElement, GradedOperator, AlgebraicClass,
+                          IntersectionNumber, ClassRelations)):
+        return _cohomology_card(name, value, variables, active)
     if isinstance(value, _LinearSolution):
         return usage_card(f"{name} records a rational linear system with status {value.status}.",
                           f"{name}.status\n{name}.particular", "docs/tutorial/polynomials-and-ideals.md#exact-rational-linear-algebra")
@@ -234,3 +248,46 @@ def algebra_value_help(name, value, variables=None, active=None):
                           "\n".join(examples or [f"{name}.result"]), function_documentation(operation) or SAVED_VALUES)
     return usage_card(f"{name} is a normalization component over {ring_name(value.ambient)}.",
                       f"{name}.map\n{name}.relations", function_documentation("normalization"))
+
+
+def _cohomology_card(name, value, variables, active):
+    """Describe a Jacobian ring value from the data it already holds; no computation runs."""
+    inventory = workspace(variables if variables is not None else {name: value})
+    space = value.jacobian_ring._space
+    ring = inventory.ring_name(space) if space in inventory.references else workspace({name: space}).presentations[space]
+    J = value.jacobian_ring
+    hypersurface = f"F = {J.equation}"
+    if isinstance(value, JacobianRing):
+        kind = "smooth" if value.smooth else "singular"
+        examples = f"{name}.smoothness\n{name}.hodge_pieces\n{name}.piece({name}.degree).dimension"
+        if value.smooth and value.dimension % 2 == 0:
+            examples += f"\n{name}.polarization"
+        return usage_card(f"{name} is the Jacobian ring of the {kind} degree {value.degree} hypersurface "
+                          f"{hypersurface} in {ring}.", examples, COHOMOLOGY + "prepare-a-jacobian-ring")
+    if isinstance(value, GradedPiece):
+        kind = f", type {value.hodge_type}" if value.hodge_type is not None else ""
+        return usage_card(f"{name} is the degree {value.degree} piece of the Jacobian ring of {hypersurface}, "
+                          f"of dimension {value.dimension}{kind}.",
+                          f"{name}.dimension\n{name}.basis\n{name}.hodge_type", COHOMOLOGY + "read-graded-pieces-and-classes")
+    if isinstance(value, JacobianElement):
+        return usage_card(f"{name} is a class of degree {value.degree} in the Jacobian ring of {hypersurface}.",
+                          f"{name}.coordinates\n{name}.representative\n{name} * {name}",
+                          COHOMOLOGY + "read-graded-pieces-and-classes")
+    if isinstance(value, GradedOperator):
+        rows, columns = value.shape
+        return usage_card(f"{name} is multiplication by a class from degree {value.source_degree} to degree "
+                          f"{value.target_degree} in the Jacobian ring of {hypersurface}, a {rows} by {columns} matrix.",
+                          f"{name}.rank\n{name}.kernel\n{name}.rank_certificate",
+                          COHOMOLOGY + "multiply-between-graded-pieces")
+    if isinstance(value, AlgebraicClass):
+        label = {"cycle": "a complete intersection cycle", "polarization": "the polarization theta^(n/2)",
+                 "combination": "a rational combination of algebraic cycles"}[value.kind]
+        return usage_card(f"{name} is the class of {label} on the hypersurface {hypersurface}, owned by {ring}.",
+                          f"{name}.ambient\n{name}.primitive.coordinates\nintersection_number({name}, {name}).value",
+                          COHOMOLOGY + "construct-a-complete-intersection-cycle")
+    if isinstance(value, IntersectionNumber):
+        return usage_card(f"{name} is the intersection number {value.value} of two classes on {hypersurface}.",
+                          f"{name}.value\n{name}.socle_coefficient\n{name}.evidence",
+                          COHOMOLOGY + "compute-intersection-numbers")
+    return usage_card(f"{name} lists the rational relations among {len(value.classes)} classes on {hypersurface}.",
+                      f"{name}.rank\n{name}.relations\n{name}.kernel_certificate", COHOMOLOGY + "find-relations-among-classes")

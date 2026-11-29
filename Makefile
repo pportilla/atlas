@@ -3,12 +3,12 @@ DOCS_OUT ?= build/docs
 
 # Keep cleanup, documentation generation and non-FLINT helpers usable before
 # dependencies are installed. Check the whole build before launching submakes.
-FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton bench check-docs check-deps
+FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton bench check-docs check-deps test-cohomology bench-cohomology
 ifneq ($(filter $(FLINT_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
 include native/check-flint.mk
 endif
 
-.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton bench docs check-docs clean
+.PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton bench docs check-docs clean test-cohomology bench-cohomology
 all: ordinary plane jung chain toric newton groebner
 check-deps:
 	@echo "FLINT $(ATLAS_FLINT_VERSION) meets the minimum version $(ATLAS_FLINT_MIN_VERSION)."
@@ -40,8 +40,13 @@ test-triton: all
 		tests.test_gpu_polynomial tests.test_gpu_marked_arithmetic tests.test_gpu_factor_division \
 		tests.test_gpu_crt tests.test_matrix_analysis tests.test_modular_arithmetic tests.test_hensel_factors \
 		tests.test_polynomial_arithmetic_modes tests.test_gpu_finite_fields tests.test_triton_native_ir
+# Jacobian rings, cycle classes and certificates: the native module through every public entry point.
+test-cohomology: groebner
+	$(PYTHON) -m unittest tests.test_jacobian_ring tests.test_native_math_boundary.NativeMathBoundaryTests
+bench-cohomology: groebner
+	$(PYTHON) benchmarks/jacobian_ring.py --trials 5
 check-native-boundary:
-	$(PYTHON) -m unittest tests.test_native_math_boundary.NativeMathBoundaryTests
+	$(PYTHON) -m unittest tests.test_native_math_boundary
 test: all
 	$(MAKE) -C native -f groebner.mk test-verify
 	$(PYTHON) -m unittest discover -s tests -v

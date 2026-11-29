@@ -1,0 +1,478 @@
+{
+ "machine": {
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "logical_cpus": 16,
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "flags": "-O3 -std=c++17 (native/groebner.mk)",
+  "flint": "3.6.0",
+  "revision": "1906fe2e25510863300c474db0431d96bdd1f40c",
+  "uncommitted_changes": true,
+  "load_average": [
+   1.0361328125,
+   0.94287109375,
+   1.36376953125
+  ],
+  "threads": "single-threaded native calls; no affinity set"
+ },
+ "protocol": {
+  "warm_up": "one untimed run of each case, which also checks its printed output",
+  "cache": "every fresh trial uses a new session and a new native context; prepared trials reuse the context of the preceding fresh trial",
+  "certification": "ranks are always certified; 'certified_on_prepared' adds intersection or relation cofactors"
+ },
+ "cases": [
+  {
+   "name": "quadric-rulings",
+   "variables": 4,
+   "polynomial": "x0*x1 + x2*x3",
+   "trials": 5,
+   "output": "1 1 True",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.00037150999560253695,
+     0.00033583999902475625,
+     0.0002908200040110387,
+     0.0002853800033335574,
+     0.00028919000033056363
+    ],
+    "fresh": [
+     0.0007549099973402917,
+     0.0006098599988035858,
+     0.0006141699996078387,
+     0.0006223400050657801,
+     0.0007089699938660488
+    ],
+    "prepared": [
+     0.0003624299934017472,
+     0.0002842899993993342,
+     0.00028358999406918883,
+     0.00028898000164190307,
+     0.00028584100073203444
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0002908200040110387,
+    "fresh": 0.0006223400050657801,
+    "prepared": 0.00028584100073203444
+   },
+   "peak_rss_kib": 33472,
+   "worker": {
+    "seconds": [
+     0.0684765010009869,
+     0.06797663099860074,
+     0.0673468010063516
+    ],
+    "median_seconds": 0.06797663099860074,
+    "response_bytes": 2743,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "fermat-quartic-surface",
+   "variables": 4,
+   "polynomial": "x0^4 + x1^4 + x2^4 + x3^4",
+   "trials": 5,
+   "output": "19 (1, 19) 1",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.0005390799997258,
+     0.0004398400051286444,
+     0.0003984200011473149,
+     0.00040838999848347157,
+     0.0006049600051483139
+    ],
+    "fresh": [
+     0.0008640899977763183,
+     0.0007069400016916916,
+     0.0006740500029991381,
+     0.0007311400040634908,
+     0.0009004000021377578
+    ],
+    "prepared": [
+     0.0001926400000229478,
+     9.960000170394778e-05,
+     9.748999582370743e-05,
+     9.870999929262325e-05,
+     0.00011321999772917479
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0004398400051286444,
+    "fresh": 0.0007311400040634908,
+    "prepared": 9.960000170394778e-05
+   },
+   "peak_rss_kib": 34140,
+   "worker": {
+    "seconds": [
+     0.07066082099481719,
+     0.06779789099527989,
+     0.06789386199670844
+    ],
+    "median_seconds": 0.06789386199670844,
+    "response_bytes": 2611,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "split-sextic-fourfold-plane",
+   "variables": 6,
+   "polynomial": "x0^6 - x1^6 + x2^6 - x3^6 + x4^6 - x5^6",
+   "trials": 5,
+   "output": "(426, 426) 19 407 21",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.0007559799996670336,
+     0.0006134100040071644,
+     0.0006229999999050051,
+     0.0006030599979567342,
+     0.0006063709952286445
+    ],
+    "fresh": [
+     0.039182360997074284,
+     0.039417640000465326,
+     0.03745338100270601,
+     0.037327641002775636,
+     0.03754479000053834
+    ],
+    "prepared": [
+     0.035169011003745254,
+     0.03377474099397659,
+     0.034703069999522995,
+     0.03336956999555696,
+     0.035020860996155534
+    ],
+    "certified_on_prepared": [
+     0.0018075100015266798,
+     0.001631380000617355,
+     0.0016864099961821921,
+     0.0016428099988843314,
+     0.001650799997150898
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0006134100040071644,
+    "fresh": 0.03754479000053834,
+    "prepared": 0.034703069999522995,
+    "certified_on_prepared": 0.001650799997150898
+   },
+   "peak_rss_kib": 64024,
+   "worker": {
+    "seconds": [
+     0.0646912610027357,
+     0.06351122100022621,
+     0.06238378100533737
+    ],
+    "median_seconds": 0.06351122100022621,
+    "response_bytes": 18771,
+    "steps": [
+     null,
+     "21"
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "nondiagonal-sextic-fourfold-planes",
+   "variables": 6,
+   "polynomial": "x0^5*x1 + x0*x1^5 + x2^5*x3 + x2*x3^5 + x4^5*x5 + x4*x5^5",
+   "trials": 5,
+   "output": "(426, 426) 19 21 0",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.0010473899965290911,
+     0.0009345600046799518,
+     0.0015913000024738722,
+     0.0009296999996877275,
+     0.0008790599968051538
+    ],
+    "fresh": [
+     0.017884741006128024,
+     0.017756009998265654,
+     0.01764280100178439,
+     0.017441129995859228,
+     0.017604489999939688
+    ],
+    "prepared": [
+     0.015014409997093026,
+     0.015424320001329761,
+     0.014509100001305342,
+     0.015091910994669888,
+     0.015322459999879356
+    ],
+    "certified_on_prepared": [
+     0.00019453000277280807,
+     0.00016993000463116914,
+     0.0001864200021373108,
+     0.00016260999836958945,
+     0.0001619199974811636
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0009345600046799518,
+    "fresh": 0.01764280100178439,
+    "prepared": 0.015091910994669888,
+    "certified_on_prepared": 0.00016993000463116914
+   },
+   "peak_rss_kib": 66936,
+   "worker": {
+    "seconds": [
+     0.062194391000957694,
+     0.06122418100130744,
+     0.06101863100047922
+    ],
+    "median_seconds": 0.06122418100130744,
+    "response_bytes": 3615,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "fermat-sextic-fourfold-middle-piece",
+   "variables": 6,
+   "polynomial": "x0^6 + x1^6 + x2^6 + x3^6 + x4^6 + x5^6",
+   "trials": 5,
+   "output": "1751 426",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.0006937200014363043,
+     0.0005722300047636963,
+     0.0005915499932598323,
+     0.000600779996602796,
+     0.0005773800003225915
+    ],
+    "fresh": [
+     0.02008285999909276,
+     0.018976530998770613,
+     0.0188501200027531,
+     0.018614380001963582,
+     0.019510350000928156
+    ],
+    "prepared": [
+     0.021798069996293634,
+     0.019116130002657883,
+     0.01979032099916367,
+     0.02152255100372713,
+     0.018243710001115687
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0005915499932598323,
+    "fresh": 0.018976530998770613,
+    "prepared": 0.01979032099916367
+   },
+   "peak_rss_kib": 71164,
+   "worker": {
+    "seconds": [
+     0.06163006100541679,
+     0.060982831004366744,
+     0.06175851100124419
+    ],
+    "median_seconds": 0.06163006100541679,
+    "response_bytes": 3157,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "cubic-fourfold-plane-relation",
+   "variables": 6,
+   "polynomial": "x0^3 + x1^3 + x2^3 + x3^3 + x4^3 + x5^3",
+   "trials": 5,
+   "output": "3 1",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.000683979997120332,
+     0.0005578400014201179,
+     0.0006977000011829659,
+     0.0005672100014635362,
+     0.0005712210040655918
+    ],
+    "fresh": [
+     0.002546490002714563,
+     0.0033020399932865985,
+     0.002676430005521979,
+     0.0027066609982284717,
+     0.0026320499964640476
+    ],
+    "prepared": [
+     0.00016558999777771533,
+     0.0001451800053473562,
+     0.0001560099990456365,
+     0.0001326000055996701,
+     0.00012599999899975955
+    ],
+    "certified_on_prepared": [
+     0.00021274999744491652,
+     0.00018890999490395188,
+     0.00019515000167302787,
+     0.00018345900025451556,
+     0.00017762000061338767
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0005712210040655918,
+    "fresh": 0.002676430005521979,
+    "prepared": 0.0001451800053473562,
+    "certified_on_prepared": 0.00018890999490395188
+   },
+   "peak_rss_kib": 71164,
+   "worker": {
+    "seconds": [
+     0.06267344100342598,
+     0.05909352100570686,
+     0.05887278100271942
+    ],
+    "median_seconds": 0.05909352100570686,
+    "response_bytes": 2948,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "transformed-quartic-surface-line",
+   "variables": 4,
+   "polynomial": "(x0 + 2*x1 - x3)^4 - (x1 + x2)^4 + (x2 - 3/2*x3 + x0)^4 - (x3 + x1)^4",
+   "trials": 5,
+   "output": "1 -2",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     0.003600759999244474,
+     0.001487519999500364,
+     0.0015586400040774606,
+     0.0015657499970984645,
+     0.0014216600029612891
+    ],
+    "fresh": [
+     0.004640970000764355,
+     0.0051881199979106896,
+     0.004460361000383273,
+     0.004512549996434245,
+     0.00444668999989517
+    ],
+    "prepared": [
+     0.0005915799993090332,
+     0.00058635000459617,
+     0.0005681100010406226,
+     0.0006301900066318922,
+     0.0005745400048908778
+    ],
+    "certified_on_prepared": [
+     0.01073803000326734,
+     0.010787169994728174,
+     0.010786060003738385,
+     0.010788120001961943,
+     0.01073894999717595
+    ]
+   },
+   "median_seconds": {
+    "prepare": 0.0015586400040774606,
+    "fresh": 0.004512549996434245,
+    "prepared": 0.00058635000459617,
+    "certified_on_prepared": 0.010786060003738385
+   },
+   "peak_rss_kib": 71548,
+   "worker": {
+    "seconds": [
+     0.06044546100019943,
+     0.06116157099313568,
+     0.06134754199592862
+    ],
+    "median_seconds": 0.06116157099313568,
+    "response_bytes": 4721,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  },
+  {
+   "name": "dense-quartic-fourfold",
+   "variables": 6,
+   "polynomial": "-5*x0*x0*x0*x0 + 9*x0*x0*x0*x1 - 7*x0*x0*x0*x2 - 1*x0*x0*x0*x3 - 6*x0*x0*x0*x4 + 6*x0*x0*x0*x5 + 5*x0*x0*x1*x1 + 6*x0*x0*x1*x2 + 3*x0*x0*x1*x3 - 3*x0*x0*x1*x4 - 6*x0*x0*x1*x5 + 6*x0*x0*x2*x2 - 9*x0*x0*x2*x3 + 3*x0*x0*x2*x4 + 4*x0*x0*x2*x5 - 9*x0*x0*x3*x3 + 5*x0*x0*x3*x4 - 1*x0*x0*x3*x5 - 2*x0*x0*x4*x4 + 9*x0*x0*x4*x5 - 6*x0*x0*x5*x5 + 1*x0*x1*x1*x1 - 9*x0*x1*x1*x2 - 9*x0*x1*x1*x3 - 9*x0*x1*x1*x4 + 8*x0*x1*x1*x5 - 9*x0*x1*x2*x2 + 3*x0*x1*x2*x3 - 3*x0*x1*x2*x4 + 4*x0*x1*x2*x5 - 9*x0*x1*x3*x3 + 7*x0*x1*x3*x4 - 2*x0*x1*x3*x5 + 5*x0*x1*x4*x4 + 6*x0*x1*x4*x5 + 8*x0*x1*x5*x5 - 2*x0*x2*x2*x2 + 2*x0*x2*x2*x3 - 2*x0*x2*x2*x4 - 2*x0*x2*x2*x5 + 5*x0*x2*x3*x3 + 1*x0*x2*x3*x4 - 9*x0*x2*x3*x5 + 4*x0*x2*x4*x4 + 8*x0*x2*x4*x5 - 6*x0*x2*x5*x5 - 4*x0*x3*x3*x3 + 1*x0*x3*x3*x4 - 6*x0*x3*x3*x5 + 1*x0*x3*x4*x4 + 7*x0*x3*x4*x5 + 4*x0*x3*x5*x5 + 7*x0*x4*x4*x4 - 3*x0*x4*x4*x5 + 1*x0*x4*x5*x5 + 1*x0*x5*x5*x5 + 9*x1*x1*x1*x1 + 6*x1*x1*x1*x2 + 7*x1*x1*x1*x3 + 3*x1*x1*x1*x4 + 9*x1*x1*x1*x5 - 8*x1*x1*x2*x2 + 6*x1*x1*x2*x3 - 2*x1*x1*x2*x4 + 3*x1*x1*x2*x5 + 4*x1*x1*x3*x3 - 4*x1*x1*x3*x4 + 2*x1*x1*x3*x5 + 8*x1*x1*x4*x4 + 2*x1*x1*x4*x5 - 7*x1*x1*x5*x5 + 5*x1*x2*x2*x2 + 7*x1*x2*x2*x3 - 6*x1*x2*x2*x4 - 4*x1*x2*x2*x5 + 7*x1*x2*x3*x3 + 3*x1*x2*x3*x4 + 2*x1*x2*x3*x5 + 6*x1*x2*x4*x4 - 9*x1*x2*x4*x5 + 6*x1*x2*x5*x5 - 8*x1*x3*x3*x3 + 1*x1*x3*x3*x4 + 9*x1*x3*x3*x5 + 9*x1*x3*x4*x4 + 3*x1*x3*x4*x5 - 4*x1*x3*x5*x5 - 4*x1*x4*x4*x4 + 7*x1*x4*x4*x5 - 2*x1*x4*x5*x5 - 9*x1*x5*x5*x5 - 3*x2*x2*x2*x2 + 8*x2*x2*x2*x3 + 8*x2*x2*x2*x4 - 2*x2*x2*x2*x5 + 3*x2*x2*x3*x3 + 7*x2*x2*x3*x4 + 2*x2*x2*x3*x5 + 9*x2*x2*x4*x4 + 2*x2*x2*x4*x5 + 5*x2*x2*x5*x5 - 1*x2*x3*x3*x3 + 8*x2*x3*x3*x4 - 9*x2*x3*x3*x5 + 3*x2*x3*x4*x4 + 7*x2*x3*x4*x5 - 5*x2*x3*x5*x5 + 7*x2*x4*x4*x4 + 8*x2*x4*x4*x5 - 3*x2*x4*x5*x5 + 4*x2*x5*x5*x5 - 8*x3*x3*x3*x3 + 6*x3*x3*x3*x4 + 2*x3*x3*x3*x5 + 9*x3*x3*x4*x4 + 8*x3*x3*x4*x5 - 3*x3*x3*x5*x5 + 7*x3*x4*x4*x4 + 4*x3*x4*x4*x5 + 6*x3*x4*x5*x5 + 2*x3*x5*x5*x5 + 4*x4*x4*x4*x4 + 2*x4*x4*x4*x5 - 9*x4*x4*x5*x5 + 8*x4*x5*x5*x5 + 8*x5*x5*x5*x5",
+   "trials": 1,
+   "output": "True (21, 90) 21",
+   "agrees": true,
+   "seconds": {
+    "prepare": [
+     1.6864065890040365
+    ],
+    "fresh": [
+     13.214389344997471
+    ],
+    "prepared": [
+     11.233457441994688
+    ]
+   },
+   "median_seconds": {
+    "prepare": 1.6864065890040365,
+    "fresh": 13.214389344997471,
+    "prepared": 11.233457441994688
+   },
+   "peak_rss_kib": 280148,
+   "worker": {
+    "seconds": [
+     1.7456214699996053
+    ],
+    "median_seconds": 1.7456214699996053,
+    "response_bytes": 17251,
+    "steps": [
+     null
+    ]
+   },
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular executable on the PATH"
+   }
+  }
+ ],
+ "dense_sextic_fourfold": {
+  "seconds_budget": 30,
+  "elapsed": 32.07228254700021,
+  "status": 422,
+  "error": {
+   "code": "computation_limit",
+   "message": "The time allowed for the computation is over."
+  }
+ }
+}

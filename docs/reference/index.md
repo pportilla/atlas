@@ -29,6 +29,10 @@ In a signature, the arguments after `*` or after a variable-length argument such
 - [Resolution, zeta functions and monodromy](resolution.md). Resolve a germ, read its topological and monodromy zeta functions, check the monodromy conjecture and search the Resolution Zoo.
 - [Resolution objects and zeta functions](resolution-values.md). Every field of a resolution, its charts, divisors, branches and dual complex, its two zeta functions and a pole check.
 
+### Hodge theory of hypersurfaces
+
+- [Jacobian rings and algebraic cycles](cohomology.md). Graded Jacobian rings of smooth projective hypersurfaces, multiplication maps with certified ranks, classes of complete intersection cycles, intersection numbers and relations.
+
 ### Scripts
 
 - [Script output and replay](output.md). Print values, write them as JSON and replay a saved algebra request.

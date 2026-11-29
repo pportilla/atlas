@@ -39,12 +39,12 @@ def _kernel():
     library.atlas_groebner_seconds.restype = ctypes.c_double
     library.atlas_groebner_reduce.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
     library.atlas_groebner_reduce.restype = ctypes.c_void_p
-    if hasattr(library, "atlas_groebner_contains"):
-        library.atlas_groebner_contains.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
-        library.atlas_groebner_contains.restype = ctypes.c_int
     library.atlas_groebner_colon.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
     library.atlas_groebner_colon.restype = ctypes.c_void_p
     try:
+        # Membership is decided by the kernel on every route; run make.
+        library.atlas_groebner_contains.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+        library.atlas_groebner_contains.restype = ctypes.c_int
         library.atlas_ideal.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
         library.atlas_ideal.restype = ctypes.c_void_p
     except AttributeError:  # built before native/ideal.cpp existed: run make

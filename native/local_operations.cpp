@@ -139,6 +139,61 @@ extern "C" int atlas_monomial_witnesses_valid(const int32_t* terms, size_t count
     return 1;
 }
 
+// The remainder of a sparse row "c e_1 ... e_n;..." by monomial heads, from
+// one device witness per term. Each witness is checked here against this
+// kernel's own reading of the row: a nonnegative witness names a head that
+// divides its term, and -1 marks a term that no head divides. The retained
+// terms keep their exact coefficient text. *member is 1 when none remains.
+extern "C" char* atlas_monomial_remainder(const char* row, size_t length,
+                                          const int32_t* heads, size_t divisors, size_t width,
+                                          const int32_t* witnesses, size_t count,
+                                          size_t* removed, int* member) noexcept {
+    try {
+        if (!row || !heads || !witnesses || !removed || !member || !width)
+            throw std::invalid_argument("Invalid monomial remainder input.");
+        const std::string text(row, length);
+        std::string kept;
+        std::vector<int32_t> powers(width);
+        size_t index = 0, dropped = 0;
+        for (size_t start = 0; !text.empty();) {
+            size_t end = text.find(';', start);
+            if (end == std::string::npos) end = text.size();
+            const std::string term = text.substr(start, end - start);
+            std::istringstream fields(term);
+            std::string coefficient, extra;
+            if (!(fields >> coefficient)) throw std::invalid_argument("Invalid sparse polynomial row.");
+            for (auto& power : powers) {
+                long long value;
+                if (!(fields >> value) || value < 0 || value > INT32_MAX)
+                    throw std::invalid_argument("Invalid monomial divisibility witness dimensions");
+                power = static_cast<int32_t>(value);
+            }
+            if (fields >> extra) throw std::invalid_argument("Invalid monomial divisibility witness dimensions");
+            if (index == count) throw std::invalid_argument("Incomplete monomial divisibility witnesses");
+            if (!atlas_monomial_witnesses_valid(powers.data(), 1, heads, divisors, width, witnesses + index))
+                throw std::domain_error("Host rejected a monomial divisibility witness");
+            if (witnesses[index] == -1) {
+                if (!kept.empty()) kept += ';';
+                kept += term;
+            } else {
+                ++dropped;
+            }
+            ++index;
+            if (end == text.size()) break;
+            start = end + 1;
+        }
+        if (index != count) throw std::invalid_argument("Incomplete monomial divisibility witnesses");
+        *removed = dropped;
+        *member = kept.empty();
+        return copy_text(kept);
+    } catch (const std::exception& error) {
+        set_error(error.what());
+    } catch (...) {
+        set_error("Unknown monomial remainder failure.");
+    }
+    return nullptr;
+}
+
 // The handle owns only parsed input. Solves may run concurrently on it with
 // different orders, and each solve performs its own incidence and rank checks.
 extern "C" void* atlas_local_input_prepare(const char* data, size_t size) noexcept {

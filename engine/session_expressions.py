@@ -11,6 +11,7 @@ import re
 from subprocess import TimeoutExpired
 import tokenize
 
+from .jacobian_ring import AlgebraicClass, JacobianElement
 from .native_polynomial import scalar_arithmetic
 from .session_algebra import Ideal, _Result, _binary_ideals, ideal_power
 from .session_polynomial import Polynomial
@@ -233,6 +234,9 @@ _OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.m
 _SCALAR_OPERATORS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.Pow: "^"}
 
 
+_GRADED = (AlgebraicClass, JacobianElement)
+
+
 def _numeric(value):
     return type(value) is int or isinstance(value, (Fraction, Polynomial, QuotientElement))
 
@@ -248,6 +252,14 @@ def _arithmetic(op, left, right):
             return ideal_power(left, right)
         raise TypeError("Use I + J or I * J for two ideals, or I^n for an ordinary ideal power.")
     operation = _OPERATORS.get(kind)
+    if isinstance(left, _GRADED) or isinstance(right, _GRADED):
+        # Sums, products and scalar multiples of classes are computed by their native context.
+        if kind not in (ast.Add, ast.Sub, ast.Mult) and not (kind is ast.Pow and isinstance(left, _GRADED)):
+            raise ValueError("Classes support +, -, * and, for Jacobian ring elements, ^ with an integer exponent.")
+        result = operation(left, right)
+        if result is NotImplemented:
+            raise ValueError("Combine classes of one Jacobian ring with each other or with rational scalars.")
+        return result
     if operation is None or not (_numeric(left) and _numeric(right)):
         raise ValueError("Arithmetic requires rational numbers or polynomials and +, -, *, / or ^.")
     if isinstance(op, ast.Pow):
@@ -505,10 +517,10 @@ class Evaluator:
             value = self._value(node.operand)
             if isinstance(node.op, ast.Not):
                 return not value
-            if _numeric(value) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            if (_numeric(value) or isinstance(value, _GRADED)) and isinstance(node.op, (ast.UAdd, ast.USub)):
                 if isinstance(node.op, ast.UAdd):
                     return value
-                if isinstance(value, QuotientElement):
+                if isinstance(value, (QuotientElement, *_GRADED)):
                     return -value
                 return _arithmetic(ast.Sub(), 0, value)
             raise ValueError("A sign requires a rational number or polynomial.")

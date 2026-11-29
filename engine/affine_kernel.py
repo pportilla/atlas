@@ -130,6 +130,8 @@ def _sparse_expression(variables, row):
     coordinate = _coordinate_rows(len(variables)).get(row) if len(variables) <= gb._MAX_VARIABLES else None
     if coordinate is not None and _can_reuse_coordinates(variables):
         value = variables[coordinate]
+    elif np.native_ring(variables):
+        value = np.from_row(variables, row)  # already the kernel's canonical form
     else:
         value = _polynomial(dict(_sparse_terms(row)), variables)
     if len(gb._lines) >= gb._CACHE_LIMIT:

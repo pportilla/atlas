@@ -87,6 +87,7 @@ The relation makes $1+y$ a unit with inverse $1-y$. The same quotient presentati
 | `localization` | `ideal`, `prime`, optional `numerator`, `denominator` | Contracted `generators`, verified `prime` and optional `element` |
 | `quotient-ring` | `ideal`, optional `action` and its operands (below) | `relations` and, for a residue class or predicate, `representative` or `value` |
 | `dimension`, `multiplicity` | `ideal` | Krull dimension or total multiplicity in `value` |
+| `jacobian-ring` | `polynomial` (homogeneous), `steps` (an array of actions), optional `seconds` | `summary` of the hypersurface and one `result` or `error` per step. [Actions and class specifications](cohomology.md#replay-and-the-command-line) |
 | `quotient-basis` | `ideal` | `finite`, `dimension`, `basis` |
 | `hilbert-series` | `ideal` | `numerator`, `denominator_power`, `dimension`, `multiplicity` |
 | `ae-codimension` | `components` (ordered array of source polynomials vanishing at the origin) | `finite`, `value`, `method` and proof details |

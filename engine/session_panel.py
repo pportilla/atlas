@@ -83,7 +83,7 @@ def _describe(value):
     if isinstance(value, Ideal):
         return "Ideals", value.operation if isinstance(value, _Result) else "ideal"
     if isinstance(value, _Result):
-        return "Results", value.operation
+        return "Results", getattr(value, "_workspace_label", None) or value.operation
     if isinstance(value, RingDeletion):
         return "Results", "delete_ring"
     if isinstance(value, Chart):

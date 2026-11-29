@@ -147,9 +147,13 @@ class GroebnerKernelTests(unittest.TestCase):
             self.assertIs(basis.contains(f), expected == 0)
             self.assertEqual(basis.reduce(f)[1], expected)
 
-        with patch.object(_kernel(), "atlas_groebner_contains", None, create=True):
+        # Membership is the kernel's verdict. It never reads a remainder,
+        # and a kernel without the verdict is unavailable, not emulated.
+        from engine.groebner import NativeBasis
+        with patch.object(NativeBasis, "_cpu_remainder", side_effect=AssertionError("remainder inspected")):
             self.assertTrue(basis.contains(member))
             self.assertFalse(basis.contains(member + x))
+            self.assertTrue(basis.contains(x**40000*relation))
 
     def test_a_declared_groebner_prefix_gives_the_same_basis(self):
         x, y, z = sp.symbols("x y z")

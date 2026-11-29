@@ -87,7 +87,7 @@ KERNEL_SOURCES += weighted_resolution.cpp plane_arrangement.cpp hyperplane_arran
 KERNEL_SOURCES += monodromy_local_b.cpp monodromy_weyl.cpp monodromy_transverse.cpp
 KERNEL_SOURCES += triton_factor_division.cpp hensel_factors.cpp modular_batch.cpp finite_field_batch.cpp
 KERNEL_SOURCES += absolute_factorization.cpp polynomial_gcd.cpp polynomial_gcd_image.cpp rational_factor_fallback.cpp
-KERNEL_SOURCES += point_jet.cpp chart_transition.cpp finite_saturation.cpp
+KERNEL_SOURCES += point_jet.cpp chart_transition.cpp finite_saturation.cpp jacobian_ring.cpp
 KERNEL_OBJECTS := $(patsubst %.cpp,build/kernel/%.o,$(KERNEL_SOURCES))
 
 build/kernel/%.o: %.cpp

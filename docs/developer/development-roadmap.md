@@ -2,6 +2,10 @@
 
 Atlas can compute with ideals in rational polynomial rings and their quotients, study a germ at a rational point, and resolve a hypersurface germ at the origin. What would it take to compute a free resolution of a module, or to resolve a germ defined by several equations? The examples below are proposed extensions. Each gives a concrete calculation that a future implementation should handle. For computations available today, see the [tutorial](../tutorial/index.md), the [reference manual](../reference/index.md) or [resolution records](../thematic/resolution-records.md).
 
+## Cohomology of hypersurfaces
+
+Graded Jacobian rings, certified multiplication maps and the classes of complete intersection cycles are available; see [Jacobian rings and algebraic cycles](../reference/cohomology.md). The [cohomology roadmap](cohomology-roadmap.md) records what this first release covers and the planned extensions: Fermat characters, matrix factorizations, deformations and periods.
+
 ## Rings and modules
 
 The public global orders are lex and grevlex. Weighted and block orders, user-declared finite fields and algebraic extensions would need declarations, coefficient arithmetic and ring-aware maps that work across interfaces.

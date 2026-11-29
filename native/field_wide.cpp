@@ -732,6 +732,13 @@ std::string calculate(std::istream& input) {
         auto remainder = divide(std::move(f), rows, op == "divide" ? &quotients : nullptr);
         for (auto& q : quotients) print_row(result, q);
         print_row(result, remainder);
+    } else if (op == "contains" && !rows.empty()) {
+        // The membership verdict is the zero test of the ordered remainder,
+        // decided at its first retained term.
+        Terms f = std::move(rows.front());
+        rows.erase(rows.begin());
+        for (auto& g : rows) if (g.empty()) throw std::invalid_argument("Cannot divide by zero.");
+        result = reduces_to_zero(std::move(f), rows) ? "1\n" : "0\n";
     } else throw std::invalid_argument("Invalid sparse polynomial operation.");
     return result;
 }
@@ -755,3 +762,4 @@ extern "C" char* atlas_wide_block(const char* input, size_t length) noexcept {
 
 extern "C" int atlas_grlex_abi() noexcept { return 1; }
 extern "C" int atlas_wide_remainder_abi() noexcept { return 1; }
+extern "C" int atlas_wide_contains_abi() noexcept { return 1; }

@@ -5,6 +5,13 @@ Coordinate names identify public symbols. A private coordinate has a distinct
 identity even when another has the same printed name. Aligning or permuting
 coordinates only relabels columns. FLINT performs arithmetic, exact division
 and simultaneous substitution before returning a canonical sparse value.
+
+Every element holds a canonical form that the kernel produced: a kernel
+result, a column relabeling of one, or caller-supplied terms that the kernel
+has reduced, combined and stripped of vanishing terms. Zero is the empty
+form, and two elements are equal exactly when their coordinates and forms are
+identical, so truth and equality compare kernel encodings and never decide
+a coefficient in Python.
 """
 from dataclasses import dataclass
 from fractions import Fraction
@@ -73,10 +80,10 @@ class Expr:
     def __int__(self):
         return int(self.scalar)
     def __eq__(self, other):
+        if isinstance(other, (int, Fraction)):
+            other = _constant(other)
         if isinstance(other, Expr):
             return self._coords == other._coords and self._terms == other._terms
-        if isinstance(other, (int,Fraction)):
-            return self.is_number and self.scalar == other
         return NotImplemented
     def __lt__(self, other):
         return scalar_arithmetic("compare", self.scalar, coerce(other).scalar) < 0
@@ -125,7 +132,7 @@ class Expr:
                 return self
             if keys == tuple(sorted(keys)):
                 return Expr(keys, self._terms)
-            return from_terms(mapping, dict(self._terms))
+            return _canonical(mapping, dict(self._terms))
         target_keys, request, source_names = _substitution_request(self._coords, mapping)
         if _gpu_arithmetic_selected():
             from .gpu_polynomial import compute_row
@@ -159,8 +166,10 @@ def Dummy(name='t'):
 
 @lru_cache(maxsize=2048)
 def _constant(value):
-    q = Fraction(value)
-    return Expr((), (((), q),) if q else ())
+    """The kernel's canonical form of a rational number."""
+    q = value if type(value) is Fraction else Fraction(value)
+    line, = affine_request(["canonical_row", "0", rational_text(q)])
+    return Expr((), tuple(sparse_row(line).items()))
 
 
 def coerce(value):
@@ -171,15 +180,17 @@ def coerce(value):
     raise TypeError('Expected a native polynomial or rational number.')
 
 
-def from_terms(variables, entries):
+def _coordinates(variables):
     if len(set(variables)) != len(variables) or any(not v.is_Symbol for v in variables):
         raise ValueError('Expected distinct polynomial coordinates.')
-    data = tuple((e, c if type(c) is Fraction else Fraction(c)) for e,c in entries.items() if c)
-    if any(len(e) != len(variables) for e,c in data):
-        raise ValueError('Invalid polynomial exponent vector.')
+
+
+def _canonical(variables, entries):
+    """Relabel a kernel's canonical terms to the coordinates that occur in them."""
+    data = tuple(entries.items())
     active = sorted((v._coords[0], i) for i,v in enumerate(variables) if any(e[i] for e,c in data))
     if not active:
-        return coerce(data[0][1] if data else 0)
+        return Expr((), tuple(((), c) for e,c in data))
     rows = tuple(sorted(((tuple(e[i] for _,i in active), c) for e,c in data), reverse=True))
     keys = tuple(k for k,i in active)
     if len(keys)==1 and rows == (((1,),1),):
@@ -187,8 +198,21 @@ def from_terms(variables, entries):
     return Expr(keys, rows)
 
 
+def from_terms(variables, entries):
+    """Return the polynomial with these exponent-to-coefficient terms, canonicalized by the kernel."""
+    _coordinates(variables)
+    if any(len(e) != len(variables) for e in entries):
+        raise ValueError('Invalid polynomial exponent vector.')
+    text = ';'.join(' '.join((rational_text(c if type(c) in (int, Fraction) else Fraction(c)),
+                              *map(integer_text, e))) for e,c in entries.items())
+    line, = affine_request(["canonical_row", str(len(variables)), text])
+    return _canonical(variables, sparse_row(line))
+
+
 def from_row(variables, line):
-    return from_terms(variables, sparse_row(line))
+    """Read a canonical row that the kernel returned in these coordinates."""
+    _coordinates(variables)
+    return _canonical(variables, sparse_row(line))
 
 
 def from_kernel_row(variables, line):
@@ -265,7 +289,7 @@ def _substitution_request(source_keys, images):
 def _decode(keys, line):
     if keys:
         return from_kernel_row(tuple(map(_symbol,keys)),line)
-    return coerce(next(iter(sparse_row(line).values()),0))
+    return Expr((), tuple(((), c) for c in sparse_row(line).values()))
 
 
 def _gpu_arithmetic_selected():

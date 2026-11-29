@@ -228,7 +228,19 @@ class FieldBasis:
         return [_line_expression(row, self.gens, self.domain) for row in rows]
 
     def contains(self, expr):
-        return self._rows(expr, False)[0] == 0
+        """Return the kernel's membership verdict in the extended coefficient ring."""
+        lifted = lift(expr, self.gens, self.domain, self.theta)
+        payload = (gb._line(self.extended, lifted) + "\n").encode("ascii")
+        result = self.library.atlas_groebner_contains(self.handle, payload, len(payload))
+        if result >= 0:
+            return bool(result)
+        reason = self.library.atlas_groebner_error()
+        if reason not in (b"Exponent out of range.", b"Degree out of range.", b"Unsupported number of variables."):
+            raise ArithmeticError(reason.decode())
+        if not hasattr(self.library, "atlas_wide_block"):
+            raise ArithmeticError("Rebuild the wide native coefficient-field kernel with make groebner.")
+        from .field_wide import wide_block_basis
+        return wide_block_basis(self.exprs, self.gens, self.order, self.domain, self.theta).contains(expr)
 
     def reduce(self, expr):
         *quotients, remainder = self._rows(expr, True)

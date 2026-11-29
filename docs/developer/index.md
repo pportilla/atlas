@@ -50,5 +50,6 @@ Every page belongs to one document in the navigation that `docs/site/build.py` d
 
 - [Benchmarks](../../benchmarks/README.md). Timings for algebra, resolution and devices, with performance logs for individual changes.
 - [Development roadmap](development-roadmap.md). Proposed calculations and the examples that should validate them.
+- [Cohomology and algebraic cycles](cohomology-roadmap.md). What the first release of Jacobian rings and cycle classes covers, how it was checked, and the planned extensions.
 - [Lean verification roadmap](lean-verification-roadmap.md). A plan to prove statements about computations that Atlas performs.
 - [Visual identity](identity.md). The faces, colours and terminal roles shared by the prompt, the web workspace and this manual.

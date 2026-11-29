@@ -91,6 +91,7 @@ DOCUMENTS = (
         ("docs/installation.md", ()),
         ("docs/developer/index.md", ("benchmarks/README.md",
                                      "docs/developer/development-roadmap.md",
+                                     "docs/developer/cohomology-roadmap.md",
                                      "docs/developer/lean-verification-roadmap.md", IDENTITY)),
     )),
 )

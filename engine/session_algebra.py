@@ -1269,6 +1269,10 @@ def algebra_request(source):
     if not isinstance(source, str):
         raise TypeError("algebra_request expects a JSON request string.")
     request = json.loads(source)
+    if isinstance(request, dict) and request.get("operation") == "jacobian-ring":
+        # The native context stays live in this session; the request replays its steps there.
+        from .jacobian_ring import replay
+        return replay(request)
     record = _evaluate(request)
     names = request["ring"]["variables"]
     space = _CoordinateSpace.named(names)

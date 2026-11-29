@@ -261,6 +261,72 @@ void emit(std::string& text, const Polynomial& f) {
     text += '\n';
 }
 
+// The canonical sparse row of a sum of caller-supplied terms "c e_1 ... e_n"
+// separated by semicolons. Coefficients may be zero or unreduced fractions
+// and exponent vectors may repeat: FLINT reduces each coefficient, combines
+// equal monomials and drops the terms that vanish. Zero is the empty row.
+std::string canonical_row(const std::string& text, long n) {
+    if (n < 0) throw std::invalid_argument("Expected a nonnegative number of columns.");
+    fmpq_t coefficient, sum;
+    fmpq_init(coefficient);
+    fmpq_init(sum);
+    const std::unique_ptr<fmpq, decltype(&fmpq_clear)> clear_coefficient(coefficient, fmpq_clear);
+    const std::unique_ptr<fmpq, decltype(&fmpq_clear)> clear_sum(sum, fmpq_clear);
+    auto read_coefficient = [&](const std::string& token) {
+        const auto slash = token.find('/');
+        Z numerator, denominator;
+        fmpz_one(&denominator.v);
+        if (fmpz_set_str(&numerator.v, token.substr(0, slash).c_str(), 10) ||
+            (slash != std::string::npos &&
+             (fmpz_set_str(&denominator.v, token.substr(slash + 1).c_str(), 10) || fmpz_is_zero(&denominator.v))))
+            throw std::invalid_argument("Expected a rational coefficient.");
+        fmpq_set_fmpz_frac(coefficient, &numerator.v, &denominator.v);
+    };
+    std::vector<std::string> terms;
+    for (size_t start = 0; !text.empty();) {
+        size_t end = text.find(';', start);
+        if (end == std::string::npos) end = text.size();
+        terms.push_back(text.substr(start, end - start));
+        if (end == text.size()) break;
+        start = end + 1;
+    }
+    std::string token;
+    if (n == 0) {
+        for (const auto& term : terms) {
+            std::istringstream fields(term);
+            if (!(fields >> token)) throw std::invalid_argument("Expected a rational coefficient.");
+            read_coefficient(token);
+            if (fields >> token) throw std::invalid_argument("Expected a constant term.");
+            fmpq_add(sum, sum, coefficient);
+        }
+        if (fmpq_is_zero(sum)) return "\n";
+        char* value = fmpq_get_str(nullptr, 10, sum);
+        std::string result(value);
+        flint_free(value);
+        return result + "\n";
+    }
+    Variables ring(static_cast<int>(n));
+    Polynomial f(ring);
+    std::vector<Z> exponents(n);
+    std::vector<fmpz*> positions;
+    for (auto& e : exponents) positions.push_back(&e.v);
+    for (const auto& term : terms) {
+        std::istringstream fields(term);
+        if (!(fields >> token)) throw std::invalid_argument("Expected a rational coefficient.");
+        read_coefficient(token);
+        for (auto e : positions)
+            if (!(fields >> token) || fmpz_set_str(e, token.c_str(), 10) || fmpz_sgn(e) < 0)
+                throw std::invalid_argument("Expected nonnegative integer exponents.");
+        if (fields >> token) throw std::invalid_argument("Expected one exponent for each coordinate.");
+        fmpq_mpoly_push_term_fmpq_fmpz(f.p, coefficient, positions.data(), ring.ctx);
+    }
+    fmpq_mpoly_sort_terms(f.p, ring.ctx);
+    fmpq_mpoly_combine_like_terms(f.p, ring.ctx);
+    std::string result;
+    emit(result, f);
+    return result;
+}
+
 std::string equation_text(const Polynomial& equation, std::vector<const char*>& names) {
     char* raw = fmpq_mpoly_get_str_pretty(equation.p, names.data(), equation.ring.ctx);
     std::string text(raw);
@@ -1581,6 +1647,10 @@ std::string affine(std::istream& in) {
     if (operation == "scalar_arithmetic") {
         const auto op = line(in), left = line(in), right = line(in);
         return scalar_arithmetic(op, left, right);
+    }
+    if (operation == "canonical_row") {
+        const long columns = std::stol(line(in));
+        return canonical_row(line(in), columns);
     }
     if (operation == "quotient_ideal" || operation == "quotient_ideal_prepared" || operation == "quotient_ideal_bounded")
         return quotient_ring::ideal_request(in, operation != "quotient_ideal", operation == "quotient_ideal_bounded");

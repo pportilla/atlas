@@ -6,6 +6,7 @@ from math import isfinite
 from pathlib import Path
 
 from .exact_json import result_json
+from .jacobian_ring import _CohomologyValue, bindings as cohomology_bindings
 from .matrix_algebra import matrix_analysis
 from .modular_batch import modular_arithmetic
 from .polynomial import rational_text
@@ -27,6 +28,8 @@ def json_value(value):
         return json_value(value._record)
     if isinstance(value, (QuotientElement, QuotientIdeal, QuotientRing)):
         return value.result
+    if isinstance(value, _CohomologyValue):
+        return json_value(value.result)
     if isinstance(value, Polynomial):
         return str(value)
     if isinstance(value, Fraction):
@@ -189,6 +192,7 @@ def new_session(calculate):
                              "jung_resolution": jung_resolution,
                              "len": len, "print": print, "print_json": print_json,
                              "quotient_ring": quotient_ring, "hom": hom, **algebra, **ring_bindings(rings),
+                             **cohomology_bindings(),
                              "polynomial_arithmetic": polynomial_arithmetic})
     return session
 
