@@ -122,6 +122,18 @@ def record_stage(operation, backend, **details):
         run.append(operation, backend, details)
 
 
+def record_device_stage(operation, backend, **details):
+    """Record a stage reported from inside a native computation.
+
+    Device callbacks can run in the middle of a modular basis. Collecting the
+    replay and certification counters there would split one basis into two
+    stages, so they accumulate until the computation's own boundary.
+    """
+    run = current_execution()
+    if run is not None:
+        run.append(operation, backend, details)
+
+
 @contextmanager
 def cpu_stage(operation, **details):
     """Record the elapsed time and work counts of a completed CPU stage."""

@@ -408,9 +408,23 @@ def Integer(value):
 sympify = coerce
 prod = product
 
+class _KernelConstant:
+    """A constant the kernel forms on first use, not while this module loads.
+
+    The session and the documentation build import this module without a
+    compiled kernel. _constant caches the value, so each access returns the
+    same element.
+    """
+    def __init__(self, value):
+        self.value = value
+
+    def __get__(self, instance, owner):
+        return coerce(self.value)
+
+
 class S:
-    Zero = coerce(0)
-    One = coerce(1)
+    Zero = _KernelConstant(0)
+    One = _KernelConstant(1)
 
 def native_ring(variables):
     return bool(variables) and isinstance(variables[0], Expr)

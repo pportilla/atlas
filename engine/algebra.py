@@ -407,6 +407,12 @@ def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _
                 if isinstance(operands.get(key), list):
                     wire_operands[key] = [integer_text(v) if type(v) is int else v for v in operands[key]]
             request = dict(request, operands=wire_operands)
+        if isinstance(request, dict) and request.get("compute") == "gpu":
+            # Explicit GPU requests reuse a worker whose device is already initialized.
+            from .device_worker import run as run_warm
+            answer = run_warm(args[1:], request, timeout, owner)
+            if answer is not None:
+                return answer
         return run_worker(args, request, timeout, owner=owner)
     except (TypeError, ValueError, RecursionError):
         return 400, error_record("invalid_request", "Send a JSON algebra request.")

@@ -123,11 +123,11 @@ class DeviceRuntime:
 
     def _stage(self, operation, details):
         def stage():
-            from .algebra_execution import current_execution, record_stage
+            from .algebra_execution import current_execution, record_device_stage
             data = json.loads(details.decode("utf-8")) if details else {}
             device = self.scope.record_device("triton", self.device)
             if current_execution() is not None:
-                record_stage(operation.decode("ascii"), "triton", device=device, **data)
+                record_device_stage(operation.decode("ascii"), "triton", device=device, **data)
             else:
                 self.scope.device_stages.append(dict(operation=operation.decode("ascii"), backend="triton",
                                                      device=device, **data))

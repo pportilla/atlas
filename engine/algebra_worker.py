@@ -20,16 +20,32 @@ def _literal(request):
 
 
 def main():
+    # Exact results can be sent back as operands, including rational
+    # coefficients longer than Python's decimal literal guard.
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
     try:
-        # Exact results can be sent back as operands, including rational
-        # coefficients longer than Python's decimal literal guard.
-        if hasattr(sys, "set_int_max_str_digits"):
-            sys.set_int_max_str_digits(0)
         request = json.load(sys.stdin)
-        if sys.argv[1:] == ["--polynomial"]:
+    except Exception:
+        status, record = _internal_error()
+    else:
+        status, record = answer(request, sys.argv[1:])
+    print(json.dumps([status, record], separators=(",", ":")))
+
+
+def _internal_error():
+    import traceback
+    traceback.print_exc(file=sys.stderr)
+    return 500, error_record("internal_error", "Algebra worker could not return an exact result.")
+
+
+def answer(request, flags):
+    """The HTTP status and record of one request; a warm worker calls it once per request."""
+    try:
+        if flags == ["--polynomial"]:
             record = _literal(request)
         else:
-            record = dispatch(request, known_basis=sys.argv[1:] == ["--known-basis"])
+            record = dispatch(request, known_basis=flags == ["--known-basis"])
         status = 200
     except (InputError, UnicodeEncodeError) as exc:
         status, record = 400, error_record("invalid_request", str(exc))
@@ -42,10 +58,8 @@ def main():
     except (ArithmeticError, RuntimeError) as exc:
         status, record = 422, error_record("computation_failed", str(exc))
     except Exception:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        status, record = 500, error_record("internal_error", "Algebra worker could not return an exact result.")
-    print(json.dumps([status, record], separators=(",", ":")))
+        status, record = _internal_error()
+    return status, record
 
 
 if __name__ == "__main__":

@@ -39,6 +39,10 @@ class WorkerGroup:
         with self._lock:
             self._children.discard(child)
 
+    def accepting(self):
+        with self._lock:
+            return not self._closed
+
     def close(self):
         with self._lock:
             self._closed = True
@@ -48,6 +52,9 @@ class WorkerGroup:
                     _kill_group(child)
         for child in children:
             child.wait()
+        # The warm GPU worker serves this server's requests too.
+        from .device_worker import shutdown
+        shutdown()
 
 
 def _exchange(command, payload, root, deadline, owner, env=None):

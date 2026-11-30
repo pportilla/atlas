@@ -21,7 +21,14 @@ Every device step either returns an exact answer that the host certifies, or fai
 - `auto` moves only work of at least 4·10⁹ products, enough to cover first-use initialization.
 - `ATLAS_DEVICE_MIN_WORK` replaces the minimum under both policies. `make test-device-parity` sets it to 0, so every eligible operation of the parity suites runs on the device.
 
-Algebra requests run in isolated worker processes. Each worker that uses the device pays CUDA or HIP initialization, about 2 s on the profiled system. In-process routes (session matrices, Jacobian rings, resolution scopes) pay it once per process.
+Algebra requests run in isolated worker processes, and a GPU context cannot survive the fork that starts them. Explicit `gpu` requests therefore go to a **warm device worker** ([engine/device_worker.py](../engine/device_worker.py)). It stays alive between requests, so only the first one in a process pays CUDA or HIP initialization, about 2 s on the profiled system. It keeps the guarantees of the fresh workers:
+
+- It runs in its own session. A deadline, an interruption or a crash stops it and returns the same status as a fresh worker.
+- It takes one request at a time. A `gpu` request that finds it busy runs in a fresh worker as before.
+- It is replaced when the environment changes.
+- It exits after `ATLAS_DEVICE_WORKER_IDLE` seconds without requests (600 by default), after 256 requests, or when its owner or process closes.
+
+`cpu` and `auto` requests never use it. In-process routes (session matrices, Jacobian rings, resolution scopes) pay initialization once per process.
 
 ## Layers
 
@@ -134,5 +141,3 @@ These operations have no device form. The CPU computes them under every policy:
 - Polynomial gcd and factorization, apart from the linear-factor screen.
 - Small fan and lattice determinants (n ≤ 8).
 - The subprocess resolvers.
-
-Device work in an algebra worker pays CUDA or HIP initialization once per request. A persistent device worker would remove that cost.

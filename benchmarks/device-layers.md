@@ -1,6 +1,6 @@
 # Device linear algebra and resultants
 
-On an RTX 5060 Ti, the GPU computed exact 120 × 120 rational matrix analyses 48 times faster than the Atlas CPU. It computed 2048 × 2048 echelon forms modulo a prime 4.4 to 6.0 times faster, products of 2048 × 2048 matrices 7 to 12 times faster, and a trivariate resultant 4.9 times faster. Every GPU answer equaled the CPU answer. The tables give median wall times in milliseconds of three trials after one warm-up, with `compute="cpu"` and `compute="gpu"` on the same inputs. [Device layers](../native/DEVICE.md) · [Driver](device_layers.py) · [Trials](device-layers-rtx5060ti.json)
+On an RTX 5060 Ti, the GPU computed exact 120 × 120 rational matrix analyses 48 times faster than the Atlas CPU. It computed 2048 × 2048 echelon forms modulo a prime 4.4 to 6.0 times faster, products of 2048 × 2048 matrices 7 to 12 times faster, and a trivariate resultant 43 times faster. Every GPU answer equaled the CPU answer. The tables give median wall times in milliseconds of three trials after one warm-up, with `compute="cpu"` and `compute="gpu"` on the same inputs. [Device layers](../native/DEVICE.md) · [Driver](device_layers.py) · [Trials](device-layers-rtx5060ti.json)
 
 ## Modular linear algebra (layer L2)
 
@@ -35,16 +35,28 @@ The CPU path eliminates over the rationals. The GPU path reduces the matrix modu
 
 ## Resultants (layer L4)
 
-Through the public `resultant`, run in an isolated algebra worker. The CPU column is FLINT's `fmpq_mpoly_resultant`.
+Through the public `resultant`. Requests run in algebra workers: the CPU column in fresh workers running FLINT's `fmpq_mpoly_resultant`, the GPU column in the warm device worker after its one warm-up request.
 
 | Inputs | CPU | GPU |
 |---|---:|---:|
-| Two trivariate polynomials of degree 8, 60 terms each | 12965 | 2671 |
-| Two bivariate polynomials of degree 25, 80 terms each | 3601 | 3176 |
-| Two bivariate polynomials of degree 12, 40 terms each | 150.8 | 2212.5 |
-| Two trivariate polynomials of degree 5, 30 terms each | 136.0 | 144.4 |
+| Two trivariate polynomials of degree 8, 60 terms each | 12881.5 | 301.5 |
+| Two bivariate polynomials of degree 25, 80 terms each | 3586.5 | 812.4 |
+| Two bivariate polynomials of degree 12, 40 terms each | 145.7 | 20.9 |
+| Two trivariate polynomials of degree 5, 30 terms each | 132.2 | 58.4 |
 
-The GPU computes the Sylvester determinants at every point of a grid, modulo every prime the coefficient bound requires, as one batch. It then interpolates by inverse-Vandermonde products. Each worker that uses the GPU initializes the device once, about 2 seconds on this system. That cost dominates small resultants, so `auto` keeps them on the CPU. The degree-5 trivariate pair is below the device minimum and stayed on the CPU.
+The GPU computes the Sylvester determinants at every point of a grid, modulo every prime the coefficient bound requires, as one batch. It then interpolates by inverse-Vandermonde products. The degree-5 trivariate pair is below the device minimum and ran FLINT inside the warm worker. Its GPU time is shorter only because that worker skips starting a fresh process. Before the warm worker, every GPU request paid about 2 seconds of device start-up, and the degree-12 pair took 2212.5 ms.
+
+## Repeated requests and the warm device worker
+
+Explicit `gpu` algebra requests share a warm worker that keeps the device initialized ([engine/device_worker.py](../engine/device_worker.py)). The table compares four consecutive requests in one Python process, through the public session functions, before and after that worker. Times are in milliseconds. "Later" is the median of requests two to four. [Driver](device_worker.py)
+
+| Request | Before: each GPU request | After: first | After: later | CPU, later (before → after) | `auto`, later (before → after) |
+|---|---:|---:|---:|---:|---:|
+| Resultant, bivariate degree 12 | 2320.5 | 2115.9 | 21.2 | 160.2 → 161.6 | 155.5 → 155.7 |
+| Lex Gröbner basis, two generators | 2281.9 | 19.2 | 2.1 | 72.2 → 73.2 | 80.6 → 80.6 |
+| Resultant below the device minimum | 79.5 | 0.8 | 0.5 | 75.3 → 75.6 | 81.0 → 81.3 |
+
+The first GPU request of a process still initializes the device. The Gröbner and small resultant requests reused the worker that the first resultant started. `cpu` and `auto` requests use fresh workers, as before, and their times did not change.
 
 ## Conditions
 

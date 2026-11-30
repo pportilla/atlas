@@ -16,7 +16,6 @@ import json
 from time import perf_counter_ns
 from typing import NamedTuple
 
-from . import native_polynomial as native
 from .native_library import _kernel
 from .polynomial import (InputError, LimitError, UnsupportedComputation, format_poly, integer_from_decimal, kernel_fraction,
                          parse_expression, sparse_row)
@@ -125,12 +124,19 @@ def verify(certificate):
 # ---------------------------------------------------------------------------
 # Native rows, expression text and class specifications.
 
+def _native():
+    # Imported on use: native_polynomial calls the kernel while it loads, and
+    # the session and the documentation build must import without a kernel.
+    from . import native_polynomial
+    return native_polynomial
+
+
 def _row(polynomial, space):
-    return native.row(space.generators, polynomial._value)
+    return _native().row(space.generators, polynomial._value)
 
 
 def _from_row(row, space):
-    return Polynomial(space, native.from_row(space.generators, row))
+    return Polynomial(space, _native().from_row(space.generators, row))
 
 
 def _text(row, names):
@@ -1176,6 +1182,7 @@ def check_steps(steps):
 def handle(operation, ring, operands):
     """Prepare the hypersurface once and run the requested steps in one native call."""
     names = ring["variables"]
+    native = _native()
     variables = tuple(map(native.Symbol, names))
     request = {"variables": len(names), "polynomial": native.row(variables, operands["polynomial"]),
                "steps": [_step_rows(step, names) for step in operands["steps"]]}

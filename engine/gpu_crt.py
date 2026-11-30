@@ -32,7 +32,7 @@ def merge_pairs(images, moduli, pairs, width, output, device):
 
 @_CRT
 def dispatch_crt(images, moduli, pairs, width, output):
-    from .algebra_execution import record_fallback, record_stage
+    from .algebra_execution import record_device_stage, record_fallback
     from .native_library import current_replay_scope
 
     scope = current_replay_scope()
@@ -44,7 +44,7 @@ def dispatch_crt(images, moduli, pairs, width, output):
             return 1
         started = perf_counter_ns()
         merge_pairs(images, moduli, pairs, width, output, device["torch_device"])
-        record_stage("crt_pair_lift", "triton", device=scope.record_device("triton", device),
+        record_device_stage("crt_pair_lift", "triton", device=scope.record_device("triton", device),
                      pairs=pairs, coefficients=width, elapsed_ns=perf_counter_ns()-started)
         return 0
     except Exception as exc:
