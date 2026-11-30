@@ -325,11 +325,13 @@ FUNCTIONS = {
                            seconds='Optional positive time budget for the native preparation, in seconds.',
                            compute=COMPUTE),
     'multiplication_map': entry('A multiplication map `M` with `.shape`, `.source_degree`, `.target_degree`, the '
-                                'certified `.rank` and `.nullity`, the `.kernel` as classes of the source degree, the '
-                                'rational `.matrix` and the `.rank_certificate`.',
+                                '`.multiplier_degree`, the certified `.rank` and `.nullity`, the `.kernel` as classes '
+                                'of the source degree, the rational `.matrix` and the `.rank_certificate`. '
+                                '`M.record` lists the evidence computed so far.',
                                 ring='A Jacobian ring returned by `jacobian_ring`.',
                                 multiplier='A homogeneous polynomial in the ring of the hypersurface, a rational scalar, '
-                                           'or a class of the same Jacobian ring.',
+                                           'or a class of the same Jacobian ring, which keeps its degree when it is '
+                                           'zero. An untyped zero has degree 0.',
                                 source_degree='The integer degree of the source piece.'),
     'complete_intersection_cycle': entry('An algebraic class `Z` with the cycle `.degree`, the coefficient `.ambient` of '
                                          '$\\theta^{n/2}$, the raw `.determinant`, the normalized `.primitive` class, '
@@ -350,9 +352,14 @@ FUNCTIONS = {
                              '`.kernel_certificate` and, on request, the `.relation_certificates`.',
                              classes='A nonempty list of classes of one Jacobian ring.',
                              certificate='With `True`, also compute cofactors for each relation.'),
-    'verify_certificate': entry('A check with `.valid`, the certificate `.kind` and, when it fails, the `.reason`.',
+    'verify_certificate': entry('A check with `.valid` (the certificate is well formed and its identity holds), the '
+                                'certificate `.kind`, the `.reason` when it fails, the `.status` (`invalid`, '
+                                '`conditional`, `established` or `premise_failed`), `.established`, the `.scope` of '
+                                'the claim and the `.hypotheses`, each premise with the subject it concerns and its status.',
                                 certificate='A certificate record such as `N.certificate`, `M.rank_certificate` or '
-                                            '`R.kernel_certificate`, or its JSON text.'),
+                                            '`R.kernel_certificate`, or its JSON text.',
+                                geometric='With `True`, also recheck natively the smoothness of the hypersurface and, '
+                                          'for each cycle, the complete intersection and reducedness premises.'),
     'print': entry('Writes text and returns `None`.',
                    args='Zero or more values in display order.', sep='Text placed between values.',
                    end='Text written after the final value, normally a newline.',

@@ -230,7 +230,8 @@ def _request(data):
                 raise InputError("seconds must be a positive number.")
         if names and len(names) < 2:
             raise InputError("A projective hypersurface needs at least two coordinates.")
-        if operands.get("schema", 1) != 1:
+        schema = operands.get("schema", 1)
+        if type(schema) is not int or schema != 1:
             raise InputError("This jacobian-ring request uses schema " + json.dumps(operands["schema"]) +
                              "; this version of Atlas reads schema 1.")
     if "point" in operands:

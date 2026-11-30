@@ -17,12 +17,16 @@
 
 #include "device_matrix.hpp"
 #include "device_rational.hpp"
+#include "handle_registry.hpp"
+#include "monomial_index.hpp"
 #include <flint/ulong_extras.h>
 #include <json/json.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -35,6 +39,8 @@
 #include <utility>
 #include <vector>
 
+#include <pthread.h>
+
 namespace atlas::jacobian {
 namespace {
 
@@ -44,8 +50,14 @@ namespace {
 constexpr const char* CONVENTION = "villaflor-ci-v1";
 constexpr const char* BASIS_ORDER = "grevlex-standard-monomials-decreasing";
 constexpr int CERTIFICATE_VERSION = 1;
-constexpr size_t DENSE_ENTRY_LIMIT = 16000000;   // rational entries of one dense elimination
+constexpr size_t DENSE_ENTRY_LIMIT = 16000000;   // entries of one dense matrix
 constexpr size_t MONOMIAL_VISIT_LIMIT = 50000000;  // exponent vectors visited to list one graded piece
+// Estimated bytes of the dense matrices that one step keeps at once, at one
+// machine word per entry: four matrices at the dense entry limit.
+constexpr size_t DENSE_BYTE_LIMIT = 4 * DENSE_ENTRY_LIMIT * sizeof(ulong);
+constexpr size_t SPARSE_NONZERO_LIMIT = 16000000;  // nonzeros of one sparse matrix export
+constexpr size_t SPARSE_EXPORT_DEFAULT = 1000000;  // the export limit when a request gives none
+constexpr size_t DENSE_EXPORT_LIMIT = 16000000;    // entries of one dense presentation of a sparse matrix
 
 struct Failure : std::runtime_error {
     std::string code;
@@ -58,6 +70,166 @@ struct Failure : std::runtime_error {
 void tick(size_t& counter) {
     if ((++counter & 0x3ff) == 0) check_deadline();
 }
+
+// ---------------------------------------------------------------------------
+// Resource budgets, cooperative deadlines and test-only fault injection.
+//
+// The budgets are process wide. Only atlas_jacobian_testing, which does
+// nothing unless ATLAS_JACOBIAN_TESTING=1 is set in the environment, can
+// lower them or arm a fault. Ordinary requests only read them.
+
+struct Budgets {
+    std::atomic<size_t> dense_entries{DENSE_ENTRY_LIMIT};
+    std::atomic<size_t> dense_bytes{DENSE_BYTE_LIMIT};
+    std::atomic<size_t> sparse_nonzeros{SPARSE_NONZERO_LIMIT};
+    std::atomic<size_t> dense_export{DENSE_EXPORT_LIMIT};
+};
+
+Budgets& budgets() {
+    static Budgets b;
+    return b;
+}
+
+// Armed faults and the counters of the owned dense matrices below.
+struct Faults {
+    std::atomic<long> expire_after_dense{0};  // the n-th next dense allocation arms an expiry
+    std::atomic<long> expire_in_lift{0};      // Lift::build expires at its n-th next step
+    std::atomic<bool> pending{false};         // the next checkpoint expires
+    std::atomic<long> live_dense{0};
+    std::atomic<unsigned long> dense_allocations{0};
+};
+
+Faults& faults() {
+    static Faults f;
+    return f;
+}
+
+// Counts an armed countdown down; true exactly when it reaches zero.
+bool fires(std::atomic<long>& countdown) {
+    long n = countdown.load(std::memory_order_relaxed);
+    while (n > 0)
+        if (countdown.compare_exchange_weak(n, n - 1)) return n == 1;
+    return false;
+}
+
+// The deadline check before and after each long step. A deadline is
+// cooperative: a single library call, such as one echelon form, runs to its
+// end and the expiry is noticed here afterwards. An injected expiry is
+// observed at the same point.
+void checkpoint() {
+    if (faults().pending.load(std::memory_order_relaxed) && faults().pending.exchange(false)) throw Expired();
+    check_deadline();
+}
+
+// A request refused before an allocation or an export that exceeds a budget.
+// The reply carries the details: resource, operation, shape and limit.
+struct OverBudget : Limit {
+    Json::Value details;
+    OverBudget(const std::string& message, Json::Value d) : Limit(message), details(std::move(d)) {}
+};
+
+std::string digits(const Z& z) {
+    char* text = fmpz_get_str(nullptr, 10, &z.v);
+    std::string out(text);
+    flint_free(text);
+    return out;
+}
+
+// Null when `copies` dense matrices of rows by cols fit the dense budgets,
+// and otherwise the details of the first budget they exceed: each dimension
+// must be a FLINT index, one matrix must stay within the entry budget, and
+// all of them within the byte budget at one machine word per entry (an nmod
+// residue, or an fmpz while it fits a word). The products are exact integers,
+// so no shape can overflow past the check.
+Json::Value dense_refusal(const char* operation, size_t rows, size_t cols, size_t copies) {
+    Z entries, bytes;
+    fmpz_set_ui(&entries.v, rows);
+    fmpz_mul_ui(&entries.v, &entries.v, cols);
+    fmpz_mul_ui(&bytes.v, &entries.v, copies);
+    fmpz_mul_ui(&bytes.v, &bytes.v, sizeof(ulong));
+    const size_t entry_limit = budgets().dense_entries, byte_limit = budgets().dense_bytes;
+    const char* resource = nullptr;
+    size_t limit = 0;
+    if (rows > static_cast<size_t>(WORD_MAX) || cols > static_cast<size_t>(WORD_MAX)) {
+        resource = "dense_dimension";
+        limit = static_cast<size_t>(WORD_MAX);
+    } else if (fmpz_cmp_ui(&entries.v, entry_limit) > 0) {
+        resource = "dense_entries";
+        limit = entry_limit;
+    } else if (fmpz_cmp_ui(&bytes.v, byte_limit) > 0) {
+        resource = "dense_bytes";
+        limit = byte_limit;
+    }
+    if (!resource) return Json::Value();
+    Json::Value d;
+    d["resource"] = resource;
+    d["operation"] = operation;
+    d["rows"] = static_cast<Json::UInt64>(rows);
+    d["columns"] = static_cast<Json::UInt64>(cols);
+    d["copies"] = static_cast<Json::UInt64>(copies);
+    d["entries"] = digits(entries);
+    d["estimated_bytes"] = digits(bytes);
+    d["limit"] = static_cast<Json::UInt64>(limit);
+    d["entry_limit"] = static_cast<Json::UInt64>(entry_limit);
+    d["byte_limit"] = static_cast<Json::UInt64>(byte_limit);
+    return d;
+}
+
+// Refuse, before anything is allocated, a dense step that exceeds the budgets.
+void reserve_dense(const char* operation, size_t rows, size_t cols, size_t copies = 1) {
+    Json::Value d = dense_refusal(operation, rows, cols, copies);
+    if (d.isNull()) return;
+    const std::string what = std::string("The ") + operation + " of this " + std::to_string(rows) + " by " +
+                             std::to_string(cols) + " matrix ";
+    const std::string resource = d["resource"].asString(), limit = std::to_string(d["limit"].asUInt64());
+    if (resource == "dense_entries")
+        throw OverBudget(what + "exceeds the dense entry limit: " + d["entries"].asString() + " entries, limit " + limit + ".",
+                         d);
+    if (resource == "dense_bytes")
+        throw OverBudget(what + "exceeds the dense byte limit: about " + d["estimated_bytes"].asString() + " bytes for " +
+                         std::to_string(copies) + " matrices, limit " + limit + ".", d);
+    throw OverBudget(what + "exceeds the largest dense dimension " + limit + ".", d);
+}
+
+// Every dense matrix is allocated through these owners. Each one passes
+// reserve_dense before FLINT allocates it and is cleared on every exit,
+// including a deadline or limit exception. An armed fault turns the n-th
+// allocation into an expiry at the next checkpoint, while the matrix is live.
+void allocated() {
+    faults().live_dense.fetch_add(1);
+    faults().dense_allocations.fetch_add(1);
+    if (fires(faults().expire_after_dense)) faults().pending = true;
+}
+
+struct NmodMatrix {
+    nmod_mat_t m;
+    NmodMatrix(const char* operation, size_t rows, size_t cols, ulong p) {
+        reserve_dense(operation, rows, cols);
+        nmod_mat_init(m, static_cast<slong>(rows), static_cast<slong>(cols), p);
+        allocated();
+    }
+    ~NmodMatrix() {
+        nmod_mat_clear(m);
+        faults().live_dense.fetch_sub(1);
+    }
+    NmodMatrix(const NmodMatrix&) = delete;
+    NmodMatrix& operator=(const NmodMatrix&) = delete;
+};
+
+struct FmpzMatrix {
+    fmpz_mat_t m;
+    FmpzMatrix(const char* operation, size_t rows, size_t cols) {
+        reserve_dense(operation, rows, cols);
+        fmpz_mat_init(m, static_cast<slong>(rows), static_cast<slong>(cols));
+        allocated();
+    }
+    ~FmpzMatrix() {
+        fmpz_mat_clear(m);
+        faults().live_dense.fetch_sub(1);
+    }
+    FmpzMatrix(const FmpzMatrix&) = delete;
+    FmpzMatrix& operator=(const FmpzMatrix&) = delete;
+};
 
 // ---------------------------------------------------------------------------
 // Exact rational scalars and polynomials.
@@ -320,7 +492,11 @@ struct Basis {
 std::vector<Z> numerator_of(const std::vector<Exp>& leads, int n) {
     std::vector<uint16_t> flat;
     for (const Exp& e : leads)
-        for (ulong x : e) flat.push_back(static_cast<uint16_t>(x));
+        for (ulong x : e) {
+            // The Hilbert numerator packs 16-bit exponents; never truncate one.
+            if (x > MAX_DEGREE) throw Limit("Exponent out of range.");
+            flat.push_back(static_cast<uint16_t>(x));
+        }
     return hilbert_numerator(std::move(flat), n);
 }
 
@@ -451,11 +627,9 @@ void integer_rows(const Matrix& A, fmpz_mat_t M) {
         }
 }
 
-void check_dense(size_t rows, size_t cols) {
-    if (rows && cols && rows > DENSE_ENTRY_LIMIT / cols)
-        throw Limit("The exact elimination of this " + std::to_string(rows) + " by " + std::to_string(cols) +
-                    " matrix exceeds the dense entry limit.");
-}
+// The shape budget of a matrix read from a certificate. Its check is sparse,
+// but it forms one dense column of length rows for each of its columns.
+void check_dense(size_t rows, size_t cols) { reserve_dense("certificate check", rows, cols); }
 
 std::vector<size_t> echelon_pivots(fmpz_mat_t M, slong rank) {
     std::vector<size_t> pivots;
@@ -501,14 +675,13 @@ bool matrix_residue(const Matrix& A, const std::vector<size_t>& rows, const std:
 // is a ring map from the p-integral rationals, so a nonzero result proves det != 0.
 // Returns 0 when p divides a denominator of the minor.
 ulong minor_residue(const Matrix& A, const std::vector<size_t>& I, const std::vector<size_t>& J, ulong p) {
-    const slong r = static_cast<slong>(I.size());
-    if (r == 0) return 1;
-    nmod_mat_t image;
-    nmod_mat_init(image, r, r, p);
-    ulong det = 0;
+    if (I.empty()) return 1;
+    NmodMatrix image("minor", I.size(), I.size(), p);
+    checkpoint();
     // Only the selected columns are reduced; rows outside I are skipped by position.
-    if (matrix_residue(A, I, J, p, image)) det = modular::det(image);
-    nmod_mat_clear(image);
+    if (!matrix_residue(A, I, J, p, image.m)) return 0;
+    const ulong det = modular::det(image.m);
+    checkpoint();
     return det;
 }
 
@@ -526,34 +699,33 @@ std::vector<size_t> nmod_pivots(nmod_mat_t M, slong rank) {
 // A full rank found modulo p is certified at once: the minor proves rank >= r
 // and r = min(rows, columns) bounds it above. Returns false otherwise.
 bool modular_full_rank(const Matrix& A, RankData& out) {
+    // The residue matrix, and later the pivot columns with their transpose
+    // (each at most rows by cols), are refused before anything is allocated.
+    reserve_dense("modular rank", A.rows, A.cols, 2);
     ulong p = UWORD(1) << 61;
     for (int attempt = 0; attempt < 8; ++attempt) {
         p = n_nextprime(p, 1);
-        nmod_mat_t M;
-        nmod_mat_init(M, static_cast<slong>(A.rows), static_cast<slong>(A.cols), p);
-        if (!matrix_residue(A, {}, {}, p, M)) {
-            nmod_mat_clear(M);
-            continue;
+        slong rank;
+        {
+            NmodMatrix M("modular rank", A.rows, A.cols, p);
+            checkpoint();
+            if (!matrix_residue(A, {}, {}, p, M.m)) continue;
+            rank = modular::rref(M.m);
+            checkpoint();
+            if (static_cast<size_t>(rank) != std::min(A.rows, A.cols)) return false;
+            out.rank = static_cast<size_t>(rank);
+            out.pivots = nmod_pivots(M.m, rank);
         }
-        const slong rank = modular::rref(M);
-        check_deadline();
-        if (static_cast<size_t>(rank) != std::min(A.rows, A.cols)) {
-            nmod_mat_clear(M);
-            return false;
+        {
+            NmodMatrix T("modular rank", static_cast<size_t>(rank), A.rows, p);
+            NmodMatrix C("modular rank", A.rows, static_cast<size_t>(rank), p);
+            matrix_residue(A, {}, out.pivots, p, C.m);
+            nmod_mat_transpose(T.m, C.m);
+            checkpoint();
+            modular::rref(T.m);
+            checkpoint();
+            out.pivot_rows = nmod_pivots(T.m, rank);
         }
-        out.rank = static_cast<size_t>(rank);
-        out.pivots = nmod_pivots(M, rank);
-        nmod_mat_clear(M);
-        nmod_mat_t T;
-        nmod_mat_init(T, rank, static_cast<slong>(A.rows), p);
-        nmod_mat_t C;
-        nmod_mat_init(C, static_cast<slong>(A.rows), rank, p);
-        matrix_residue(A, {}, out.pivots, p, C);
-        nmod_mat_transpose(T, C);
-        modular::rref(T);
-        out.pivot_rows = nmod_pivots(T, rank);
-        nmod_mat_clear(T);
-        nmod_mat_clear(C);
         if (out.rank == A.cols)
             for (size_t k = 0; k < out.rank; ++k) out.coefficients.push_back(Sparse{{k, Q(1)}});
         out.prime = p;
@@ -569,44 +741,46 @@ RankData analyze(const Matrix& A, bool exact = true) {
     if (!A.rows || !A.cols) return out;
     if (!exact && modular_full_rank(A, out)) return out;
     out = RankData();
-    check_dense(A.rows, A.cols);
-    fmpz_mat_t M, R;
-    fmpz_mat_init(M, static_cast<slong>(A.rows), static_cast<slong>(A.cols));
-    fmpz_mat_init(R, static_cast<slong>(A.rows), static_cast<slong>(A.cols));
-    integer_rows(A, M);
-    Z den;
-    const slong rank = rational::rref(R, &den.v, M);
-    check_deadline();
-    out.rank = static_cast<size_t>(rank);
-    out.pivots = echelon_pivots(R, rank);
-    Q q;
-    for (slong k = 0; k < rank; ++k) {
-        Sparse row;
-        for (slong j = 0; j < fmpz_mat_ncols(R); ++j) {
-            const fmpz* x = fmpz_mat_entry(R, k, j);
-            if (fmpz_is_zero(x)) continue;
-            fmpq_set_fmpz_frac(q.v, x, &den.v);
-            row.emplace_back(static_cast<size_t>(j), q);
+    // The integer matrix and its echelon form, then the transposed pivot
+    // columns and their echelon form (rank <= cols rows each): all four are
+    // refused together before anything is allocated.
+    reserve_dense("exact echelon", A.rows, A.cols, 4);
+    {
+        FmpzMatrix M("exact echelon", A.rows, A.cols), R("exact echelon", A.rows, A.cols);
+        integer_rows(A, M.m);
+        Z den;
+        checkpoint();
+        const slong rank = rational::rref(R.m, &den.v, M.m);
+        checkpoint();
+        out.rank = static_cast<size_t>(rank);
+        out.pivots = echelon_pivots(R.m, rank);
+        Q q;
+        for (slong k = 0; k < rank; ++k) {
+            Sparse row;
+            for (slong j = 0; j < fmpz_mat_ncols(R.m); ++j) {
+                const fmpz* x = fmpz_mat_entry(R.m, k, j);
+                if (fmpz_is_zero(x)) continue;
+                fmpq_set_fmpz_frac(q.v, x, &den.v);
+                row.emplace_back(static_cast<size_t>(j), q);
+            }
+            out.coefficients.push_back(std::move(row));
         }
-        out.coefficients.push_back(std::move(row));
+        // Independent rows of C = A[:, J], from the echelon form of its transpose.
+        if (rank > 0) {
+            FmpzMatrix T("exact echelon", static_cast<size_t>(rank), A.rows);
+            FmpzMatrix U("exact echelon", static_cast<size_t>(rank), A.rows);
+            for (slong k = 0; k < rank; ++k)
+                for (slong i = 0; i < static_cast<slong>(A.rows); ++i)
+                    fmpz_set(fmpz_mat_entry(T.m, k, i),
+                             fmpz_mat_entry(M.m, i, static_cast<slong>(out.pivots[static_cast<size_t>(k)])));
+            Z unused;
+            checkpoint();
+            const slong again = rational::rref(U.m, &unused.v, T.m);
+            checkpoint();
+            if (again != rank) internal("The pivot columns of a matrix lost rank.");
+            out.pivot_rows = echelon_pivots(U.m, rank);
+        }
     }
-    // Independent rows of C = A[:, J], from the echelon form of its transpose.
-    if (rank > 0) {
-        fmpz_mat_t T, U;
-        fmpz_mat_init(T, rank, static_cast<slong>(A.rows));
-        fmpz_mat_init(U, rank, static_cast<slong>(A.rows));
-        for (slong k = 0; k < rank; ++k)
-            for (slong i = 0; i < static_cast<slong>(A.rows); ++i)
-                fmpz_set(fmpz_mat_entry(T, k, i), fmpz_mat_entry(M, i, static_cast<slong>(out.pivots[static_cast<size_t>(k)])));
-        Z unused;
-        const slong again = rational::rref(U, &unused.v, T);
-        if (again != rank) internal("The pivot columns of a matrix lost rank.");
-        out.pivot_rows = echelon_pivots(U, rank);
-        fmpz_mat_clear(T);
-        fmpz_mat_clear(U);
-    }
-    fmpz_mat_clear(M);
-    fmpz_mat_clear(R);
     ulong p = UWORD(1) << 61;
     for (int attempt = 0; attempt < 64; ++attempt) {
         p = n_nextprime(p, 1);
@@ -769,6 +943,51 @@ Json::Value matrix_json(const Matrix& A) {
     return out;
 }
 
+size_t json_size(const Json::Value& value, const char* what);
+
+// The sparse columns of A for export, within the sparse nonzero budget: a
+// request may lower the default limit, or raise it up to that budget. With
+// dense = true the caller expands every entry, so the full shape must also fit
+// the dense presentation budget, however few nonzeros a sparse identity has.
+Json::Value matrix_export(const Matrix& A, const Json::Value& request) {
+    const size_t budget = budgets().sparse_nonzeros;
+    size_t limit = std::min(SPARSE_EXPORT_DEFAULT, budget);
+    if (request.isMember("limit")) limit = std::min(json_size(request["limit"], "limit"), budget);
+    const Json::Value& dense = request["dense"];
+    if (!dense.isNull() && !dense.isBool()) invalid("dense must be true or false.");
+    size_t nonzeros = 0;
+    for (const Sparse& c : A.columns) nonzeros += c.size();
+    Json::Value d;
+    d["rows"] = static_cast<Json::UInt64>(A.rows);
+    d["columns"] = static_cast<Json::UInt64>(A.cols);
+    d["nonzeros"] = static_cast<Json::UInt64>(nonzeros);
+    if (nonzeros > limit) {
+        d["resource"] = "sparse_nonzeros";
+        d["operation"] = "sparse matrix export";
+        d["limit"] = static_cast<Json::UInt64>(limit);
+        d["budget"] = static_cast<Json::UInt64>(budget);
+        throw OverBudget("The matrix has " + std::to_string(nonzeros) + " nonzero entries, above the export limit " +
+                         std::to_string(limit) + ".", d);
+    }
+    if (dense.asBool()) {
+        Z entries;
+        fmpz_set_ui(&entries.v, A.rows);
+        fmpz_mul_ui(&entries.v, &entries.v, A.cols);
+        const size_t presentation = budgets().dense_export;
+        if (fmpz_cmp_ui(&entries.v, presentation) > 0) {
+            d["resource"] = "dense_export_entries";
+            d["operation"] = "dense matrix export";
+            d["entries"] = digits(entries);
+            d["limit"] = static_cast<Json::UInt64>(presentation);
+            throw OverBudget("A dense presentation of this " + std::to_string(A.rows) + " by " + std::to_string(A.cols) +
+                             " matrix has " + digits(entries) + " entries, above the dense presentation limit " +
+                             std::to_string(presentation) + ". Its " + std::to_string(nonzeros) +
+                             " nonzero entries remain available as a sparse export.", d);
+        }
+    }
+    return matrix_json(A);
+}
+
 size_t json_size(const Json::Value& value, const char* what) {
     if (!value.isUInt64()) invalid(std::string(what) + " must be a nonnegative integer.");
     return value.asUInt64();
@@ -798,12 +1017,127 @@ std::vector<size_t> read_indices(const Json::Value& value) {
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// The certificate schema, version 1. Before any arithmetic the verifier checks
+// the claim-defining metadata (kind, version, field, convention and the claim
+// text), the type of every field, the dimensions and the sparse indices.
+// Every key of a certificate is required or optional for its kind; any other
+// key rejects it, so a conflicting claim cannot hide in an unread field. The
+// one exception is "extensions", an object the verifier never reads. The claim
+// text is optional; when present it must be the claim of the kind.
+
+constexpr const char* FIELD = "QQ";
+constexpr const char* RANK_CLAIM = "The rank of the matrix over QQ is rank.";
+constexpr const char* KERNEL_CLAIM = "The kernel vectors form a basis of the kernel of the matrix over QQ.";
+constexpr const char* MEMBERSHIP_CLAIM = "target = sum_i cofactors[i] * dF/dx_i";
+constexpr const char* INTERSECTION_CLAIM =
+    "left . right = (deg left deg right - c (d-1)^N)/d with raw(left) raw(right) - c det Hess(F) in J";
+constexpr const char* RELATION_CLAIM = "sum_j coefficients[j] [classes[j]] = 0 in H^{2p}(X, QQ)";
+
+using Keys = std::initializer_list<const char*>;
+
+// A JSON integer, not a float with an integral value.
+bool json_integer(const Json::Value& v) { return v.type() == Json::intValue || v.type() == Json::uintValue; }
+
+size_t schema_index(const Json::Value& v, const std::string& what) {
+    if (!json_integer(v) || !v.isUInt64()) invalid(what + " must be a nonnegative integer.");
+    return v.asUInt64();
+}
+
+bool schema_rational(const Json::Value& v) { return v.isString() || (json_integer(v) && v.isInt64()); }
+
+void schema_keys(const Json::Value& c, Keys required, Keys optional, bool extensions, const std::string& what) {
+    if (!c.isObject()) invalid(what + " must be an object.");
+    for (const char* key : required)
+        if (!c.isMember(key)) invalid(what + " lacks the required field " + key + ".");
+    for (const auto& name : c.getMemberNames()) {
+        bool known = extensions && name == "extensions";
+        for (const char* key : required) known = known || name == key;
+        for (const char* key : optional) known = known || name == key;
+        if (!known) invalid(what + " has the unknown field " + name + ".");
+    }
+    if (c.isMember("extensions") && !c["extensions"].isObject()) invalid(what + ": extensions must be an object.");
+}
+
+// kind, version, field and claim. With field_required false an absent field is
+// inherited from a nested certificate; a present one is checked all the same.
+void schema_header(const Json::Value& c, const char* kind, const char* claim, bool field_required,
+                   const std::string& what) {
+    if (!c.isObject()) invalid(what + " must be an object.");
+    if (!c["kind"].isString() || c["kind"].asString() != kind) invalid(what + " must have kind " + kind + ".");
+    if (!json_integer(c["version"]) || !c["version"].isInt64() || c["version"].asInt64() != CERTIFICATE_VERSION)
+        invalid(what + " has a missing or unsupported version; this verifier reads version " +
+                std::to_string(CERTIFICATE_VERSION) + ", written as an integer.");
+    if (field_required || c.isMember("field")) {
+        if (!c["field"].isString()) invalid(what + " must name its coefficient field as a string (field).");
+        if (c["field"].asString() != FIELD)
+            invalid(what + " is over the unsupported field " + c["field"].asString() + "; certificates are checked over QQ.");
+    }
+    if (c.isMember("claim") && (!c["claim"].isString() || c["claim"].asString() != claim))
+        invalid(what + ": the claim text differs from the claim of a " + kind + " certificate.");
+}
+
+void schema_sparse(const Json::Value& v, size_t length, const std::string& what) {
+    if (!v.isArray()) invalid(what + " must be an array of [index, value] pairs.");
+    size_t last = 0;
+    for (Json::ArrayIndex k = 0; k < v.size(); ++k) {
+        const Json::Value& item = v[k];
+        if (!item.isArray() || item.size() != 2) invalid(what + " has an entry that is not an [index, value] pair.");
+        const size_t i = schema_index(item[0], what + ": a sparse index");
+        if (i >= length)
+            invalid(what + " has the index " + std::to_string(i) + ", out of range for length " + std::to_string(length) + ".");
+        if (k && i <= last) invalid(what + ": sparse indices must increase.");
+        if (!schema_rational(item[1])) invalid(what + ": a sparse value is a rational number written as a string.");
+        last = i;
+    }
+}
+
+void schema_matrix(const Json::Value& m, const std::string& what) {
+    schema_keys(m, {"rows", "columns", "entries"}, {}, false, what + " matrix");
+    const size_t rows = schema_index(m["rows"], what + " matrix rows");
+    const size_t cols = schema_index(m["columns"], what + " matrix columns");
+    const Json::Value& entries = m["entries"];
+    if (!entries.isArray() || entries.size() != cols)
+        invalid(what + " matrix must list exactly one sparse column per column.");
+    for (const auto& column : entries) schema_sparse(column, rows, what + " matrix column");
+}
+
+void schema_indices(const Json::Value& v, size_t count, size_t bound, const std::string& what) {
+    if (!v.isArray()) invalid(what + " must be an array of indices.");
+    if (v.size() != count) invalid(what + " must list exactly rank indices.");
+    for (const auto& item : v)
+        if (schema_index(item, what) >= bound) invalid(what + " has an index out of range.");
+}
+
+// A matrix-rank certificate: its metadata, fields, dimensions and indices.
+void schema_rank(const Json::Value& c, const std::string& what) {
+    schema_header(c, "matrix-rank", RANK_CLAIM, true, what);
+    schema_keys(c, {"kind", "version", "field", "matrix", "rank", "pivot_columns", "pivot_rows", "coefficients", "prime"},
+                {"claim"}, true, what);
+    schema_matrix(c["matrix"], what);
+    const size_t rows = c["matrix"]["rows"].asUInt64(), cols = c["matrix"]["columns"].asUInt64();
+    const size_t rank = schema_index(c["rank"], what + ": rank");
+    if (rank > std::min(rows, cols)) invalid(what + " claims a rank above the number of rows or columns.");
+    schema_indices(c["pivot_columns"], rank, cols, what + ": pivot_columns");
+    schema_indices(c["pivot_rows"], rank, rows, what + ": pivot_rows");
+    const Json::Value& coefficients = c["coefficients"];
+    if (!coefficients.isArray()) invalid(what + ": coefficients must be an array of sparse rows.");
+    if (coefficients.size() != rank && !(coefficients.empty() && rank == rows))
+        invalid(what + " must give one coefficient row per pivot, or none when the rank equals the number of rows.");
+    for (const auto& row : coefficients) schema_sparse(row, cols, what + ": a coefficient row");
+    const Json::Value& prime = c["prime"];
+    if (!prime.isString() || !decimal(prime.asString(), false)) invalid(what + ": the prime must be a decimal string.");
+    Z p;
+    if (fmpz_set_str(&p.v, prime.asString().c_str(), 10) != 0 || !fmpz_abs_fits_ui(&p.v))
+        invalid(what + ": the prime must be below 2^64.");
+}
+
 Json::Value rank_certificate(const Matrix& A, const RankData& data) {
     Json::Value c;
     c["kind"] = "matrix-rank";
     c["version"] = CERTIFICATE_VERSION;
-    c["field"] = "QQ";
-    c["claim"] = "The rank of the matrix over QQ is rank.";
+    c["field"] = FIELD;
+    c["claim"] = RANK_CLAIM;
     c["matrix"] = matrix_json(A);
     c["rank"] = static_cast<Json::UInt64>(data.rank);
     c["pivot_columns"] = indices_json(data.pivots);
@@ -815,6 +1149,7 @@ Json::Value rank_certificate(const Matrix& A, const RankData& data) {
     return c;
 }
 
+// Read after schema_rank has accepted the certificate.
 RankData read_rank_certificate(const Json::Value& c, const Matrix& A) {
     RankData data;
     data.rank = json_size(c["rank"], "rank");
@@ -823,10 +1158,21 @@ RankData read_rank_certificate(const Json::Value& c, const Matrix& A) {
     const Json::Value& rows = c["coefficients"];
     if (!rows.isArray()) invalid("A rank certificate lists its coefficient rows.");
     for (const auto& row : rows) data.coefficients.push_back(read_sparse(row, A.cols));
-    if (!c["prime"].isString() || !decimal(c["prime"].asString(), false) || c["prime"].asString().size() > 20)
-        invalid("The certificate prime must be a decimal string.");
-    data.prime = std::stoull(c["prime"].asString());
+    Z p;
+    fmpz_set_str(&p.v, c["prime"].asString().c_str(), 10);
+    data.prime = fmpz_get_ui(&p.v);
     return data;
+}
+
+Json::Value kernel_certificate(const Matrix& A, const RankData& data, const Json::Value& vectors) {
+    Json::Value c;
+    c["kind"] = "matrix-kernel";
+    c["version"] = CERTIFICATE_VERSION;
+    c["field"] = FIELD;
+    c["claim"] = KERNEL_CLAIM;
+    c["rank_certificate"] = rank_certificate(A, data);
+    c["kernel"] = vectors;
+    return c;
 }
 
 // ---------------------------------------------------------------------------
@@ -838,11 +1184,14 @@ class Lift {
 public:
     Lift(const Space& space, std::vector<QP> generators) : S_(space), generators_(std::move(generators)) {}
 
+    // A failure leaves this object partial; Context::lift publishes it only after build returns.
     void build() {
+        checkpoint();
         for (size_t i = 0; i < generators_.size(); ++i) {
             if (generators_[i].zero()) continue;
             Element e{generators_[i], unit_cofactors(i), {}};
             insert(std::move(e));
+            step();
         }
         size_t work = 0;
         while (!pairs_.empty()) {
@@ -851,11 +1200,13 @@ public:
             (void)degree;
             pairs_.erase(it);
             tick(work);
+            step();
             if (chain(i, j)) continue;
             Element s = spoly(i, j);
             top_reduce(s);
             if (!s.p.zero()) insert(std::move(s));
         }
+        checkpoint();
     }
 
     // True with T = sum cofactors[i] * generators[i]; false when T is not in the ideal.
@@ -895,6 +1246,10 @@ private:
     std::set<std::tuple<ulong, size_t, size_t>> pairs_;
     std::set<std::pair<size_t, size_t>> pending_;
 
+    // An expiry injected by the testing entry point, after a generator or an S-pair.
+    static void step() {
+        if (fires(faults().expire_in_lift)) throw Expired();
+    }
     std::vector<QP> unit_cofactors(size_t i) const {
         std::vector<QP> c(generators_.size(), QP(S_));
         c[i] = constant(S_, Q(1));
@@ -1012,6 +1367,42 @@ struct CycleData {
     Q degree;
 };
 
+// A class specification names exactly one of {"cycle": {"equations": [...],
+// "cofactors": [...]}}, {"polarization": true}, {"combination": [[c, spec], ...]}
+// or, inside a context, {"id": k}. Returns that key after checking its value;
+// the summands of a combination are checked as they are read.
+std::string spec_kind(const Json::Value& spec, bool ids) {
+    const std::string kinds = ids ? "cycle, polarization, combination or id" : "cycle, polarization or combination";
+    if (!spec.isObject()) invalid("A class specification must be an object.");
+    if (spec.size() != 1) {
+        std::string names;
+        for (const auto& name : spec.getMemberNames()) names += (names.empty() ? "" : ", ") + name;
+        invalid("A class specification gives exactly one of " + kinds + "; this one gives " +
+                (names.empty() ? std::string("none") : names) + ".");
+    }
+    const std::string kind = spec.getMemberNames()[0];
+    const Json::Value& value = spec[kind];
+    if (kind == "polarization") {
+        if (!value.isBool() || !value.asBool()) invalid("The polarization is specified as {\"polarization\": true}.");
+    } else if (kind == "cycle") {
+        if (!value.isObject() || value.size() != 2 || !value.isMember("equations") || !value.isMember("cofactors"))
+            invalid("A cycle specification gives exactly its equations and cofactors.");
+        if (!value["equations"].isArray() || !value["cofactors"].isArray())
+            invalid("A cycle specification lists its equations and cofactors as arrays.");
+    } else if (kind == "combination") {
+        if (!value.isArray() || value.empty()) invalid("A combination lists [coefficient, class] pairs.");
+        for (const auto& term : value) {
+            if (!term.isArray() || term.size() != 2) invalid("A combination term is [coefficient, class].");
+            if (!schema_rational(term[0])) invalid("A combination coefficient is a rational number written as a string.");
+        }
+    } else if (kind == "id" && ids) {
+        if (!json_integer(value) || !value.isUInt64()) invalid("A class id must be a nonnegative integer.");
+    } else {
+        invalid("A class specification gives exactly one of " + kinds + ", not " + kind + ".");
+    }
+    return kind;
+}
+
 // Validate the decomposition F = sum f_i g_i and form det Jac(f_1, g_1, ...).
 CycleData cycle_data(const QP& F, long d, const Json::Value& spec) {
     const Space& S = *F.S;
@@ -1058,17 +1449,10 @@ long factorial(long p) {
 struct Piece {
     long degree = 0;
     std::vector<Exp> monomials;  // decreasing grevlex order
-    std::unordered_map<std::string, size_t> index;
+    MonomialIndex index;         // lossless: keyed by every byte of every exponent
 };
 
-std::string key(const Exp& e) {
-    std::string k(e.size() * 2, '\0');
-    for (size_t i = 0; i < e.size(); ++i) {
-        k[2 * i] = static_cast<char>(e[i] & 0xff);
-        k[2 * i + 1] = static_cast<char>((e[i] >> 8) & 0xff);
-    }
-    return k;
-}
+std::string key(const Exp& e) { return exponent_key(e); }
 
 // a > b in grevlex for monomials of the same degree: compare the last coordinate first.
 bool grevlex_greater(const Exp& a, const Exp& b) {
@@ -1092,9 +1476,201 @@ struct Operator {
     std::unique_ptr<RankData> rank;
 };
 
+// ---------------------------------------------------------------------------
+// Retained results: the classes and operators that a context keeps between
+// calls, with their accounting. Nothing here is mathematical.
+
+// Estimated bytes of retained values: the inline structures, their arrays and
+// the limbs of large integers, without allocator overhead.
+size_t fmpz_bytes(const fmpz* x) {
+    return COEFF_IS_MPZ(*x) ? sizeof(__mpz_struct) + fmpz_size(x) * sizeof(mp_limb_t) : 0;
+}
+size_t q_bytes(const Q& q) { return sizeof(Q) + fmpz_bytes(fmpq_numref(q.v)) + fmpz_bytes(fmpq_denref(q.v)); }
+size_t qp_bytes(const QP& f) {
+    const fmpz_mpoly_struct* z = f.p->zpoly;
+    size_t out = sizeof(QP) + fmpz_bytes(fmpq_numref(f.p->content)) + fmpz_bytes(fmpq_denref(f.p->content));
+    const size_t words = (static_cast<size_t>(z->bits) * static_cast<size_t>(f.S->n) + FLINT_BITS - 1) / FLINT_BITS;
+    out += static_cast<size_t>(z->alloc) * (sizeof(fmpz) + sizeof(ulong) * words);
+    for (slong i = 0; i < z->length; ++i) out += fmpz_bytes(z->coeffs + i);
+    return out;
+}
+size_t json_bytes(const Json::Value& v) {
+    size_t out = sizeof(Json::Value);
+    if (v.isString()) {
+        const char *begin = nullptr, *end = nullptr;
+        if (v.getString(&begin, &end)) out += static_cast<size_t>(end - begin) + 1;
+    } else if (v.isArray() || v.isObject()) {
+        for (auto it = v.begin(); it != v.end(); ++it) out += json_bytes(*it) + (v.isObject() ? it.name().size() + 32 : 0);
+    }
+    return out;
+}
+size_t sparse_bytes(const std::vector<Sparse>& columns) {
+    size_t out = columns.capacity() * sizeof(Sparse);
+    for (const Sparse& c : columns) {
+        out += c.capacity() * sizeof(Entry);
+        for (const Entry& e : c) out += q_bytes(e.second) - sizeof(Q);
+    }
+    return out;
+}
+size_t retained_bytes(const ClassData& c) {
+    return sizeof(ClassData) + c.kind.capacity() + qp_bytes(c.raw) + q_bytes(c.degree) + json_bytes(c.spec) +
+           json_bytes(c.hypotheses);
+}
+size_t rank_bytes(const RankData& r) {
+    return sizeof(RankData) + (r.pivots.capacity() + r.pivot_rows.capacity()) * sizeof(size_t) + sparse_bytes(r.coefficients);
+}
+size_t retained_bytes(const Operator& op) {
+    return sizeof(Operator) + qp_bytes(op.factor) + sparse_bytes(op.matrix.columns) + (op.rank ? rank_bytes(*op.rank) : 0);
+}
+
+// What an object's estimate depends on after it is published: an operator
+// gains rank and kernel data when they are first requested.
+struct Grown {
+    const void* rank = nullptr;
+    size_t rows = 0;
+    bool operator!=(const Grown& o) const { return rank != o.rank || rows != o.rows; }
+};
+Grown grown(const ClassData&) { return {}; }
+Grown grown(const Operator& op) { return {op.rank.get(), op.rank ? op.rank->coefficients.size() : 0}; }
+
+constexpr size_t RETAINED_CLASSES = 65536;          // live classes of one context
+constexpr size_t RETAINED_OPERATORS = 4096;         // live operators of one context
+constexpr size_t RETAINED_BYTES = size_t(1) << 30;  // estimated bytes of both together
+
+struct Retention {
+    size_t classes = RETAINED_CLASSES, operators = RETAINED_OPERATORS, bytes = RETAINED_BYTES;  // limits
+    size_t used = 0;  // estimated bytes of the live classes and operators
+};
+
+// The objects of one kind, by id. Ids follow creation order and are never
+// reused, so {"id": k} keeps naming the k-th class of a context. Each reply
+// that names a new object, or a class reply for an existing id, hands its
+// caller one reference; release returns one. An object is destroyed when its
+// last reference is returned or with its context. Admission against the
+// limits happens before an object is published, so a refusal keeps every
+// existing object.
+template<class T>
+class Retained {
+public:
+    Retained(Retention& budget, size_t Retention::*limit, const char* noun) : budget_(budget), limit_(limit), noun_(noun) {}
+    Retained(const Retained&) = delete;
+    Retained& operator=(const Retained&) = delete;
+
+    size_t size() const { return issued_; }  // ids issued, live or released
+    size_t live() const { return slots_.size(); }
+    size_t bytes() const { return bytes_; }
+
+    T& operator[](size_t id) {
+        const auto it = slots_.find(id);
+        if (it == slots_.end()) missing(id);
+        return *it->second.object;
+    }
+    const T& operator[](size_t id) const {
+        const auto it = slots_.find(id);
+        if (it == slots_.end()) missing(id);
+        return *it->second.object;
+    }
+    T* back() { return &(*this)[issued_ - 1]; }  // the newest object, as from a vector of pointers
+
+    // Refuse before an object is built when a limit is already reached.
+    void admit() {
+        refresh();
+        if (slots_.size() >= budget_.*limit_) full();
+        if (budget_.used >= budget_.bytes) over(0);
+    }
+    void push_back(T value) { push_back(std::make_unique<T>(std::move(value))); }
+    void push_back(std::unique_ptr<T> object) {
+        admit();
+        const size_t size = retained_bytes(*object);
+        if (size > budget_.bytes - budget_.used) over(size);
+        const Grown version = grown(*object);
+        slots_.emplace(issued_, Slot{std::move(object), 1, size, version});
+        ++issued_;  // only once the object is published
+        bytes_ += size;
+        budget_.used += size;
+    }
+    void retain(size_t id) {
+        (*this)[id];
+        ++slots_.find(id)->second.references;
+    }
+    // Return one reference: 1 when the object was destroyed, 0 when it is
+    // still referenced, -1 when the id names no live object.
+    int release(size_t id) {
+        const auto it = slots_.find(id);
+        if (it == slots_.end()) return -1;
+        if (--it->second.references > 0) return 0;
+        bytes_ -= it->second.bytes;
+        budget_.used -= it->second.bytes;
+        slots_.erase(it);
+        return 1;
+    }
+    // Account for data that live objects gained since they were published.
+    void refresh() {
+        for (auto& entry : slots_) {
+            Slot& slot = entry.second;
+            const Grown version = grown(*slot.object);
+            if (!(version != slot.version)) continue;
+            const size_t size = retained_bytes(*slot.object);
+            bytes_ = bytes_ - slot.bytes + size;
+            budget_.used = budget_.used - slot.bytes + size;
+            slot.bytes = size;
+            slot.version = version;
+        }
+    }
+    Json::Value report() {
+        refresh();
+        Json::Value out;
+        out["live"] = static_cast<Json::UInt64>(slots_.size());
+        out["issued"] = static_cast<Json::UInt64>(issued_);
+        out["limit"] = static_cast<Json::UInt64>(budget_.*limit_);
+        out["bytes"] = static_cast<Json::UInt64>(bytes_);
+        return out;
+    }
+
+private:
+    struct Slot {
+        std::unique_ptr<T> object;
+        size_t references = 1;
+        size_t bytes = 0;
+        Grown version;
+    };
+    [[noreturn]] void missing(size_t id) const {
+        if (id >= issued_) invalid("Unknown " + std::string(noun_) + " id " + std::to_string(id) + ".");
+        invalid("The " + std::string(noun_) + " " + std::to_string(id) + " was released.");
+    }
+    [[noreturn]] void full() const {
+        throw Failure("resource_exhausted", "The context already retains " + std::to_string(slots_.size()) + " live " +
+                      noun_ + " values, its limit of " + std::to_string(budget_.*limit_) +
+                      ". Release some (drop their values or use the release action) or raise the limit with the "
+                      "resources action.");
+    }
+    [[noreturn]] void over(size_t size) const {
+        throw Failure("resource_exhausted", "Keeping this " + std::string(noun_) + " would raise the estimated retained "
+                      "storage of the context from " + std::to_string(budget_.used) + " to more than " +
+                      std::to_string(budget_.bytes) + " bytes (the new value takes about " + std::to_string(size) +
+                      "). Release classes or operators or raise the limit with the resources action.");
+    }
+
+    Retention& budget_;
+    size_t Retention::*limit_;
+    const char* noun_;
+    std::unordered_map<size_t, Slot> slots_;
+    size_t issued_ = 0, bytes_ = 0;
+};
+
+// Contexts alive in this process, open or closed with a call still running.
+std::atomic<size_t> live_contexts{0};
+struct LiveContext {
+    LiveContext() { ++live_contexts; }
+    ~LiveContext() { --live_contexts; }
+    LiveContext(const LiveContext&) = delete;
+    LiveContext& operator=(const LiveContext&) = delete;
+};
+
 class Context {
 public:
-    std::mutex lock;
+    LiveContext alive;  // first: counted before and after everything else
+    std::mutex lock;    // serializes the calls on this context; taken after the registry lock is released
     std::unique_ptr<Space> space;
     int N = 0;
     long d = 0;
@@ -1106,8 +1682,13 @@ public:
     long singular_dimension = -1;  // projective dimension of the singular locus
     double prepare_seconds = 0;
     std::map<long, Piece> pieces;
-    std::vector<ClassData> classes;
-    std::vector<std::unique_ptr<Operator>> operators;
+    Retention retention;
+    Retained<ClassData> classes{retention, &Retention::classes, "class"};
+    Retained<Operator> operators{retention, &Retention::operators, "operator"};
+    // Releases queued by atlas_jacobian_release without the context lock and
+    // applied under it at the start of the next call. pending_lock is a leaf.
+    std::mutex pending_lock;
+    std::vector<std::pair<bool, size_t>> pending;  // (is an operator, id)
 
     Context(const Json::Value& request) : space(make_space(request)), N(space->n), F(*space) {
         const auto start = std::chrono::steady_clock::now();
@@ -1183,6 +1764,8 @@ public:
     // The dimension of the part of degree k of the Jacobian ring.
     std::string piece_dimension(long k) const {
         if (k < 0) return "0";
+        // The Hilbert function evaluates binomial(N - 1 + k, N - 1) in a long.
+        if (k > LONG_MAX - N) throw Limit("The degree " + std::to_string(k) + " is out of range.");
         Z value;
         hilbert_value(&value.v, basis.numerator, N, k);
         char* text = fmpz_get_str(nullptr, 10, &value.v);
@@ -1207,13 +1790,22 @@ public:
             for (int v = 0; v < N; ++v)
                 bound[static_cast<size_t>(v)] = pure_power[static_cast<size_t>(v)] > 0
                     ? std::min(k, pure_power[static_cast<size_t>(v)] - 1) : k;
+            // suffix[v] bounds the degree that coordinates v, ..., N-1 can take; it saturates at LONG_MAX.
             std::vector<long> suffix(static_cast<size_t>(N) + 1, 0);
-            for (int v = N - 1; v >= 0; --v) suffix[static_cast<size_t>(v)] = suffix[static_cast<size_t>(v) + 1] + bound[static_cast<size_t>(v)];
+            for (int v = N - 1; v >= 0; --v) {
+                long& s = suffix[static_cast<size_t>(v)];
+                if (__builtin_add_overflow(suffix[static_cast<size_t>(v) + 1], bound[static_cast<size_t>(v)], &s)) s = LONG_MAX;
+            }
             Exp e(static_cast<size_t>(N), 0);
             size_t visits = 0;
             enumerate(0, k, bound, suffix, e, P, visits);
             std::sort(P.monomials.begin(), P.monomials.end(), grevlex_greater);
-            for (size_t i = 0; i < P.monomials.size(); ++i) P.index.emplace(key(P.monomials[i]), i);
+            // Distinct monomials of one degree are strictly ordered, and their keys are distinct.
+            for (size_t i = 1; i < P.monomials.size(); ++i)
+                if (!grevlex_greater(P.monomials[i - 1], P.monomials[i]))
+                    internal("The standard monomials of degree " + std::to_string(k) + " repeat a monomial.");
+            if (!index_monomials(P.monomials, P.index))
+                internal("Two standard monomials of degree " + std::to_string(k) + " received one index key.");
         }
         if (std::to_string(P.monomials.size()) != piece_dimension(k))
             internal("The standard monomials of degree " + std::to_string(k) + " disagree with the Hilbert function.");
@@ -1300,26 +1892,7 @@ public:
             flint_free(text);
         }
         out["hilbert_numerator"] = numerator;
-        Json::Value evidence;
-        evidence["claim"] = "projective_hypersurface_smooth";
-        evidence["value"] = smooth;
-        evidence["evidence"] = "exact_computation";
-        if (diagonal) {
-            evidence["method"] = "F is diagonal with nonzero coefficients, so J is generated by the powers x_i^(d-1).";
-        } else if (smooth) {
-            evidence["method"] = "The reduced grevlex basis of the Jacobian ideal contains a pure power of every coordinate, "
-                                 "so the ideal is primary to the irrelevant ideal and the partial derivatives have no common "
-                                 "projective zero over the algebraic closure.";
-        } else {
-            evidence["method"] = "The leading ideal of the reduced grevlex basis of the Jacobian ideal has a Hilbert series "
-                                 "of Krull dimension " + std::to_string(singular_dimension + 1) +
-                                 ", so the partial derivatives vanish on a projective set of that dimension minus one.";
-            evidence["singular_locus_dimension"] = static_cast<Json::Int64>(singular_dimension);
-        }
-        Json::Value powers(Json::arrayValue);
-        for (long k : pure_power) powers.append(static_cast<Json::Int64>(k));
-        evidence["pure_powers"] = powers;
-        out["smoothness"] = evidence;
+        out["smoothness"] = smoothness_evidence();
         out["prepare_seconds"] = prepare_seconds;
         if (smooth) {
             out["socle_degree"] = static_cast<Json::Int64>(socle());
@@ -1343,6 +1916,30 @@ public:
         if (N % 2 == 0) out["middle_degree"] = static_cast<Json::Int64>(middle_degree());
         out["coefficient_field"] = "QQ";
         return out;
+    }
+
+    // The smoothness decision and the evidence read from the basis of J.
+    Json::Value smoothness_evidence() const {
+        Json::Value evidence;
+        evidence["claim"] = "projective_hypersurface_smooth";
+        evidence["value"] = smooth;
+        evidence["evidence"] = "exact_computation";
+        if (diagonal) {
+            evidence["method"] = "F is diagonal with nonzero coefficients, so J is generated by the powers x_i^(d-1).";
+        } else if (smooth) {
+            evidence["method"] = "The reduced grevlex basis of the Jacobian ideal contains a pure power of every coordinate, "
+                                 "so the ideal is primary to the irrelevant ideal and the partial derivatives have no common "
+                                 "projective zero over the algebraic closure.";
+        } else {
+            evidence["method"] = "The leading ideal of the reduced grevlex basis of the Jacobian ideal has a Hilbert series "
+                                 "of Krull dimension " + std::to_string(singular_dimension + 1) +
+                                 ", so the partial derivatives vanish on a projective set of that dimension minus one.";
+            evidence["singular_locus_dimension"] = static_cast<Json::Int64>(singular_dimension);
+        }
+        Json::Value powers(Json::arrayValue);
+        for (long k : pure_power) powers.append(static_cast<Json::Int64>(k));
+        evidence["pure_powers"] = powers;
+        return evidence;
     }
 
     // The determinant of the Hessian modulo J: c_H times the socle monomial.
@@ -1373,11 +1970,14 @@ public:
         return c;
     }
 
+    // The lifting basis is built in a local owner and published only when
+    // complete, so a deadline or a failure leaves no partial basis behind.
     Lift& lift() {
         if (!lift_) {
             require_smooth("A membership certificate");
-            lift_ = std::make_unique<Lift>(*space, grad);
-            lift_->build();
+            auto candidate = std::make_unique<Lift>(*space, grad);
+            candidate->build();
+            lift_ = std::move(candidate);
         }
         return *lift_;
     }
@@ -1402,8 +2002,8 @@ public:
 
     // Resolve a class specification, creating cycle and combination classes.
     size_t make_class(const Json::Value& spec) {
-        if (!spec.isObject()) invalid("A class specification must be an object.");
-        if (spec.isMember("id")) {
+        const std::string kind = spec_kind(spec, true);
+        if (kind == "id") {
             const size_t id = json_size(spec["id"], "A class id");
             if (id >= classes.size()) invalid("Unknown class id.");
             return id;
@@ -1411,27 +2011,33 @@ public:
         require_smooth("A cycle class");
         if (N % 2) unsupported("Classes of middle dimensional cycles need an even dimensional hypersurface.");
         ClassData data{"", QP(*space), Q(), Json::Value(), Json::Value(Json::arrayValue)};
-        if (spec.isMember("polarization")) {
+        if (kind == "polarization") {
             data.kind = "polarization";
             data.degree = Q(d);
             data.spec["polarization"] = true;
-        } else if (spec.isMember("cycle")) {
+        } else if (kind == "cycle") {
             data.kind = "cycle";
             CycleData cycle = cycle_data(F, d, spec["cycle"]);
             check_complete_intersection(cycle, data.hypotheses);
+            // Each premise is bound to this class's specification, its field and convention.
+            for (auto& h : data.hypotheses) {
+                h["subject"] = "";
+                h["field"] = FIELD;
+                h["convention"] = CONVENTION;
+                h["status"] = "computed_at_creation";
+            }
             data.raw = std::move(cycle.determinant);
             data.degree = cycle.degree;
             Json::Value written;
             written["equations"] = rows_json(cycle.equations);
             written["cofactors"] = rows_json(cycle.cofactors);
             data.spec["cycle"] = written;
-        } else if (spec.isMember("combination")) {
+        } else {
             data.kind = "combination";
             const Json::Value& terms = spec["combination"];
-            if (!terms.isArray() || terms.empty()) invalid("A combination lists [coefficient, class] pairs.");
             Json::Value written(Json::arrayValue);
-            for (const auto& term : terms) {
-                if (!term.isArray() || term.size() != 2) invalid("A combination term is [coefficient, class].");
+            for (Json::ArrayIndex k = 0; k < terms.size(); ++k) {
+                const Json::Value& term = terms[k];
                 const Q c = json_q(term[0]);
                 const size_t id = make_class(term[1]);
                 const ClassData& part = classes[id];
@@ -1443,11 +2049,13 @@ public:
                 item.append(c.str());
                 item.append(part.spec);
                 written.append(item);
-                for (const auto& h : part.hypotheses) data.hypotheses.append(h);
+                // The premises of a summand move below its place in this specification.
+                for (Json::Value h : part.hypotheses) {
+                    h["subject"] = "/combination/" + std::to_string(k) + "/1" + h["subject"].asString();
+                    data.hypotheses.append(h);
+                }
             }
             data.spec["combination"] = written;
-        } else {
-            invalid("A class specification gives id, cycle, polarization or combination.");
         }
         classes.push_back(std::move(data));
         return classes.size() - 1;
@@ -1508,6 +2116,37 @@ public:
 
     long middle_degree() const { return (N / 2) * (d - 2); }
 
+    struct Operand {
+        size_t id;
+        std::string path;        // JSON pointer to the class specification in the exported record
+        Json::Value applies_to;  // null inside a class record
+    };
+
+    // The premises of Theorem 1.1 and Corollary 8.1 for these classes, each
+    // bound by a JSON pointer to the definition it concerns, with its field and
+    // convention: every cycle's premises below its class, then the smoothness
+    // of X at /hypersurface. All were computed when the classes were created.
+    Json::Value premises(const std::vector<Operand>& operands) const {
+        Json::Value list(Json::arrayValue);
+        bool tagged = false;
+        for (const Operand& o : operands) {
+            tagged = tagged || !o.applies_to.isNull();
+            for (Json::Value h : classes[o.id].hypotheses) {
+                h["subject"] = o.path + h["subject"].asString();
+                if (!o.applies_to.isNull()) h["applies_to"] = o.applies_to;
+                list.append(h);
+            }
+        }
+        Json::Value smoothness = smoothness_evidence();
+        smoothness["subject"] = "/hypersurface";
+        smoothness["field"] = FIELD;
+        smoothness["convention"] = CONVENTION;
+        smoothness["status"] = "computed_at_creation";
+        if (tagged) smoothness["applies_to"] = "hypersurface";
+        list.append(smoothness);
+        return list;
+    }
+
     Json::Value class_json(size_t id, bool polynomials) {
         const ClassData& c = classes[id];
         const long p = N / 2 - 1;
@@ -1538,7 +2177,7 @@ public:
         }
         out["primitive_factor"] = factor.str();
         out["hodge_type"] = hodge_type(middle_degree());
-        out["hypotheses"] = c.hypotheses;
+        out["hypotheses"] = premises({{id, "/spec", Json::Value()}});
         out["convention"] = CONVENTION;
         if (polynomials) {
             out["determinant"] = write_row(c.raw);
@@ -1570,15 +2209,7 @@ public:
         out["left_degree"] = A.degree.str();
         out["right_degree"] = B.degree.str();
         out["convention"] = CONVENTION;
-        Json::Value hypotheses(Json::arrayValue);
-        for (Json::Value h : A.hypotheses) {
-            h["applies_to"] = "left";
-            hypotheses.append(h);
-        }
-        for (Json::Value h : B.hypotheses) {
-            h["applies_to"] = "right";
-            hypotheses.append(h);
-        }
+        const Json::Value hypotheses = premises({{a, "/left", "left"}, {b, "/right", "right"}});
         out["hypotheses"] = hypotheses;
         out["evidence"] = "exact_computation";
         if (certify) {
@@ -1586,9 +2217,9 @@ public:
             Json::Value cert;
             cert["kind"] = "intersection-number";
             cert["version"] = CERTIFICATE_VERSION;
-            cert["field"] = "QQ";
+            cert["field"] = FIELD;
             cert["convention"] = CONVENTION;
-            cert["claim"] = "left . right = (deg left deg right - c (d-1)^N)/d with raw(left) raw(right) - c det Hess(F) in J";
+            cert["claim"] = INTERSECTION_CLAIM;
             cert["variables"] = N;
             cert["hypersurface"] = write_row(F);
             cert["left"] = A.spec;
@@ -1633,23 +2264,16 @@ public:
         out["evidence"] = "exact_certificate_verified";
         out["convention"] = CONVENTION;
         Json::Value specs(Json::arrayValue);
-        Json::Value hypotheses(Json::arrayValue);
+        std::vector<Operand> operands;
         for (size_t j = 0; j < ids.size(); ++j) {
             specs.append(classes[ids[j]].spec);
-            for (Json::Value h : classes[ids[j]].hypotheses) {
-                h["applies_to"] = static_cast<Json::UInt64>(j);
-                hypotheses.append(h);
-            }
+            operands.push_back({ids[j], "/classes/" + std::to_string(j), static_cast<Json::UInt64>(j)});
         }
+        const Json::Value hypotheses = premises(operands);
         out["hypotheses"] = hypotheses;
-        Json::Value kernel_certificate;
-        kernel_certificate["kind"] = "matrix-kernel";
-        kernel_certificate["version"] = CERTIFICATE_VERSION;
-        kernel_certificate["rank_certificate"] = rank_certificate(A, data);
         Json::Value vectors(Json::arrayValue);
         for (const Sparse& v : kernel) vectors.append(sparse_json(v));
-        kernel_certificate["kernel"] = vectors;
-        out["kernel_certificate"] = kernel_certificate;
+        out["kernel_certificate"] = kernel_certificate(A, data, vectors);
         if (certify) {
             Json::Value list(Json::arrayValue);
             for (const Sparse& v : kernel) {
@@ -1664,9 +2288,9 @@ public:
                 Json::Value cert;
                 cert["kind"] = "class-relation";
                 cert["version"] = CERTIFICATE_VERSION;
-                cert["field"] = "QQ";
+                cert["field"] = FIELD;
                 cert["convention"] = CONVENTION;
-                cert["claim"] = "sum_j coefficients[j] [classes[j]] = 0 in H^{2p}(X, QQ)";
+                cert["claim"] = RELATION_CLAIM;
                 cert["variables"] = N;
                 cert["hypersurface"] = write_row(F);
                 cert["classes"] = specs;
@@ -1680,14 +2304,27 @@ public:
         return out;
     }
 
-    Operator& multiplication(const QP& factor, long source) {
-        const long e = homogeneous_degree(factor);
+    // declared is the multiplier's stated degree or null. A nonzero multiplier
+    // must have that degree; a zero one takes it. An untyped zero has degree 0,
+    // so its map goes from the source degree to itself. The degree is fixed
+    // before reduction: a multiplier that reduces to zero keeps its grading.
+    Operator& multiplication(const QP& factor, long source, const Json::Value& declared) {
+        long e = homogeneous_degree(factor);
         if (e == -2) invalid("A multiplication map needs a homogeneous multiplier.");
-        auto op = std::make_unique<Operator>(Operator{source, source + std::max(e, 0L), factor, {}, nullptr});
-        if (e == -1) {
-            // The zero multiplier: give its target degree explicitly as the source degree.
-            op->target = source;
+        if (!declared.isNull()) {
+            if (!declared.isInt64()) invalid("degree must be an integer.");
+            const long given = static_cast<long>(declared.asInt64());
+            if (e >= 0 && given != e)
+                invalid("The multiplier has degree " + std::to_string(e) + ", not its declared degree " +
+                        std::to_string(given) + ".");
+            e = given;
+        } else if (e == -1) {
+            e = 0;
         }
+        long target = 0;
+        if (__builtin_add_overflow(source, e, &target))
+            invalid("The target degree " + std::to_string(source) + " + " + std::to_string(e) + " is out of range.");
+        auto op = std::make_unique<Operator>(Operator{source, target, factor, {}, nullptr});
         normal_form(op->factor);
         Piece& from = piece(source);
         Piece& to = piece(op->target);
@@ -1782,6 +2419,140 @@ private:
 // ---------------------------------------------------------------------------
 // Requests.
 
+// Open contexts. A handle is a registry token (handle_registry.hpp) whose top
+// byte is CONTEXT_KIND. Lock order: a call takes a strong reference under the
+// registry lock, releases that lock, and only then takes the context lock;
+// under the context lock it may take the registry lock or a pending_lock
+// briefly, since both are leaves.
+constexpr std::uint8_t CONTEXT_KIND = 0x4a;
+std::atomic<size_t> calls_in_flight{0};  // admitted calls that have not returned
+thread_local bool fork_locked = false;
+
+HandleRegistry<Context>& contexts();
+void fork_prepare() noexcept {
+    try {
+        contexts().lock_for_fork();
+        fork_locked = true;
+    } catch (...) {
+        fork_locked = false;
+    }
+}
+void fork_resume() noexcept {
+    if (!fork_locked) return;
+    fork_locked = false;
+    contexts().unlock_after_fork();
+}
+HandleRegistry<Context>& contexts() {
+    // Never destroyed: a call may still be running on another thread at exit.
+    static HandleRegistry<Context>* registry = [] {
+        auto* made = new HandleRegistry<Context>(CONTEXT_KIND);
+        pthread_atfork(fork_prepare, fork_resume, fork_resume);
+        return made;
+    }();
+    return *registry;
+}
+
+size_t piece_bytes(const Piece& P) {
+    size_t out = sizeof(Piece) + P.monomials.capacity() * sizeof(Exp) + P.index.bucket_count() * sizeof(void*);
+    for (const Exp& e : P.monomials) out += e.capacity() * sizeof(ulong);
+    for (const auto& entry : P.index)
+        out += 2 * sizeof(void*) + sizeof(entry) + (entry.first.size() > 15 ? entry.first.capacity() + 1 : 0);
+    return out;
+}
+
+// {"action": "resources", "limits"?: {"classes", "operators", "bytes"}}: the
+// retained storage of the context and of the process, after setting any limits.
+Json::Value resources_json(Context& C, const Json::Value& request) {
+    if (request.isMember("limits")) {
+        const Json::Value& limits = request["limits"];
+        if (!limits.isObject()) invalid("limits must be an object with classes, operators or bytes.");
+        Retention changed = C.retention;
+        for (const std::string& name : limits.getMemberNames()) {
+            const size_t value = json_size(limits[name], "A retention limit");
+            if (name == "classes") changed.classes = value;
+            else if (name == "operators") changed.operators = value;
+            else if (name == "bytes") changed.bytes = value;
+            else invalid("Unknown retention limit " + name + "; the limits are classes, operators and bytes.");
+        }
+        C.retention.classes = changed.classes;
+        C.retention.operators = changed.operators;
+        C.retention.bytes = changed.bytes;
+    }
+    Json::Value out;
+    out["classes"] = C.classes.report();
+    out["operators"] = C.operators.report();
+    out["retained_bytes"] = static_cast<Json::UInt64>(C.retention.used);
+    out["byte_limit"] = static_cast<Json::UInt64>(C.retention.bytes);
+    size_t monomials = 0, bytes = 0;
+    for (const auto& entry : C.pieces) {
+        monomials += entry.second.monomials.size();
+        bytes += piece_bytes(entry.second);
+    }
+    out["pieces"]["count"] = static_cast<Json::UInt64>(C.pieces.size());
+    out["pieces"]["monomials"] = static_cast<Json::UInt64>(monomials);
+    out["pieces"]["bytes"] = static_cast<Json::UInt64>(bytes);
+    out["contexts"]["open"] = static_cast<Json::UInt64>(contexts().open());
+    out["contexts"]["live"] = static_cast<Json::UInt64>(live_contexts.load());
+    out["contexts"]["calls"] = static_cast<Json::UInt64>(calls_in_flight.load());
+    return out;
+}
+
+// {"class_ids": [ids], "operator_ids": [ids]}. With the context lock held,
+// every id must have been issued; a queued release is only checked for its form.
+std::vector<std::pair<bool, size_t>> release_ids(Context* C, const Json::Value& request) {
+    if (!request.isObject()) invalid("A release lists class_ids and operator_ids.");
+    std::vector<std::pair<bool, size_t>> ids;
+    for (const char* kind : {"class_ids", "operator_ids"}) {
+        const Json::Value& list = request[kind];
+        if (list.isNull()) continue;
+        if (!list.isArray()) invalid(std::string(kind) + " must be an array of ids.");
+        const bool op = kind[0] == 'o';
+        for (const auto& item : list) {
+            const size_t id = json_size(item, "An id");
+            if (C && id >= (op ? C->operators.size() : C->classes.size()))
+                invalid(std::string("Unknown ") + (op ? "operator" : "class") + " id " + std::to_string(id) + ".");
+            ids.emplace_back(op, id);
+        }
+    }
+    return ids;
+}
+
+// {"action": "release", ...}: return one reference per listed id. Every id is
+// checked before any is released.
+Json::Value release_json(Context& C, const Json::Value& request) {
+    const auto ids = release_ids(&C, request);
+    Json::Value out;
+    for (const char* kind : {"classes", "operators"})
+        for (const char* what : {"destroyed", "referenced", "absent"}) out[kind][what] = Json::Value(Json::arrayValue);
+    for (const auto& [op, id] : ids) {
+        const int r = op ? C.operators.release(id) : C.classes.release(id);
+        out[op ? "operators" : "classes"][r > 0 ? "destroyed" : r == 0 ? "referenced" : "absent"].append(
+            static_cast<Json::UInt64>(id));
+    }
+    out["resources"] = resources_json(C, Json::Value(Json::objectValue));
+    return out;
+}
+
+// Queue releases without the context lock; the next call applies them.
+int defer_release(Context& C, const Json::Value& request) {
+    const auto ids = release_ids(nullptr, request);
+    std::lock_guard<std::mutex> hold(C.pending_lock);
+    C.pending.insert(C.pending.end(), ids.begin(), ids.end());
+    return static_cast<int>(ids.size());
+}
+
+void apply_pending(Context& C) {
+    std::vector<std::pair<bool, size_t>> work;
+    {
+        std::lock_guard<std::mutex> hold(C.pending_lock);
+        work.swap(C.pending);
+    }
+    for (const auto& [op, id] : work) {
+        if (op) C.operators.release(id);
+        else C.classes.release(id);
+    }
+}
+
 Json::Value piece_json(Context& C, const Json::Value& request) {
     if (!request["degree"].isInt64()) invalid("degree must be an integer.");
     const long k = static_cast<long>(request["degree"].asInt64());
@@ -1800,6 +2571,21 @@ Json::Value piece_json(Context& C, const Json::Value& request) {
         for (const Exp& e : C.piece(k).monomials) rows.append(monomial_row(e));
         out["basis"] = rows;
     }
+    return out;
+}
+
+// The reply for the class of degree k whose normal form is representative, with
+// the given coordinates in the standard monomial basis of that degree.
+Json::Value element_record(Context& C, long k, const std::string& dimension, const Sparse& coordinates,
+                           const QP& representative) {
+    Json::Value out;
+    out["degree"] = static_cast<Json::Int64>(k);
+    out["dimension"] = dimension;
+    out["coordinates"] = sparse_json(coordinates);
+    out["representative"] = write_row(representative);
+    out["zero"] = representative.zero();
+    out["hodge_type"] = C.hodge_type(k);
+    if (C.smooth && k == C.socle()) out["socle_coefficient"] = C.socle_coefficient(representative).str();
     return out;
 }
 
@@ -1824,7 +2610,7 @@ Json::Value element_json(Context& C, const Json::Value& request) {
             } else if (k == -1) {
                 invalid("Give factor_degrees when a factor is zero.");
             }
-            total_degree += k;
+            if (__builtin_add_overflow(total_degree, k, &total_degree)) throw Limit("The degree of the product is out of range.");
         }
         if (!request.isMember("degree")) degree_request["degree"] = static_cast<Json::Int64>(total_degree);
         // Reduce each factor first: the product of normal forms has the same class.
@@ -1851,14 +2637,7 @@ Json::Value element_json(Context& C, const Json::Value& request) {
     const Sparse coordinates = C.coordinates(f, k);
     QP representative = f;
     C.normal_form(representative);
-    Json::Value out;
-    out["degree"] = static_cast<Json::Int64>(k);
-    out["dimension"] = C.piece_dimension(k);
-    out["coordinates"] = sparse_json(coordinates);
-    out["representative"] = write_row(representative);
-    out["zero"] = representative.zero();
-    out["hodge_type"] = C.hodge_type(k);
-    if (C.smooth && k == C.socle()) out["socle_coefficient"] = C.socle_coefficient(representative).str();
+    Json::Value out = element_record(C, k, C.piece_dimension(k), coordinates, representative);
     if (request.get("certificate", false).asBool() && representative.zero())
         out["certificate"] = C.membership_certificate(f);
     return out;
@@ -1875,6 +2654,9 @@ Json::Value operator_json(Context& C, size_t id, const Operator& op) {
     for (const Sparse& c : op.matrix.columns) nonzeros += c.size();
     out["nonzeros"] = static_cast<Json::UInt64>(nonzeros);
     out["multiplier"] = write_row(op.factor);
+    // The target was formed as source + degree without overflow, so this difference is exact.
+    out["multiplier_degree"] = static_cast<Json::Int64>(op.target - op.source);
+    out["basis_order"] = BASIS_ORDER;
     out["source_type"] = C.hodge_type(op.source);
     out["target_type"] = C.hodge_type(op.target);
     return out;
@@ -1883,26 +2665,35 @@ Json::Value operator_json(Context& C, size_t id, const Operator& op) {
 Operator& operator_at(Context& C, const Json::Value& request) {
     const size_t id = json_size(request["operator"], "operator");
     if (id >= C.operators.size()) invalid("Unknown operator.");
-    return *C.operators[id];
+    return C.operators[id];  // a released operator is refused
 }
 
 // The polynomial sum_i v_i m_i for the standard monomials m_i of a piece.
-std::string combination_row(const Space& S, const Piece& P, const Sparse& v) {
+// It is its own normal form, since the standard monomials are a basis of the quotient.
+QP combination(const Space& S, const Piece& P, const Sparse& v) {
     QP f(S);
     for (const auto& [i, q] : v) fmpq_mpoly_push_term_fmpq_ui(f.p, q.v, P.monomials[i].data(), S.ctx);
     canonical(f);
-    return write_row(f);
+    return f;
 }
 
-Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate) {
+// With kernel, the reply lists the checked kernel vectors and their classes;
+// with elements, each class also comes as an element record that a caller can
+// wrap without another request. limit bounds the nonzero kernel coordinates exported.
+Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate, bool elements = false,
+                      size_t limit = 1000000) {
+    // A rank is cached only after its certificate checks: a failed or expired
+    // verification leaves the previous state, so a later request recomputes it.
     if (!op.rank) {
-        op.rank = std::make_unique<RankData>(analyze(op.matrix, false));
-        if (!verify_rank(op.matrix, *op.rank).empty()) internal("A computed rank certificate failed its check.");
+        auto candidate = std::make_unique<RankData>(analyze(op.matrix, false));
+        if (!verify_rank(op.matrix, *candidate).empty()) internal("A computed rank certificate failed its check.");
+        op.rank = std::move(candidate);
     }
     if (kernel && op.rank->coefficients.size() != op.rank->rank) {
         // The kernel needs the exact echelon form.
-        op.rank = std::make_unique<RankData>(analyze(op.matrix, true));
-        if (!verify_rank(op.matrix, *op.rank).empty()) internal("A computed rank certificate failed its check.");
+        auto candidate = std::make_unique<RankData>(analyze(op.matrix, true));
+        if (!verify_rank(op.matrix, *candidate).empty()) internal("A computed rank certificate failed its check.");
+        op.rank = std::move(candidate);
     }
     Json::Value out;
     out["rank"] = static_cast<Json::UInt64>(op.rank->rank);
@@ -1912,18 +2703,40 @@ Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate) {
     if (kernel) {
         const std::vector<Sparse> K = kernel_of(op.matrix, *op.rank);
         if (!verify_kernel(op.matrix, *op.rank, K).empty()) internal("A computed kernel failed its check.");
-        Json::Value vectors(Json::arrayValue), representatives(Json::arrayValue);
+        size_t entries = 0;
+        for (const Sparse& v : K) entries += v.size();
+        if (entries > limit)
+            throw Limit("The kernel has " + std::to_string(K.size()) + " vectors with " + std::to_string(entries) +
+                        " nonzero coordinates, above the export limit " + std::to_string(limit) + ".");
+        Json::Value vectors(Json::arrayValue), representatives(Json::arrayValue), records(Json::arrayValue);
         const Piece& source = C.piece(op.source);
-        for (const Sparse& v : K) {
-            vectors.append(sparse_json(v));
-            representatives.append(combination_row(*C.space, source, v));
+        const std::string dimension = C.piece_dimension(op.source);
+        for (size_t i = 0; i < K.size(); ++i) {
+            const QP representative = combination(*C.space, source, K[i]);
+            vectors.append(sparse_json(K[i]));
+            representatives.append(write_row(representative));
+            if (!elements) continue;
+            Json::Value record = element_record(C, op.source, dimension, K[i], representative);
+            Json::Value provenance;
+            provenance["kind"] = "operator_kernel";
+            provenance["index"] = static_cast<Json::UInt64>(i);
+            provenance["multiplier"] = write_row(op.factor);
+            provenance["multiplier_degree"] = static_cast<Json::Int64>(op.target - op.source);
+            provenance["source_degree"] = static_cast<Json::Int64>(op.source);
+            provenance["target_degree"] = static_cast<Json::Int64>(op.target);
+            provenance["evidence"] = "exact_certificate_verified";
+            record["provenance"] = provenance;
+            records.append(record);
         }
         out["kernel"] = vectors;
         out["kernel_representatives"] = representatives;
+        if (elements) out["kernel_elements"] = records;
         if (certificate) {
             Json::Value c;
             c["kind"] = "matrix-kernel";
             c["version"] = CERTIFICATE_VERSION;
+            c["field"] = FIELD;
+            c["claim"] = KERNEL_CLAIM;
             c["rank_certificate"] = rank_certificate(op.matrix, *op.rank);
             c["kernel"] = vectors;
             out["certificate"] = c;
@@ -1937,6 +2750,11 @@ Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate) {
 Json::Value call(Context& C, const Json::Value& request) {
     const std::string action = request.get("action", "").asString();
     if (action == "summary") return C.summary();
+    if (action == "resources") return resources_json(C, request);
+    if (action == "release") return release_json(C, request);
+    // Refuse a new class or operator before building it when a retention limit is reached.
+    if (action == "multiplication") C.operators.admit();
+    if (action == "class" && request["spec"].isObject() && !request["spec"].isMember("id")) C.classes.admit();
     if (action == "piece") return piece_json(C, request);
     if (action == "element") return element_json(C, request);
     if (action == "basis") {
@@ -1957,25 +2775,27 @@ Json::Value call(Context& C, const Json::Value& request) {
     if (action == "multiplication") {
         const QP factor = json_row(*C.space, request["polynomial"], "polynomial");
         if (!request["source_degree"].isInt64()) invalid("source_degree must be an integer.");
-        Operator& op = C.multiplication(factor, static_cast<long>(request["source_degree"].asInt64()));
+        Operator& op = C.multiplication(factor, static_cast<long>(request["source_degree"].asInt64()),
+                                        request.get("degree", Json::Value()));
         return operator_json(C, C.operators.size() - 1, op);
     }
     if (action == "operator_rank") {
         Operator& op = operator_at(C, request);
-        return rank_json(C, op, request.get("kernel", false).asBool(), request.get("certificate", false).asBool());
-    }
-    if (action == "operator_matrix") {
-        Operator& op = operator_at(C, request);
         const size_t limit = request.isMember("limit") ? json_size(request["limit"], "limit") : 1000000;
-        size_t nonzeros = 0;
-        for (const Sparse& c : op.matrix.columns) nonzeros += c.size();
-        if (nonzeros > limit) throw Limit("The matrix has " + std::to_string(nonzeros) +
-                                          " nonzero entries, above the export limit " + std::to_string(limit) + ".");
-        return matrix_json(op.matrix);
+        return rank_json(C, op, request.get("kernel", false).asBool(), request.get("certificate", false).asBool(),
+                         request.get("elements", false).asBool(), limit);
     }
+    if (action == "operator_matrix") return matrix_export(operator_at(C, request).matrix, request);
     if (action == "class") {
+        const size_t issued = C.classes.size();
         const size_t id = C.make_class(request["spec"]);
-        return C.class_json(id, request.get("polynomials", true).asBool());
+        if (id < issued) C.classes.retain(id);  // the reply hands out one more reference
+        try {
+            return C.class_json(id, request.get("polynomials", true).asBool());
+        } catch (...) {
+            C.classes.release(id);  // no reply, no reference
+            throw;
+        }
     }
     if (action == "intersection") {
         const size_t a = C.make_class(request["left"]);
@@ -2002,136 +2822,343 @@ Json::Value call(Context& C, const Json::Value& request) {
 
 // ---------------------------------------------------------------------------
 // Stateless verification of certificates.
+//
+// A check reads the certificate's metadata and structure (see the schema
+// above), then its stated identity. Intersection and relation certificates
+// prove an identity between the classes that Theorem 1.1 of [Vil] assigns to
+// cycles. The theorem's premises are the smoothness of X and, for each cycle,
+// its decomposition of F, that it is a complete intersection and that it is
+// reduced. The decomposition is rechecked with the identity. The others are
+// "declared" when the certificate states them for the same subject, field and
+// convention, and "assumed" otherwise: an evidence, status or similar label is
+// never read. The geometric mode rechecks them natively, as a context does
+// before it creates a class ("checked" or "failed"). A claim is established
+// only when its identity holds and every premise was checked.
 
-QP class_raw(const QP& F, long d, const Json::Value& spec, Q& degree) {
+// A cycle named by a certificate: a JSON pointer to its class specification.
+struct CycleRef {
+    std::string subject;
+    Json::Value applies_to;
+    const Json::Value* cycle;  // the {"equations", "cofactors"} object inside the certificate
+};
+
+struct Scope {
+    std::vector<std::string> checks;  // the checks that passed, in order
+    std::vector<CycleRef> cycles;
+    bool premises = false;            // the claim rests on the premises of Theorem 1.1
+};
+
+QP class_raw(const QP& F, long d, const Json::Value& spec, Q& degree, const std::string& path,
+             const Json::Value& applies_to, Scope& scope) {
     const Space& S = *F.S;
-    if (!spec.isObject()) invalid("A class specification must be an object.");
-    if (spec.isMember("polarization")) {
+    const std::string kind = spec_kind(spec, false);
+    if (kind == "polarization") {
         degree = Q(d);
         return QP(S);
     }
-    if (spec.isMember("cycle")) {
+    if (kind == "cycle") {
         CycleData cycle = cycle_data(F, d, spec["cycle"]);
+        scope.cycles.push_back({path, applies_to, &spec["cycle"]});
         degree = cycle.degree;
         return std::move(cycle.determinant);
     }
-    if (spec.isMember("combination")) {
-        QP raw(S);
-        degree = Q();
-        for (const auto& term : spec["combination"]) {
-            if (!term.isArray() || term.size() != 2) invalid("A combination term is [coefficient, class].");
-            const Q c = json_q(term[0]);
-            Q part;
-            raw = raw + scaled(class_raw(F, d, term[1], part), c);
-            fmpq_mul(part.v, part.v, c.v);
-            fmpq_add(degree.v, degree.v, part.v);
-        }
-        return raw;
+    QP raw(S);
+    degree = Q();
+    const Json::Value& terms = spec["combination"];
+    for (Json::ArrayIndex k = 0; k < terms.size(); ++k) {
+        const Q c = json_q(terms[k][0]);
+        Q part;
+        const std::string below = path + "/combination/" + std::to_string(k) + "/1";
+        raw = raw + scaled(class_raw(F, d, terms[k][1], part, below, applies_to, scope), c);
+        fmpq_mul(part.v, part.v, c.v);
+        fmpq_add(degree.v, degree.v, part.v);
     }
-    invalid("A certificate class must be written out as a cycle, polarization or combination.");
+    return raw;
 }
 
-std::string check_certificate(const Json::Value& c);
+const char* claim_of(const std::string& kind) {
+    if (kind == "matrix-rank") return RANK_CLAIM;
+    if (kind == "matrix-kernel") return KERNEL_CLAIM;
+    if (kind == "jacobian-membership") return MEMBERSHIP_CLAIM;
+    if (kind == "intersection-number") return INTERSECTION_CLAIM;
+    if (kind == "class-relation") return RELATION_CLAIM;
+    return nullptr;
+}
 
-// A certificate that is malformed or whose data contradict its claim is invalid;
-// the reply says why instead of failing the request.
-Json::Value verify(const Json::Value& c) {
+// The structure and the identity of a certificate; "" when both check.
+std::string check_certificate(const Json::Value& c, Scope& scope) {
+    if (!c.isObject()) invalid("A certificate must be an object.");
+    if (!c["kind"].isString() || !claim_of(c["kind"].asString()))
+        invalid("A certificate names its kind: matrix-rank, matrix-kernel, jacobian-membership, intersection-number "
+                "or class-relation.");
+    const std::string kind = c["kind"].asString();
+    const std::string what = "The " + kind + " certificate";
+    if (kind == "matrix-rank") {
+        schema_rank(c, what);
+        scope.checks.push_back("structure");
+        const Matrix A = read_matrix(c["matrix"]);
+        const std::string reason = verify_rank(A, read_rank_certificate(c, A));
+        if (reason.empty()) scope.checks.insert(scope.checks.end(), {"rank_upper_bound", "rank_lower_bound"});
+        return reason;
+    }
+    if (kind == "matrix-kernel") {
+        // The field of a kernel certificate is that of its rank certificate; an
+        // outer field, absent from records written before it existed, must agree.
+        schema_header(c, "matrix-kernel", KERNEL_CLAIM, false, what);
+        schema_keys(c, {"kind", "version", "rank_certificate", "kernel"}, {"field", "claim"}, true, what);
+        const Json::Value& rc = c["rank_certificate"];
+        schema_rank(rc, "The nested rank certificate");
+        const size_t cols = rc["matrix"]["columns"].asUInt64();
+        if (!c["kernel"].isArray()) invalid(what + " lists its vectors as an array.");
+        for (const auto& v : c["kernel"]) schema_sparse(v, cols, "A kernel vector");
+        scope.checks.push_back("structure");
+        const Matrix A = read_matrix(rc["matrix"]);
+        std::vector<Sparse> K;
+        for (const auto& v : c["kernel"]) K.push_back(read_sparse(v, A.cols));
+        const std::string reason = verify_kernel(A, read_rank_certificate(rc, A), K);
+        if (reason.empty())
+            scope.checks.insert(scope.checks.end(), {"rank_upper_bound", "rank_lower_bound", "kernel_annihilation",
+                                                     "kernel_independence", "kernel_dimension"});
+        return reason;
+    }
+    const bool membership = kind == "jacobian-membership", intersection = kind == "intersection-number";
+    schema_header(c, kind.c_str(), claim_of(kind), true, what);
+    if (membership)
+        schema_keys(c, {"kind", "version", "field", "variables", "hypersurface", "target", "cofactors"}, {"claim"}, true,
+                    what);
+    else if (intersection)
+        schema_keys(c, {"kind", "version", "field", "convention", "variables", "hypersurface", "left", "right",
+                        "socle_coefficient", "value", "cofactors"}, {"claim", "hypotheses"}, true, what);
+    else
+        schema_keys(c, {"kind", "version", "field", "convention", "variables", "hypersurface", "classes", "coefficients",
+                        "cofactors"}, {"claim", "hypotheses"}, true, what);
+    if (!membership) {
+        if (!c["convention"].isString() || c["convention"].asString() != CONVENTION)
+            invalid(what + " uses a different class convention; this verifier reads " + CONVENTION + ".");
+        if (c.isMember("hypotheses")) {
+            if (!c["hypotheses"].isArray()) invalid(what + ": hypotheses must be an array of objects.");
+            for (const auto& h : c["hypotheses"])
+                if (!h.isObject()) invalid(what + ": hypotheses must be an array of objects.");
+        }
+    }
+    const Json::Value& variables = c["variables"];
+    if (!json_integer(variables) || !variables.isInt() || variables.asInt() < 2 || variables.asInt() > MAX_VARIABLES)
+        invalid(what + " gives the number of coordinates as an integer from 2 to " + std::to_string(MAX_VARIABLES) + ".");
+    const int N = variables.asInt();
+    // Classes of middle dimensional cycles exist under this convention only for
+    // even n = N - 2. This holds for polarizations and combinations too, and is
+    // decided before any class specification is read.
+    if (!membership && N % 2)
+        invalid(what + " concerns classes of middle dimensional cycles, which " + CONVENTION +
+                " defines only on an even dimensional hypersurface; " + std::to_string(N) +
+                " coordinates give the odd dimension " + std::to_string(N - 2) + ".");
+    if (!membership) scope.checks.push_back("even_dimension");
+    Space S(N);
+    const QP F = json_row(S, c["hypersurface"], "hypersurface");
+    const long d = homogeneous_degree(F);
+    if (d < 2) invalid("The certificate hypersurface must be homogeneous of degree at least two.");
+    const std::vector<QP> cofactors = read_rows(S, c["cofactors"], "cofactors");
+    if (cofactors.size() != static_cast<size_t>(N)) invalid(what + " gives one cofactor per coordinate.");
+    if (membership) {
+        const QP target = json_row(S, c["target"], "target");
+        scope.checks.push_back("structure");
+        const std::string reason = verify_membership(F, target, cofactors);
+        if (reason.empty()) scope.checks.push_back("membership_identity");
+        return reason;
+    }
+    scope.premises = true;
+    if (intersection) {
+        if (!schema_rational(c["socle_coefficient"]) || !schema_rational(c["value"]))
+            invalid(what + ": socle_coefficient and value are rational numbers written as strings.");
+        Q da, db;
+        const QP a = class_raw(F, d, c["left"], da, "/left", "left", scope);
+        const QP b = class_raw(F, d, c["right"], db, "/right", "right", scope);
+        const Q cH = json_q(c["socle_coefficient"]);
+        const Q claimed = json_q(c["value"]);
+        scope.checks.insert(scope.checks.end(), {"structure", "decomposition", "determinants"});
+        const QP target = a * b - scaled(determinant_of(S, hessian_rows(F)), cH);
+        scope.checks.push_back("hessian_determinant");
+        const std::string reason = verify_membership(F, target, cofactors);
+        if (!reason.empty()) return reason;
+        scope.checks.push_back("membership_identity");
+        Q value, t;
+        fmpq_mul(value.v, da.v, db.v);
+        Z power;
+        fmpz_set_si(&power.v, d - 1);
+        fmpz_pow_ui(&power.v, &power.v, static_cast<ulong>(S.n));
+        fmpq_mul_fmpz(t.v, cH.v, &power.v);
+        fmpq_sub(value.v, value.v, t.v);
+        divide_by(value, value, d);
+        if (!fmpq_equal(value.v, claimed.v)) return "The stated value does not follow from the socle coefficient.";
+        scope.checks.push_back("intersection_formula");
+        return "";
+    }
+    const Json::Value& specs = c["classes"];
+    const Json::Value& coefficients = c["coefficients"];
+    if (!specs.isArray() || specs.empty() || !coefficients.isArray() || specs.size() != coefficients.size())
+        invalid("A relation certificate lists one coefficient per class.");
+    for (const auto& x : coefficients)
+        if (!schema_rational(x)) invalid(what + ": a coefficient is a rational number written as a string.");
+    QP sum(S);
+    Q degree;
+    for (Json::ArrayIndex j = 0; j < specs.size(); ++j) {
+        Q part;
+        const Q cj = json_q(coefficients[j]);
+        sum = sum + scaled(class_raw(F, d, specs[j], part, "/classes/" + std::to_string(j), static_cast<Json::UInt64>(j),
+                                     scope), cj);
+        fmpq_mul(part.v, part.v, cj.v);
+        fmpq_add(degree.v, degree.v, part.v);
+    }
+    scope.checks.insert(scope.checks.end(), {"structure", "decomposition", "determinants"});
+    if (!degree.zero()) return "The combination has nonzero degree, so its ambient part does not vanish.";
+    scope.checks.push_back("relation_degree");
+    const std::string reason = verify_membership(F, sum, cofactors);
+    if (reason.empty()) scope.checks.push_back("membership_identity");
+    return reason;
+}
+
+// Whether the certificate states this premise for this subject, field and convention.
+bool declared(const Json::Value& c, const std::string& claim, const std::string& subject) {
+    if (!c.isMember("hypotheses")) return false;
+    for (const auto& h : c["hypotheses"])
+        if (h["claim"].isString() && h["claim"].asString() == claim && h["subject"].isString() &&
+            h["subject"].asString() == subject && h["field"].isString() && h["field"].asString() == FIELD &&
+            h["convention"].isString() && h["convention"].asString() == CONVENTION && h["value"].isBool() &&
+            h["value"].asBool())
+            return true;
+    return false;
+}
+
+Json::Value premise(const Json::Value& c, const std::string& claim, const std::string& subject,
+                    const Json::Value& applies_to) {
+    Json::Value h;
+    h["claim"] = claim;
+    h["subject"] = subject;
+    h["applies_to"] = applies_to;
+    h["field"] = FIELD;
+    h["convention"] = CONVENTION;
+    h["status"] = declared(c, claim, subject) ? "declared" : "assumed";
+    return h;
+}
+
+void settle(Json::Value& h, bool holds, const std::string& reason) {
+    h["status"] = holds ? "checked" : "failed";
+    if (!holds) h["reason"] = reason;
+}
+
+// Recheck the premises of a valid certificate natively: X is prepared as a
+// context prepares it, and each cycle is tested as make_class tests it.
+void check_premises(const Json::Value& c, const Scope& scope, Json::Value& hypotheses, std::vector<std::string>& checks) {
+    Json::Value request;
+    request["variables"] = c["variables"];
+    request["polynomial"] = c["hypersurface"];
+    Context X(request);
+    for (size_t k = 0; k < scope.cycles.size(); ++k) {
+        Json::Value& ci = hypotheses[static_cast<Json::ArrayIndex>(3 * k)];
+        Json::Value& reduced = hypotheses[static_cast<Json::ArrayIndex>(3 * k + 1)];
+        const CycleData cycle = cycle_data(X.F, X.d, *scope.cycles[k].cycle);
+        Json::Value found(Json::arrayValue);
+        try {
+            X.check_complete_intersection(cycle, found);
+            settle(ci, true, "");
+            settle(reduced, true, "");
+        } catch (const Failure& f) {
+            if (f.code != "unsupported") throw;
+            const bool intersection = !found.empty() && found[0]["claim"].asString() == "complete_intersection";
+            settle(intersection ? reduced : ci, false, f.what());
+            if (intersection) settle(ci, true, "");
+        }
+    }
+    settle(hypotheses[hypotheses.size() - 1], X.smooth,
+           "The Jacobian ideal has a zero locus of projective dimension " + std::to_string(X.singular_dimension) +
+           ", so the hypersurface is singular.");
+    checks.insert(checks.end(), {"smoothness", "complete_intersection", "reducedness"});
+}
+
+// The verdict on a certificate and the scope of what it established.
+Json::Value verify(const Json::Value& c, bool geometric) {
+    Scope scope;
     std::string reason;
     try {
-        if (!c.isObject()) invalid("A certificate must be an object.");
-        reason = check_certificate(c);
+        reason = check_certificate(c, scope);
     } catch (const Failure& f) {
         if (f.code != "invalid_input" && f.code != "unsupported") throw;
         reason = f.what();
+    } catch (const Json::Exception& e) {
+        reason = std::string("The certificate is malformed: ") + e.what();
     }
+    const bool valid = reason.empty();
+    const std::string kind = c.isObject() && c["kind"].isString() ? c["kind"].asString() : "";
+    // The premises in a fixed order: per cycle its complete intersection,
+    // reducedness and decomposition, then the smoothness of X.
+    Json::Value hypotheses(Json::arrayValue);
+    if (valid && scope.premises) {
+        for (const CycleRef& z : scope.cycles) {
+            hypotheses.append(premise(c, "complete_intersection", z.subject, z.applies_to));
+            hypotheses.append(premise(c, "reduced", z.subject, z.applies_to));
+            Json::Value decomposition = premise(c, "decomposition", z.subject, z.applies_to);
+            decomposition["status"] = "checked";
+            hypotheses.append(decomposition);
+        }
+        hypotheses.append(premise(c, "projective_hypersurface_smooth", "/hypersurface", "hypersurface"));
+        if (geometric) check_premises(c, scope, hypotheses, scope.checks);
+    }
+    bool failed = false, checked = true;
+    for (const auto& h : hypotheses) {
+        failed = failed || h["status"].asString() == "failed";
+        checked = checked && h["status"].asString() == "checked";
+    }
+    const char* status = !valid ? "invalid" : failed ? "premise_failed" : checked ? "established" : "conditional";
     Json::Value out;
-    out["valid"] = reason.empty();
-    out["kind"] = c.isObject() ? c.get("kind", "").asString() : "";
-    if (!reason.empty()) out["reason"] = reason;
+    out["valid"] = valid;
+    out["kind"] = kind;
+    if (!valid) out["reason"] = reason;
+    out["status"] = status;
+    out["established"] = valid && checked && !failed;
+    Json::Value scope_json;
+    scope_json["version"] = 1;
+    scope_json["mode"] = geometric ? "geometric" : "conditional";
+    scope_json["field"] = FIELD;
+    const char* claim = claim_of(kind);
+    scope_json["claim"] = claim ? Json::Value(claim) : Json::Value();
+    scope_json["convention"] = kind == "intersection-number" || kind == "class-relation" ? Json::Value(CONVENTION)
+                                                                                         : Json::Value();
+    Json::Value checks(Json::arrayValue);
+    for (const std::string& step : scope.checks) checks.append(step);
+    scope_json["checks"] = checks;
+    Json::Value ignored(Json::arrayValue);
+    if (c.isObject() && c.isMember("extensions")) ignored.append("extensions");
+    scope_json["ignored"] = ignored;
+    out["scope"] = scope_json;
+    out["hypotheses"] = hypotheses;
     return out;
 }
 
-std::string check_certificate(const Json::Value& c) {
-    const std::string kind = c.get("kind", "").asString();
-    std::string reason;
-    if (c.get("version", 0).asInt() != CERTIFICATE_VERSION) {
-        reason = "Unsupported certificate version.";
-    } else if (kind == "matrix-rank") {
-        const Matrix A = read_matrix(c["matrix"]);
-        reason = verify_rank(A, read_rank_certificate(c, A));
-    } else if (kind == "matrix-kernel") {
-        const Json::Value& rc = c["rank_certificate"];
-        const Matrix A = read_matrix(rc["matrix"]);
-        std::vector<Sparse> K;
-        if (!c["kernel"].isArray()) invalid("A kernel certificate lists its vectors.");
-        for (const auto& v : c["kernel"]) K.push_back(read_sparse(v, A.cols));
-        reason = verify_kernel(A, read_rank_certificate(rc, A), K);
-    } else if (kind == "jacobian-membership" || kind == "intersection-number" || kind == "class-relation") {
-        if (!c["variables"].isInt() || c["variables"].asInt() < 2 || c["variables"].asInt() > MAX_VARIABLES)
-            invalid("The certificate gives the number of coordinates.");
-        Space S(c["variables"].asInt());
-        const QP F = json_row(S, c["hypersurface"], "hypersurface");
-        const long d = homogeneous_degree(F);
-        if (d < 2) invalid("The certificate hypersurface must be homogeneous of degree at least two.");
-        const std::vector<QP> cofactors = read_rows(S, c["cofactors"], "cofactors");
-        if (kind == "jacobian-membership") {
-            reason = verify_membership(F, json_row(S, c["target"], "target"), cofactors);
-        } else if (kind == "intersection-number") {
-            if (c.get("convention", "").asString() != CONVENTION) {
-                reason = "The certificate uses a different class convention.";
-            } else {
-                Q da, db;
-                const QP a = class_raw(F, d, c["left"], da);
-                const QP b = class_raw(F, d, c["right"], db);
-                const Q cH = json_q(c["socle_coefficient"]);
-                const QP target = a * b - scaled(determinant_of(S, hessian_rows(F)), cH);
-                reason = verify_membership(F, target, cofactors);
-                if (reason.empty()) {
-                    Q value, t;
-                    fmpq_mul(value.v, da.v, db.v);
-                    Z power;
-                    fmpz_set_si(&power.v, d - 1);
-                    fmpz_pow_ui(&power.v, &power.v, static_cast<ulong>(S.n));
-                    fmpq_mul_fmpz(t.v, cH.v, &power.v);
-                    fmpq_sub(value.v, value.v, t.v);
-                    Z dz;
-                    fmpz_set_si(&dz.v, d);
-                    fmpq_div_fmpz(value.v, value.v, &dz.v);
-                    if (!fmpq_equal(value.v, json_q(c["value"]).v)) reason = "The stated value does not follow from the socle coefficient.";
-                }
-            }
-        } else {
-            if (c.get("convention", "").asString() != CONVENTION) {
-                reason = "The certificate uses a different class convention.";
-            } else {
-                const Json::Value& specs = c["classes"];
-                const Json::Value& coefficients = c["coefficients"];
-                if (!specs.isArray() || !coefficients.isArray() || specs.size() != coefficients.size())
-                    invalid("A relation certificate lists one coefficient per class.");
-                QP sum(S);
-                Q degree;
-                for (Json::ArrayIndex j = 0; j < specs.size(); ++j) {
-                    Q part;
-                    const Q cj = json_q(coefficients[j]);
-                    sum = sum + scaled(class_raw(F, d, specs[j], part), cj);
-                    fmpq_mul(part.v, part.v, cj.v);
-                    fmpq_add(degree.v, degree.v, part.v);
-                }
-                if (!degree.zero()) reason = "The combination has nonzero degree, so its ambient part does not vanish.";
-                else reason = verify_membership(F, sum, cofactors);
-            }
-        }
-    } else {
-        reason = "Unknown certificate kind.";
+// {"certificate": c, "mode"?: "conditional" | "geometric"}.
+Json::Value verify_request(const Json::Value& request) {
+    if (!request.isObject()) invalid("A verification request must be an object.");
+    bool geometric = false;
+    if (request.isMember("mode")) {
+        const Json::Value& mode = request["mode"];
+        if (!mode.isString() || (mode.asString() != "conditional" && mode.asString() != "geometric"))
+            invalid("The verification mode must be conditional or geometric.");
+        geometric = mode.asString() == "geometric";
     }
-    return reason;
+    return verify(request["certificate"], geometric);
 }
 
 // ---------------------------------------------------------------------------
 // The C interface. Replies are JSON {"result": ...} or {"error": {code, message}}.
+// No exception leaves an entry point. A reply is owned by the library and stays
+// valid until the next call, experiment or verification on the same thread; the
+// error text of a failed open stays valid until the next open on that thread.
+// Callers copy them at once (the Python binding receives them as bytes).
 
 thread_local std::string reply_text;
 thread_local std::string error_text;
+thread_local bool error_unwritten = false;
+constexpr const char* UNWRITABLE =
+    "{\"error\":{\"code\":\"resource_exhausted\",\"message\":\"The native reply could not be written.\"}}";
 
 Json::Value parse(const char* input) {
     Json::Value request;
@@ -2142,10 +3169,21 @@ Json::Value parse(const char* input) {
     return request;
 }
 
-std::string text(const Json::Value& value) {
-    Json::StreamWriterBuilder writer;
-    writer["indentation"] = "";
-    return Json::writeString(writer, value);
+// The reply text. It never throws, so no exception reaches the C interface: a
+// reply that cannot be written becomes a fixed error, or an empty string if
+// even that cannot be allocated.
+std::string text(const Json::Value& value) noexcept {
+    try {
+        Json::StreamWriterBuilder writer;
+        writer["indentation"] = "";
+        return Json::writeString(writer, value);
+    } catch (...) {
+        try {
+            return R"({"error":{"code":"resource_exhausted","message":"The reply could not be written."}})";
+        } catch (...) {
+            return std::string();
+        }
+    }
 }
 
 Json::Value error_json(const std::string& code, const std::string& message) {
@@ -2156,7 +3194,7 @@ Json::Value error_json(const std::string& code, const std::string& message) {
 }
 
 template<class Work>
-Json::Value guarded(const Json::Value& request, Work&& work) {
+Json::Value answer(const Json::Value& request, Work&& work) {
     try {
         std::unique_ptr<DeadlineScope> scope;
         if (request.isObject() && request.isMember("seconds")) {
@@ -2174,6 +3212,10 @@ Json::Value guarded(const Json::Value& request, Work&& work) {
         return error_json(f.code, f.what());
     } catch (const Expired& e) {
         return error_json("resource_exhausted", e.what());
+    } catch (const OverBudget& e) {
+        Json::Value out = error_json("resource_exhausted", e.what());
+        out["error"]["details"] = e.details;
+        return out;
     } catch (const Limit& e) {
         return error_json("resource_exhausted", e.what());
     } catch (const Swell&) {
@@ -2189,56 +3231,166 @@ Json::Value guarded(const Json::Value& request, Work&& work) {
     }
 }
 
+// Every exception of the work becomes {"error": {code, message}}; a refused
+// budget adds its "details". Nothing escapes: when even the error reply cannot
+// be built, the reply is null.
+template<class Work>
+Json::Value guarded(const Json::Value& request, Work&& work) noexcept {
+    try {
+        return answer(request, std::forward<Work>(work));
+    } catch (...) {
+        try {
+            return error_json("resource_exhausted", "The error reply could not be built.");
+        } catch (...) {
+            return Json::Value();
+        }
+    }
+}
+
 }  // namespace
 }  // namespace atlas::jacobian
 
 using namespace atlas::jacobian;
 
+// Helpers of the entry points below.
+namespace {
+
+const char* reply_with(const Json::Value& reply) noexcept {
+    try {
+        reply_text = text(reply);
+        return reply_text.c_str();
+    } catch (...) {
+        return UNWRITABLE;
+    }
+}
+
+void error_with(const Json::Value& reply) noexcept {
+    try {
+        error_text = text(reply);
+        error_unwritten = false;
+    } catch (...) {
+        error_unwritten = true;
+    }
+}
+
+// A call admitted on an open context: a strong reference, counted until the
+// call returns. Admission never dereferences the handle.
+class Admitted {
+public:
+    explicit Admitted(const void* handle) {
+        using Lookup = atlas::HandleRegistry<Context>::Lookup;
+        Lookup why = Lookup::found;
+        context_ = contexts().acquire(handle, &why);
+        if (!context_)
+            throw Failure("invalid_handle", why == Lookup::null         ? "No Jacobian ring context was given."
+                                            : why == Lookup::wrong_kind ? "The handle does not name a Jacobian ring context."
+                                                                        : "The Jacobian ring context is closed or was never opened.");
+        ++calls_in_flight;
+    }
+    ~Admitted() {
+        if (!context_) return;
+        context_.reset();  // a closed context is destroyed here, by its last admitted call
+        --calls_in_flight;
+    }
+    Admitted(const Admitted&) = delete;
+    Admitted& operator=(const Admitted&) = delete;
+    Context& operator*() const { return *context_; }
+
+private:
+    std::shared_ptr<Context> context_;
+};
+
+}  // namespace
+
 extern "C" {
 
-// Prepare a context from {"variables": N, "polynomial": row, "seconds"?}.
-// Returns null with atlas_jacobian_error() describing the failure.
+// Prepare a context from {"variables": N, "polynomial": row, "seconds"?} and
+// return its handle, an opaque token. Returns null with atlas_jacobian_error()
+// describing the failure.
 void* atlas_jacobian_open(const char* input) noexcept {
-    Context* context = nullptr;
-    Json::Value request;
-    const Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
-        request = parse(input);
-        return Json::Value();
-    });
-    if (reply.isMember("error")) {
-        error_text = text(reply);
+    try {
+        Json::Value request;
+        const Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
+            request = parse(input);
+            return Json::Value();
+        });
+        if (reply.isMember("error")) {
+            error_with(reply);
+            return nullptr;
+        }
+        void* handle = nullptr;
+        const Json::Value made = guarded(request, [&]() -> Json::Value {
+            handle = contexts().add(std::make_shared<Context>(request));
+            return Json::Value();
+        });
+        if (made.isMember("error")) {
+            error_with(made);
+            return nullptr;
+        }
+        return handle;
+    } catch (...) {
+        error_unwritten = true;
         return nullptr;
     }
-    const Json::Value made = guarded(request, [&]() -> Json::Value {
-        context = new Context(request);
-        return Json::Value();
-    });
-    if (made.isMember("error")) {
-        error_text = text(made);
-        return nullptr;
-    }
-    return context;
 }
 
-const char* atlas_jacobian_error() noexcept { return error_text.c_str(); }
+const char* atlas_jacobian_error() noexcept { return error_unwritten ? UNWRITABLE : error_text.c_str(); }
 
-// One action on a prepared context; the reply stays valid until the next call on this thread.
+// One action on an open context. A null, foreign, wrong-kind or closed handle
+// gives the error code invalid_handle. Calls on one context run one at a time;
+// queued releases are applied first.
 const char* atlas_jacobian_call(void* handle, const char* input) noexcept {
-    Context* context = static_cast<Context*>(handle);
-    Json::Value request;
-    Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
-        request = parse(input);
-        return Json::Value();
-    });
-    if (!reply.isMember("error")) {
-        std::lock_guard<std::mutex> hold(context->lock);
-        reply = guarded(request, [&]() { return call(*context, request); });
+    try {
+        std::unique_ptr<Admitted> admitted;
+        Json::Value request;
+        Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
+            admitted = std::make_unique<Admitted>(handle);
+            request = parse(input);
+            return Json::Value();
+        });
+        if (!reply.isMember("error")) {
+            Context& context = **admitted;
+            // The lock is taken inside guarded, so a locking error becomes an error reply;
+            // the time budget starts once the lock is held.
+            std::unique_lock<std::mutex> hold(context.lock, std::defer_lock);
+            reply = guarded(Json::Value(), [&]() -> Json::Value {
+                hold.lock();
+                apply_pending(context);
+                return Json::Value();
+            });
+            if (!reply.isMember("error")) reply = guarded(request, [&]() { return call(context, request); });
+        }
+        return reply_with(reply);
+    } catch (...) {
+        return UNWRITABLE;
     }
-    reply_text = text(reply);
-    return reply_text.c_str();
 }
 
-void atlas_jacobian_close(void* handle) noexcept { delete static_cast<Context*>(handle); }
+// Close a context. Calls already admitted finish; later calls and releases
+// fail with invalid_handle, and the context with everything it retains is
+// destroyed when the last admitted call returns. Closing a null, foreign,
+// wrong-kind or already closed handle does nothing.
+void atlas_jacobian_close(void* handle) noexcept {
+    try {
+        contexts().close(handle);
+    } catch (...) {
+    }
+}
+
+// Return references to classes or operators, {"class_ids": [ids],
+// "operator_ids": [ids]}, without waiting for the context lock: a finalizer may call it from
+// any thread, including one inside a call on the same context. The next call
+// on the context applies the queue and ignores ids that are no longer live.
+// Returns the number of ids queued, or -1 for an invalid handle or request.
+int atlas_jacobian_release(void* handle, const char* input) noexcept {
+    try {
+        const std::shared_ptr<Context> context = contexts().acquire(handle);
+        if (!context) return -1;
+        return defer_release(*context, parse(input));
+    } catch (...) {
+        return -1;
+    }
+}
 
 // A whole experiment in one call: {"variables", "polynomial", "steps": [actions], "seconds"?}.
 // The context is prepared once and every step reuses it; the reply lists the
@@ -2267,8 +3419,7 @@ const char* atlas_jacobian_experiment(const char* input) noexcept {
             return out;
         });
     }
-    reply_text = text(reply);
-    return reply_text.c_str();
+    return reply_with(reply);
 }
 
 // Check a certificate without the context that produced it.
@@ -2278,9 +3429,72 @@ const char* atlas_jacobian_verify(const char* input) noexcept {
         request = parse(input);
         return Json::Value();
     });
-    if (!reply.isMember("error")) reply = guarded(request, [&]() { return verify(request["certificate"]); });
-    reply_text = text(reply);
-    return reply_text.c_str();
+    if (!reply.isMember("error")) reply = guarded(request, [&]() { return verify_request(request); });
+    return reply_with(reply);
+}
+
+// Test-only hooks, inert unless ATLAS_JACOBIAN_TESTING=1 is set in the
+// environment; ordinary requests cannot reach them. One JSON object with any of
+//   "reset": true                        restore the default budgets and disarm every fault;
+//   "limits": {"dense_entries", "dense_bytes", "sparse_nonzeros", "dense_export_entries"};
+//   "expire_after_dense_allocations": n  expire at the checkpoint after the n-th next dense allocation;
+//   "expire_in_lift_after": n            expire at the n-th next step of building a lifting basis;
+//   "guard": {"rows", "columns", "copies"?}  the dense guard's decision, without allocating.
+// The reply lists the budgets, the armed faults and the dense matrices allocated and still live.
+const char* atlas_jacobian_testing(const char* input) noexcept {
+    const Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
+        const char* flag = std::getenv("ATLAS_JACOBIAN_TESTING");
+        if (!flag || std::strcmp(flag, "1") != 0)
+            unsupported("The Jacobian ring testing hooks run only with ATLAS_JACOBIAN_TESTING=1 in the environment.");
+        const Json::Value request = parse(input);
+        if (!request.isObject()) invalid("A testing request must be an object.");
+        Budgets& b = budgets();
+        Faults& f = faults();
+        const std::pair<const char*, std::atomic<size_t>*> limits[] = {
+            {"dense_entries", &b.dense_entries}, {"dense_bytes", &b.dense_bytes},
+            {"sparse_nonzeros", &b.sparse_nonzeros}, {"dense_export_entries", &b.dense_export}};
+        if (request.get("reset", false).asBool()) {
+            b.dense_entries = DENSE_ENTRY_LIMIT;
+            b.dense_bytes = DENSE_BYTE_LIMIT;
+            b.sparse_nonzeros = SPARSE_NONZERO_LIMIT;
+            b.dense_export = DENSE_EXPORT_LIMIT;
+            f.expire_after_dense = 0;
+            f.expire_in_lift = 0;
+            f.pending = false;
+        }
+        const Json::Value& given = request["limits"];
+        if (!given.isNull()) {
+            if (!given.isObject()) invalid("limits must be an object.");
+            for (const std::string& name : given.getMemberNames()) {
+                auto* slot = std::find_if(std::begin(limits), std::end(limits),
+                                          [&](const auto& limit) { return name == limit.first; });
+                if (slot == std::end(limits)) invalid("Unknown limit " + name + ".");
+                *slot->second = json_size(given[name], slot->first);
+            }
+        }
+        if (request.isMember("expire_after_dense_allocations"))
+            f.expire_after_dense = static_cast<long>(json_size(request["expire_after_dense_allocations"], "A count"));
+        if (request.isMember("expire_in_lift_after"))
+            f.expire_in_lift = static_cast<long>(json_size(request["expire_in_lift_after"], "A count"));
+        Json::Value out;
+        if (request.isMember("guard")) {
+            const Json::Value& g = request["guard"];
+            const size_t copies = g.isMember("copies") ? json_size(g["copies"], "copies") : 1;
+            if (copies == 0) invalid("copies must be positive.");
+            const Json::Value refusal =
+                dense_refusal("guard query", json_size(g["rows"], "rows"), json_size(g["columns"], "columns"), copies);
+            out["guard"]["allowed"] = refusal.isNull();
+            if (!refusal.isNull()) out["guard"]["details"] = refusal;
+        }
+        for (const auto& [name, slot] : limits) out["limits"][name] = static_cast<Json::UInt64>(slot->load());
+        out["armed"]["expire_after_dense_allocations"] = static_cast<Json::Int64>(f.expire_after_dense.load());
+        out["armed"]["expire_in_lift_after"] = static_cast<Json::Int64>(f.expire_in_lift.load());
+        out["armed"]["pending_expiry"] = f.pending.load();
+        out["live_dense"] = static_cast<Json::Int64>(f.live_dense.load());
+        out["dense_allocations"] = static_cast<Json::UInt64>(f.dense_allocations.load());
+        return out;
+    });
+    return reply_with(reply);
 }
 
 }

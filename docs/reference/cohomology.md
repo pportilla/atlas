@@ -60,7 +60,7 @@ print(S.smooth, S.smoothness["singular_locus_dimension"])    # False 1
 | `J.middle_degree` | $(n/2 + 1)(d - 2)$, the degree of the primitive classes of type $(n/2, n/2)$, for even $n$ |
 | `J.hessian_coefficient` | $c_H$ with $\det \operatorname{Hess}(F) \equiv c_H\, m$ for the monomial $m$ spanning the socle |
 
-The option `seconds=` bounds the native computation. Atlas reports a computation that reaches it as an error instead of returning a partial ring.
+The option `seconds=` bounds the preparation of the ring; the `seconds` of an algebra request bounds the whole request. The deadline is cooperative. The kernel checks it between rounds of the Gröbner engine, before and after each dense elimination, and periodically while it builds the cofactors of a certificate, so one library call, such as a single echelon form, runs to its end before the expiry is noticed and can overrun the budget by its own duration. A computation that reaches the deadline is reported as an error instead of returning a partial ring, and the results already computed in the same ring stay valid. [Resource limits](#resource-limits)
 
 ## Read graded pieces and classes
 
@@ -84,6 +84,17 @@ A class of the socle degree has a `socle_coefficient`: the number $c$ with $P \e
 
 `multiplication_map(J, P, k)` is the matrix of $m_P\colon (R_F)_k \to (R_F)_{k + \deg P}$ in the two standard monomial bases. The multiplier can be a polynomial or a class of `J`. The products are reduced natively and the matrix stays in the native context until you read `M.matrix`.
 
+The degree of the multiplier is fixed before it is reduced, and `M.multiplier_degree` reports it. A class keeps its degree even when it is zero: on the Fermat quartic surface, $x^3 = \partial_x F/4$ lies in $J_F$, yet `J(x^3)` is the zero class of degree 3 and `multiplication_map(J, J(x^3), 0)` maps degree 0 to degree 3. `J.element(0, degree=3)` gives the same typed zero. The kernel rejects a nonzero class whose polynomial has a different degree, and a target degree $k + e$ outside the 64-bit range. A plain zero polynomial has no degree; Atlas gives it degree 0, so its map goes from degree $k$ to degree $k$. Atlas never guesses a missing degree in Python.
+
+```atlas
+x, y, z, w = coordinates("x", "y", "z", "w")
+K = jacobian_ring(x^4 + y^4 + z^4 + w^4)
+print(K(x^3).is_zero, K(x^3).degree)                         # True 3
+Z = multiplication_map(K, K(x^3), 0)
+print(Z.target_degree, Z.shape, Z.rank, Z.multiplier_degree)  # 3 (16, 1) 0 3
+print(multiplication_map(K, 0, 2).target_degree)              # 2
+```
+
 `M.rank` is exact. Atlas proves it with two checks that `verify_certificate` repeats from the certificate alone. A nonzero $r \times r$ minor, reduced modulo a prime that divides none of its denominators, shows that the rank is at least $r$. Either $r$ already equals the number of rows, or the matrix factors as $A = A[:, J]\, B$ through $r$ of its columns, which shows that the rank is at most $r$. Agreement of ranks modulo several primes is never taken as proof. `M.kernel` gives a basis of classes of the source degree, each with coordinate 1 at one non-pivot column and 0 at the others.
 
 ```atlas
@@ -95,9 +106,27 @@ print(M.shape, M.rank, M.nullity)                  # (1, 19) 1 18
 print(M.source_type, M.target_type)                # (1, 1) (0, 2)
 print(verify_certificate(M.rank_certificate).valid)  # True
 print(len(M.kernel), M.kernel[0].degree)           # 18 4
+print(M.kernel[0].provenance["kind"])              # operator_kernel
+evidence = M.record["result"]["evidence_steps"]
+print(len(evidence), evidence[2]["request"]["kernel"])  # 3 True
 ```
 
+One native reply carries the checked kernel and a class record for each vector, with its owner, degree, canonical representative, coordinates and `provenance`; no further request runs per vector. The option `limit` of an `operator_rank` step bounds the nonzero kernel coordinates that a reply may carry, 1,000,000 by default, and a larger kernel fails with `resource_exhausted` instead of returning part of it.
+
+`M.record` is a fresh view each time you read it: its `evidence_steps` list every evidence request made on `M` so far, in order, with its options and result, and its replay steps repeat them after the multiplication. Reading the record computes nothing. A record you have saved is a copy, so it does not change when you later ask for more evidence; read `M.record` again to include it.
+
 For a class $P$ of degree $e$ in a hypersurface of degree $d$, the map from degree $d$ to degree $d + e$ is the one that appears in first-order deformation calculations. Atlas computes the matrix; it does not draw a deformation-theoretic conclusion from it.
+
+### Resource limits
+
+A multiplication map is stored sparsely, and `M.shape` and `M.nonzeros` are read without allocating anything else. Dense matrices are allocated only inside the native kernel, for ranks, kernels and certificate checks, and two separate budgets are checked before anything is allocated:
+
+- **Dense shape.** One dense matrix has at most $1.6 \cdot 10^7$ entries, and the dense matrices that one step keeps at once take at most an estimated $5.12 \cdot 10^8$ bytes, counted at one machine word per entry. The modular rank keeps two matrices of the shape of `M`, and the exact echelon form behind a kernel keeps four. An exact entry that outgrows a word takes more memory, so the estimate bounds the matrices themselves, not the total memory of exact arithmetic.
+- **Sparse nonzeros.** A sparse export lists at most $1.6 \cdot 10^7$ nonzero entries. The `operator_matrix` step of an algebra request lists up to $10^6$ unless its `limit` asks for another number within that budget. With `"dense": true` it also applies the dense presentation limit below.
+
+The dense budget applies to the full shape, whatever the number of nonzeros. Multiplication by 1 on the degree 24 piece of $\sum_{i=0}^{5} x_i^{10}$ is a sparse identity with 32,661 nonzeros, but a dense 32,661 by 32,661 matrix has $1.07 \cdot 10^9$ entries, so its rank is refused before any allocation. `M.matrix` presents every entry and is limited to $1.6 \cdot 10^7$ entries, checked natively before the entries are sent; the sparse `operator_matrix` step is limited only by its nonzeros. `J.element(P).coordinates` is limited to the same number of entries, while `representative` keeps any class in sparse form.
+
+A refused request is a `resource_exhausted` error that names the operation, the shape and the limit. In an algebra request the step's `error.details` holds them: `resource` (`dense_entries`, `dense_bytes`, `dense_dimension`, `sparse_nonzeros` or `dense_export_entries`), `operation`, `rows`, `columns`, `limit`, `nonzeros` for exports, and for dense shapes the exact `entries` and `estimated_bytes` as decimal strings. A size limit ends only its own step, while an expired deadline ends the request. A refusal is never reported as a zero rank or an empty matrix, and the ring stays usable for smaller requests.
 
 ## Construct a complete intersection cycle
 
@@ -162,7 +191,7 @@ Three planes of the Fermat cubic fourfold that share the equation $x_4 + x_5$ ad
 
 ## Check a certificate
 
-`verify_certificate(c)` checks a certificate without the context that produced it. It reads the claim and the witness and recomputes everything else from the hypersurface: the partial derivatives, the Hessian determinant, the decompositions and determinants of the cycles, and the arithmetic of the intersection formula. A changed value, cofactor, coefficient or prime makes the check fail.
+`verify_certificate(c)` checks a certificate without the context that produced it. It first checks the record's format, then reads the claim and the witness and recomputes everything else from the hypersurface: the partial derivatives, the Hessian determinant, the decompositions and determinants of the cycles, and the arithmetic of the intersection formula. A changed value, cofactor, coefficient or prime makes the check fail.
 
 | Kind | Claim | Check |
 | --- | --- | --- |
@@ -178,11 +207,57 @@ Q = jacobian_ring(x*y + z*w)
 L1 = complete_intersection_cycle(Q, [x, z], [y, w])
 N = intersection_number(L1, Q.polarization, certificate=True)
 C = verify_certificate(N.certificate)
-print(C.valid, C.kind)                          # True intersection-number
-print(N.certificate["hypotheses"][0]["claim"])  # complete_intersection
+print(C.valid, C.kind, C.status, C.established)               # True intersection-number conditional False
+print(C.hypotheses[0]["claim"], C.hypotheses[0]["status"])    # complete_intersection declared
+print(C.hypotheses[2]["claim"], C.hypotheses[2]["status"])    # decomposition checked
+G = verify_certificate(N.certificate, geometric=True)
+print(G.status, G.established, G.hypotheses[3]["claim"])      # established True projective_hypersurface_smooth
 ```
 
-An intersection or relation certificate proves the stated identity between the classes that the formulas assign to the cycles. It records, but does not recheck, the hypotheses of the theorem: smoothness of $X$, and that each $Z$ is a reduced complete intersection. Their evidence appears in `hypotheses`, marked with the class it concerns.
+A check has these fields. A rank, kernel or membership certificate has no premises, so a valid one is `established`.
+
+| Field | Meaning |
+| --- | --- |
+| `valid` | The certificate is well formed and its identity holds |
+| `status` | `invalid`; `conditional`, when the identity holds and some premise was not checked; `established`, when the identity holds and every premise was checked; or `premise_failed`, when a checked premise is false |
+| `established` | Whether this check established the complete claim, including its geometric premises |
+| `scope` | The `claim`, `field` and `convention` that were checked, the `mode`, the `checks` that passed, and the `ignored` metadata |
+| `hypotheses` | One entry per premise: its `claim`, `subject`, `applies_to`, `field`, `convention`, `status` and, when it failed, `reason` |
+| `reason` | Why the certificate is invalid |
+
+An intersection or relation certificate proves an identity between the classes that Theorem 1.1 assigns to the cycles. That identity is the claim only when the theorem's premises hold: $X$ is smooth, and each cycle decomposes $F$ and is a reduced complete intersection. The check recomputes every decomposition, so `decomposition` is `checked`. Each other premise is `declared` when the certificate's `hypotheses` state it with the same `claim`, `subject`, `field` and `convention`, and `assumed` otherwise. An `evidence`, `status` or similar label is never read, so editing or removing one cannot raise a status. With `geometric=True` the verifier prepares $X$ and tests each cycle exactly as `jacobian_ring` and `complete_intersection_cycle` do, and each premise becomes `checked` or `failed`. This mode computes the same Gröbner bases as the original construction.
+
+A `subject` is a JSON pointer into the certificate: `/hypersurface`, or the class specification that holds a cycle, such as `/left`, `/right/combination/1/1` or `/classes/2`. The `hypotheses` of a class, an intersection number and a relation use the same pointers, with `/spec` for a class's own specification. Their status is `computed_at_creation`, because the context checked each premise exactly before it created the class.
+
+**Format.** Certificates have version 1 over the field `QQ`. The verifier first checks the `kind`, the integer `version`, the `field`, the `convention` of an intersection or relation certificate and, when present, the `claim` text, which must be the claim of its kind. It then checks the type of every field, the matrix dimensions, the sparse indices and the vector lengths. The rank certificate inside a kernel certificate is checked in the same way. A kernel certificate takes its field from that rank certificate, and its own `field` must agree when present. Every other key is required or optional for its kind. An unknown key makes the certificate invalid, except `extensions`, an object that the verifier never reads and lists in `scope["ignored"]`.
+
+Intersection and relation certificates on an odd dimensional hypersurface are invalid, including those that name only polarizations or combinations. A class specification names exactly one of `cycle`, `polarization` with the value `true`, or `combination`. A malformed certificate gives `valid` equal to `False` with a `reason`. A matrix or polynomial beyond the native size limits gives a `resource_exhausted` error instead.
+
+## Native contexts and retained results
+
+A Jacobian ring holds one native context: the prepared hypersurface, the graded pieces listed so far, and the classes and multiplication maps made from it. Every value of the ring refers to the ring, so the context stays open while any of them exists, and it closes when the ring and all its values are gone. A call that is already running when a context closes finishes normally. Elements, graded pieces, intersection numbers and relations keep no native storage of their own; each listed piece stays cached until the context closes.
+
+A class or a multiplication map keeps its native data while its value exists. When the value is dropped, for example with `del M`, by rebinding its name or at the end of a loop iteration, its storage is returned at the next call on the same ring. Values that are still referenced are never affected, and neither are values built from them: a combination of classes has its own copy of their data.
+
+Each context has retention limits: at most 4,096 live multiplication maps, 65,536 live classes, and $2^{30}$ bytes (1 GiB) of estimated storage for both together. The estimate counts the stored polynomials, matrices, rank and kernel data and the limbs of large integers, but not allocator overhead or temporary storage. Rank and kernel data computed later count from then on, and can take the total above the limit. A new class or map beyond a limit is refused with a resource error before it is kept. Existing values are unchanged, and dropping values, or raising a limit, makes room again.
+
+```atlas
+x, y, z, w = coordinates("x", "y", "z", "w")
+J = jacobian_ring(x^4 + y^4 + z^4 + w^4)
+M = multiplication_map(J, x, 4)
+print(M.rank)                       # 13
+M = multiplication_map(J, x^2, 4)   # the first map is released
+print(M.rank, M.shape)              # 6 (10, 19)
+```
+
+The steps of a request ([Replay and the command line](#replay-and-the-command-line)) run in one context that closes when the request ends, so a request lists only mathematical actions. Two more actions of the native context manage retention and compute nothing. The session sends them for its values, and a program that drives the native library directly can send them too. An algebra request, the command line and HTTP refuse them before any work:
+
+| Action | Fields | Result |
+| --- | --- | --- |
+| `resources` | optional `limits`: `{"classes": n, "operators": n, "bytes": n}` | `classes` and `operators` (`live`, `issued`, `limit`, `bytes`), `retained_bytes`, `byte_limit`, `pieces` (`count`, `monomials`, `bytes`), and `contexts` (`open`, `live` and running `calls` in the process). New limits apply first. |
+| `release` | `class_ids`, `operator_ids`: lists of ids | Returns one reference per listed id. Lists the ids whose objects were `destroyed`, those still `referenced`, and those already `absent`. Every id is checked before any is released. |
+
+Ids follow creation order and are never reused, so `{"id": k}` always names the $k$-th class of the context. Each reply that creates a class or map hands out one reference, and so does a `class` reply for an existing id. Using a released id is an `invalid_input` error that says so. A native context handle that has been closed, or that never named a context, gives the error code `invalid_handle`. A value of the session never sees this code while it exists.
 
 ## Conventions and scope
 
@@ -202,7 +277,7 @@ print(L1.convention, L1.codimension, L1.middle_degree, L1.hodge_type)  # villafl
 
 ## Replay and the command line
 
-Each value records a request that reproduces it in a fresh session. The request names the hypersurface and a list of steps; `algebra_request` runs those steps in one new native context and returns the value of the last one.
+Each value records a request that reproduces it in a fresh session. The request names the hypersurface and a list of steps, and `algebra_request` runs every step in order in one new native context. A request that builds one value returns that value: no steps give the ring, and one step gives its value. A multiplication followed by `operator_rank` and `operator_matrix` steps on operator 0, as in the record of a multiplication map, gives the map with that evidence.
 
 ```atlas
 request = '{"operation":"jacobian-ring","ring":{"variables":["x","y","z","w"]},"operands":{"polynomial":"x*y+z*w","steps":[{"action":"intersection","left":{"cycle":{"equations":["x","z"],"cofactors":["y","w"]}},"right":{"polarization":true}}]}}'
@@ -210,7 +285,17 @@ N = algebra_request(request)
 print(N.value, N.left.degree)  # 1 1
 ```
 
-The same request runs from the shell, through the HTTP endpoint and in the algebra worker. At the shell, each `--step` is one action:
+Any other request, and any request with a failed step, returns an experiment `E`. `E.steps` has one record per step that ran, `{"result": ...}` or `{"error": {"code": ..., "message": ...}}`, exactly as the command line reports them, and `E.values` has the value that each step built or acted on, or `None`. `E.complete` is true only when every step ran and succeeded, so a failed or unfinished step stays failed after a replay. `print(E.json)` gives the same record as the command line.
+
+```atlas
+request = '{"operation":"jacobian-ring","ring":{"variables":["x","y","z","w"]},"operands":{"polynomial":"x^4+y^4+z^4+w^4","steps":[{"action":"multiplication","polynomial":"0","degree":3,"source_degree":0},{"action":"operator_rank","operator":0,"kernel":true},{"action":"hessian","polynomial":true},{"action":"piece","degree":4,"basis":true,"limit":3}]}}'
+E = algebra_request(request)
+print(E.complete, E.values[0].shape, E.steps[1]["result"]["nullity"])  # False (16, 1) 1
+print(E.steps[2]["result"]["determinant"])                            # 20736*x^2*y^2*z^2*w^2
+print(E.steps[3]["error"]["code"])                                     # resource_exhausted
+```
+
+The same request runs from the shell, through the HTTP endpoint and in the algebra worker, and each of their records carries a replay script and a shell command that run the same steps in the same order. At the shell, each `--step` is one action:
 
 ```text
 ./atlas algebra jacobian-ring --vars x,y,z,w --poly 'x*y+z*w' \
@@ -218,4 +303,19 @@ The same request runs from the shell, through the HTTP endpoint and in the algeb
   --step '{"action":"intersection","left":{"id":0},"right":{"id":0}}'
 ```
 
-The actions are `summary`, `piece` (with `degree` and optionally `basis`), `element` (with `polynomial` or `factors`, and `degree` for zero), `multiplication` (with `polynomial` and `source_degree`), `operator_rank` and `operator_matrix` (with `operator`), `class` (with `spec`), `intersection` (with `left` and `right`), `relations` (with `classes`), `basis` and `hessian`. A class specification is `{"cycle": {"equations": [...], "cofactors": [...]}}`, `{"polarization": true}`, `{"combination": [["c", spec], ...]}` or `{"id": k}` for the class created $k$-th in the same request. Each step reports its own result or error, and the command runs every step that the time budget allows.
+Each action has its own fields. Atlas checks their types before it runs anything and rejects a missing field, a field of the wrong type and a field that the action does not have; the kernel checks the mathematics. Degrees and source degrees are integers, `limit` and references are nonnegative integers, and flags are `true` or `false`.
+
+| Action | Required fields | Optional fields |
+| --- | --- | --- |
+| `summary`, `basis` | | |
+| `piece` | `degree` | `basis` flag, `limit` on the listed basis |
+| `element` | one of `polynomial`, `factors` (polynomial strings) or `combination` (`[coefficient, polynomial]` pairs) | `degree`, needed for zero; `factor_degrees` with `factors`; `certificate` flag |
+| `multiplication` | `polynomial`, `source_degree` | `degree` of the multiplier, needed to keep the degree of a zero multiplier |
+| `operator_rank` | `operator` | `kernel`, `certificate` and `elements` flags; `limit` on the nonzero kernel coordinates |
+| `operator_matrix` | `operator` | `limit` on the nonzero entries; `dense` flag for a dense presentation |
+| `class` | `spec` | `polynomials` flag, default `true` |
+| `intersection` | `left`, `right` | `certificate` flag |
+| `relations` | `classes`, a nonempty array | `certificate` flag |
+| `hessian` | | `polynomial` flag: also return $\det \operatorname{Hess}(F)$ |
+
+A class specification is exactly one of `{"cycle": {"equations": [...], "cofactors": [...]}}`, `{"polarization": true}`, `{"combination": [["c", spec], ...]}` or `{"id": k}`. References count from 0 within one request: `{"id": k}` is the class that the request created $k$-th, and `"operator": k` is the map built by its $k$-th `multiplication` step. A replay resolves them to the values that its own earlier steps rebuilt, never to objects of another session. A saved value never refers to another value by number: its record writes out each class and numbers only its own operator. A reference to a class or operator that does not exist fails its step. Each step reports its own result or error, and the command runs every step that the time budget allows. The request field `schema` is 1, the only version this release reads; any other value is rejected.

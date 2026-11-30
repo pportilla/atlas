@@ -50,8 +50,16 @@ test-device-parity: all
 	$(PYTHON) -c 'import sys; from engine.gpu_replay import triton_available; sys.exit(0 if triton_available() else "No usable physical Triton device at the selected index")'
 	ATLAS_DEVICE_MIN_WORK=0 RESOLUTION_GPU_BACKEND=triton $(PYTHON) -m unittest $(DEVICE_PARITY_TESTS)
 # Jacobian rings, cycle classes and certificates: the native module through every public entry point.
+COHOMOLOGY_TESTS = \
+	tests.test_jacobian_ring \
+	tests.test_jacobian_resources \
+	tests.test_jacobian_nonlinear \
+	tests.test_jacobian_certificates \
+	tests.test_jacobian_operators \
+	tests.test_jacobian_lifetime \
+	tests.test_native_math_boundary.NativeMathBoundaryTests
 test-cohomology: groebner
-	$(PYTHON) -m unittest tests.test_jacobian_ring tests.test_native_math_boundary.NativeMathBoundaryTests
+	$(PYTHON) -m unittest $(COHOMOLOGY_TESTS)
 bench-cohomology: groebner
 	$(PYTHON) benchmarks/jacobian_ring.py --trials 5
 check-native-boundary:

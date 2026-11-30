@@ -277,7 +277,7 @@ class JacobianRingTests(unittest.TestCase):
         self.assertEqual(R.evidence, "exact_certificate_verified")
         self.assertTrue(verify(R.kernel_certificate)["valid"])
         self.assertTrue(all(verify(c)["valid"] for c in R.relation_certificates))
-        self.assertEqual({h["applies_to"] for h in R.hypotheses}, {0, 1, 2})
+        self.assertEqual({h["applies_to"] for h in R.hypotheses}, {0, 1, 2, "hypersurface"})
 
     def test_tampered_certificates_fail(self):
         values = session_values(QUADRIC + "N = intersection_number(L1, L2, certificate=True)\n"

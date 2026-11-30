@@ -103,7 +103,7 @@ $(GROEBNER_LIB): $(KERNEL_OBJECTS)
 
 
 .PHONY: test-verify
-test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_ae_weighted_quotient build/test_chart_expr
+test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_ae_weighted_quotient build/test_chart_expr build/test_jacobian_resources build/test_jacobian_lifetime
 	./build/test_groebner_verify
 	./build/test_f4_trace
 	./build/test_local_dimension_graph
@@ -113,6 +113,14 @@ test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus 
 	./build/test_membership_certificate
 	./build/test_finite_locus
 	./build/test_point_jet
+	./build/test_jacobian_resources
+	./build/test_jacobian_lifetime
+
+build/test_jacobian_resources: test_jacobian_resources.cpp $(GROEBNER_LIB)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner $(shell $(PKG_CONFIG) --libs jsoncpp)
+
+build/test_jacobian_lifetime: test_jacobian_lifetime.cpp handle_registry.hpp monomial_index.hpp $(GROEBNER_LIB)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs flint jsoncpp) -pthread
 
 build/test_finite_locus: test_finite_locus.cpp finite_locus.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs flint jsoncpp)

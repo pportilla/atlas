@@ -6,6 +6,8 @@ How long do the cohomology computations take through the public entry points, an
 python3 benchmarks/jacobian_ring.py --trials 5 --output benchmarks/jacobian-ring-ryzen-7800x3d.json
 ```
 
+The conditions, results and analysis below come from the first protocol and are kept as historical evidence. The repaired driver measures differently and writes new files; see [Protocol](#protocol).
+
 ## Conditions
 
 The run used an AMD Ryzen 7 7800X3D (8 cores, 16 threads) under Linux 7.0 with GCC 15.2 at `-O3` and FLINT 3.6.0. It was built from revision `1906fe2` plus the uncommitted changes of this release. Native calls are single threaded and no CPU affinity was set. The desktop session stayed open during the run, with a file indexer and a browser; the one-minute load average was 1.0 when it started. The tables give medians of five trials, except for the dense quartic fourfold, which ran once. Every case printed the expected result.
@@ -50,3 +52,53 @@ The driver compares `std(jacob(f))` in the ring `dp`, `vdim`, the size of `kbase
 
 1. Exact normal forms for dense equations. Coefficient growth is intrinsic to rational normal forms, but a map whose rank alone is needed could be built modulo primes.
 2. The Jacobian basis of dense sextic fourfolds. Certifying smoothness by a basis modulo a prime and then using the Hilbert-driven Buchberger algorithm is the next step. [Roadmap](../docs/developer/cohomology-roadmap.md#next-work)
+
+## Protocol
+
+The tables above come from the first protocol. That run did not record the exact source state. Its worker column timed a summary-only request for every case except the split diagonal fourfold, and its peak memory was cumulative for the whole process. Its Singular comparison printed normal forms but did not compare them. The repaired driver (protocol 2) corrects each of these. No protocol 2 run has been recorded yet.
+
+```text
+python3 benchmarks/jacobian_ring.py --trials 5
+```
+
+Each run writes `jacobian-ring-<cpu>-<date>-<revision>.json`, adding `-dirty-<patch digest>` when the tree has changes. When the tree is dirty, it also writes a `.patch` file. The driver never overwrites an existing report and refuses to write to the protocol 1 file. `--skip-expensive` omits the dense fourfolds, `--cases` selects cases by name, and `--compute` sets the compute policy, which defaults to `cpu`.
+
+### What each column measures
+
+| Column | Boundary |
+| --- | --- |
+| Startup | Once per run: `atlas run` of an empty script, and a Python process that imports the session and loads the native kernel |
+| Preparation | `J = jacobian_ring(F)` alone, in a new session whose coordinates are already declared |
+| Fresh | A new session prepares $F$ and runs the case's setup and work statements |
+| Prepared | The same work statements again in that session, on the prepared ring and setup classes |
+| Certification | The extra cost of the case's `certificate=True` statements after the prepared work |
+| Verifier | `verify_certificate` on one certificate, computed beforehand, for each certificate the case produces |
+| Kernel certificate | `M.kernel_certificate` on a new operator whose rank is known: the exact kernel and its certificate |
+| Kernel materialization | `M.kernel` after `M.kernel_certificate`: wrapping the computed kernel vectors as session classes |
+| Serialization | The first `.json` of each listed value: its saved record, replay script and JSON text |
+| Script, end to end | `atlas run` of the case script in a new process, including startup |
+| Worker, end to end | One `jacobian-ring` request through `calculate_algebra`, with steps that match the session work: worker start, parsing, one native experiment and the JSON reply |
+| Worker, summary only | The same request without steps. It prepares $F$ and returns the summary, as the protocol 1 worker column did for most cases. It is not comparable with the session columns |
+
+If a case does not measure a column, the report lists that column under `not_measured` with the reason. The sustained-session accounting check of the native retained-state work is also marked as not measured until that accounting exists.
+
+### Inputs, trials and agreement
+
+Inputs are fixed. The dense equations use `random.Random(1)`, and the report stores every statement, worker request and their SHA-256 digests. Each case gets one untimed warm-up: one in-process trial with every check, one end-to-end script and one worker request. The dense cases warm up in process only. The report keeps every timed trial, with its median, minimum and maximum.
+
+Agreement uses exact values: integers, rationals and native polynomial equality, never printed text. The driver checks the fresh, prepared and certified results of every trial, every verified certificate, every kernel and every worker response. A disagreement, or an error in any of these runs, makes the case invalid. Its timings then move to `invalid_timings` and get no medians. The run status becomes `invalid`, and the driver exits with status 1 after writing the report. A request that stops at its time budget, such as the dense sextic fourfold, is recorded as an outcome under `limited`, never as a timing.
+
+### Provenance
+
+- **Source:** the commit, the changed and untracked inputs under `native`, `engine`, `atlas`, `Makefile`, `requirements.txt` and the driver, and a digest of every such file. When the tree is dirty, the run also writes a patch and records its digest. Applying that patch to the commit reproduces the measured files.
+- **Binaries:** SHA-256 digests of the built native files and of every native or arithmetic library mapped into the process. The report also records whether `make -q` finds the kernel up to date, the compile and link commands that `make -n` reports, and the compiler version.
+- **Dependencies:** FLINT, GMP, MPFR and jsoncpp versions from `pkg-config`, and the FLINT, GMP and MPFR versions read from the loaded libraries.
+- **Machine and runtime:** the CPU, CPU affinity, frequency governor, memory and visible GPUs. It also records the compute policy, the backend that each value's native calls actually used, the FLINT thread count, the relevant environment variables and the load average at start and end.
+
+### Memory
+
+`process_peak_rss_kib_cumulative` is the peak resident size of the benchmark process after the case. It includes every earlier case and never decreases. `isolated_peak_rss_kib` is the peak (`VmHWM`) of a new process that runs the case once, and `isolated_baseline_rss_kib` is the same for a process that only loads the kernel. On Linux, `ru_maxrss` keeps the parent's peak across `fork` and `exec`, so the isolated processes read `VmHWM` instead.
+
+### Comparison with Singular
+
+The comparison is optional and needs `--singular PATH` or `Singular` on the `PATH`. Without the executable, or with `--singular none`, the comparison is recorded as skipped. Singular computes `std(jacob(f))` in `ring r = 0, (x0, ..., x{N-1}), dp` with `option(redSB)` and `option(redTail)`, which matches the Atlas `grevlex` order on the declared coordinates. The driver compares `vdim` with `J.length` and the size of `kbase` in one degree with the dimension of that piece. It parses `reduce(product, j)` into the Atlas coordinate ring and compares it with `J.element(product).representative` by exact equality. Each matched trial runs one Singular process and one fresh Atlas session. A disagreement makes the case invalid. Note that the Atlas preparation also decides smoothness and computes the Hilbert series, which `std` alone does not.

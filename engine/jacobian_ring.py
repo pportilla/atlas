@@ -15,6 +15,7 @@ from functools import cache, cached_property
 import json
 from time import perf_counter_ns
 from typing import NamedTuple
+import weakref
 
 from .native_library import _kernel
 from .polynomial import (InputError, LimitError, UnsupportedComputation, format_poly, integer_from_decimal, kernel_fraction,
@@ -27,6 +28,9 @@ OPERATION = "jacobian-ring"
 # The version of the saved request format; replay rejects any other.
 SCHEMA = 1
 _LISTING_LIMIT = 100000
+# Entries of one dense coordinate vector, as the native dense presentation budget
+# that operator matrices meet natively. A larger vector stays sparse.
+_DENSE_LIMIT = 16000000
 
 
 @cache
@@ -34,10 +38,12 @@ def _library():
     library = _kernel()
     if library is None or not hasattr(library, "atlas_jacobian_open"):
         raise RuntimeError("Build the Atlas computational kernel with make to use Jacobian rings.")
+    # A c_char_p result arrives as a copy, bytes, before the native reply buffer is reused.
     pointer, text = ctypes.c_void_p, ctypes.c_char_p
     for name, result, args in (("atlas_jacobian_open", pointer, (text,)),
                                ("atlas_jacobian_call", text, (pointer, text)),
                                ("atlas_jacobian_close", None, (pointer,)),
+                               ("atlas_jacobian_release", ctypes.c_int, (pointer, text)),
                                ("atlas_jacobian_error", text, ()),
                                ("atlas_jacobian_experiment", text, (text,)),
                                ("atlas_jacobian_verify", text, (text,))):
@@ -53,7 +59,10 @@ def _raise(error):
     if code == "unsupported":
         raise UnsupportedComputation(message)
     if code == "resource_exhausted":
-        raise LimitError(message)
+        # A refused budget also names its resource, operation, shape and limit.
+        exhausted = LimitError(message)
+        exhausted.details = error.get("details")
+        raise exhausted
     raise RuntimeError(message)
 
 
@@ -73,6 +82,9 @@ class _Context:
 
     Every call runs in a device scope of the ring's compute policy, so its
     modular ranks, echelon forms and determinants can use the device layer.
+    The handle is an opaque native token: after close() every call fails with
+    invalid_handle, and closing twice does nothing. A class or operator value
+    returns its native reference when it is finalized (see own).
     """
 
     __slots__ = ("_handle", "_library", "compute", "stages", "reasons")
@@ -100,10 +112,27 @@ class _Context:
             text = self._library.atlas_jacobian_call(self._handle, _encode(request))
         return _reply(text)
 
-    def __del__(self):
+    def own(self, value, kind, identifier):
+        """Give back the native reference that a reply handed to value once value is finalized.
+
+        kind is "class_ids" or "operator_ids". The release is queued natively
+        without waiting for a running call and applied by the next call on
+        this context; after close it does nothing.
+        """
         handle = getattr(self, "_handle", None)
+        if handle and identifier is not None:
+            release = weakref.finalize(value, self._library.atlas_jacobian_release, handle, _encode({kind: [identifier]}))
+            release.atexit = False
+
+    def close(self):
+        """Close the native context. Admitted calls finish first; later calls fail."""
+        handle = getattr(self, "_handle", None)
+        self._handle = None
         if handle:
             self._library.atlas_jacobian_close(handle)
+
+    def __del__(self):
+        self.close()
 
     def __copy__(self):
         return self
@@ -117,8 +146,9 @@ def experiment(request):
     return _reply(_library().atlas_jacobian_experiment(_encode(request)))
 
 
-def verify(certificate):
-    return _reply(_library().atlas_jacobian_verify(_encode({"certificate": certificate})))
+def verify(certificate, mode="conditional"):
+    """The native verdict on a certificate; mode "geometric" also rechecks the premises of its claim."""
+    return _reply(_library().atlas_jacobian_verify(_encode({"certificate": certificate, "mode": mode})))
 
 
 # ---------------------------------------------------------------------------
@@ -150,20 +180,25 @@ def _row_from_text(text, names):
 
 
 def _spec(spec, convert):
-    """Rewrite the polynomials of a class specification with convert."""
+    """Rewrite the polynomials of a class specification with convert.
+
+    Every key is kept, so the native schema sees and rejects an ambiguous specification.
+    """
     if not isinstance(spec, dict):
         raise InputError("A class specification must be an object.")
+    out = dict(spec)
     if "cycle" in spec:
         cycle = spec["cycle"]
-        if not isinstance(cycle, dict) or set(cycle) != {"equations", "cofactors"}:
-            raise InputError("A cycle specification gives its equations and cofactors.")
-        return {"cycle": {key: [convert(f) for f in cycle[key]] for key in ("equations", "cofactors")}}
+        if (not isinstance(cycle, dict) or set(cycle) != {"equations", "cofactors"}
+                or not all(isinstance(cycle[key], list) for key in cycle)):
+            raise InputError("A cycle specification gives its equations and cofactors as lists.")
+        out["cycle"] = {key: [convert(f) for f in cycle[key]] for key in ("equations", "cofactors")}
     if "combination" in spec:
         terms = spec["combination"]
-        if not isinstance(terms, list):
+        if not isinstance(terms, list) or not all(isinstance(t, list) and len(t) == 2 for t in terms):
             raise InputError("A combination lists [coefficient, class] pairs.")
-        return {"combination": [[c, _spec(s, convert)] for c, s in terms]}
-    return dict(spec)
+        out["combination"] = [[c, _spec(s, convert)] for c, s in terms]
+    return out
 
 
 def _fraction(text):
@@ -171,6 +206,9 @@ def _fraction(text):
 
 
 def _dense(sparse, length):
+    if length > _DENSE_LIMIT:
+        raise LimitError(f"This coordinate vector has {length} entries, above the dense presentation limit "
+                         f"{_DENSE_LIMIT}. The representative keeps the class in sparse form.")
     values = [Fraction(0) for _ in range(length)]
     for index, value in sparse:
         values[index] = _fraction(value)
@@ -415,9 +453,10 @@ class GradedPiece(_CohomologyValue):
     _workspace_label = "graded piece"
     _fields = _CohomologyValue._fields | {"degree", "dimension", "hodge_type", "basis"}
 
-    def __init__(self, ring, data):
+    def __init__(self, ring, data, step=None):
         self.jacobian_ring = ring
         self._data = data
+        self._step = step
 
     @property
     def degree(self):
@@ -438,10 +477,12 @@ class GradedPiece(_CohomologyValue):
         return tuple(_from_row(row, self._space) for row in rows)
 
     def _steps(self):
+        if self._step is not None:
+            return [deepcopy(self._step)]
         return [{"action": "piece", "degree": self.degree}]
 
     def _result(self):
-        return dict(self._data, type="graded-piece")
+        return _present(dict(self._data, type="graded-piece"), self.variables)
 
     def __repr__(self):
         kind = f" of type {self.hodge_type}" if self.hodge_type is not None else ""
@@ -451,9 +492,11 @@ class GradedPiece(_CohomologyValue):
 class JacobianElement(_CohomologyValue):
     _workspace_label = "Jacobian class"
     _fields = _CohomologyValue._fields | {"degree", "coordinates", "representative", "hodge_type",
-                                          "socle_coefficient", "piece", "is_zero", "certificate"}
+                                          "socle_coefficient", "piece", "is_zero", "certificate", "provenance"}
 
     def __init__(self, ring, data, step):
+        # A native element record. step is the request that reproduces the class,
+        # or None to write it from the canonical representative and degree.
         self.jacobian_ring = ring
         self._data = data
         self._step = step
@@ -496,15 +539,21 @@ class JacobianElement(_CohomologyValue):
     def certificate(self):
         return deepcopy(self._data.get("certificate"))
 
+    @property
+    def provenance(self):
+        """Where the class came from when an operation produced it, such as a kernel vector; otherwise None."""
+        return _present(deepcopy(self._data.get("provenance")), self.variables)
+
     def piece(self):
         return self.jacobian_ring.piece(self.degree)
 
     def _steps(self):
+        if self._step is None:
+            return [{"action": "element", "polynomial": self._text, "degree": self.degree}]
         return [deepcopy(self._step)]
 
     def _result(self):
-        names = self.variables
-        return dict(self._data, representative=_text(self._data["representative"], names), type="jacobian-element")
+        return _present(dict(self._data, type="jacobian-element"), self.variables)
 
     @property
     def _row(self):
@@ -607,13 +656,24 @@ class JacobianElement(_CohomologyValue):
 class GradedOperator(_CohomologyValue):
     _workspace_label = "multiplication map"
     _fields = _CohomologyValue._fields | {"source_degree", "target_degree", "shape", "nonzeros", "multiplier",
-                                          "source_type", "target_type", "rank", "nullity", "kernel", "matrix",
-                                          "rank_certificate", "kernel_certificate", "evidence"}
+                                          "multiplier_degree", "source_type", "target_type", "rank", "nullity",
+                                          "kernel", "matrix", "rank_certificate", "kernel_certificate", "evidence"}
 
-    def __init__(self, ring, data, multiplier_text):
+    def __init__(self, ring, data, step):
+        # step is the multiplication request with expression text, including a declared degree.
         self.jacobian_ring = ring
         self._data = data
-        self._multiplier_text = multiplier_text
+        self._step = step
+        # (action, options, native result) of each evidence request on this operator, in order.
+        self._evidence = []
+        ring._context.own(self, "operator_ids", data.get("operator"))
+
+    @classmethod
+    def _make(cls, ring, request, step):
+        data, elapsed = _timed(ring._context, **request)
+        value = cls(ring, data, step)
+        value._timing = (elapsed, "multiplication")
+        return value
 
     @property
     def source_degree(self):
@@ -636,6 +696,11 @@ class GradedOperator(_CohomologyValue):
         return _from_row(self._data["multiplier"], self._space)
 
     @property
+    def multiplier_degree(self):
+        """The degree of the multiplier: its declared degree, kept when it reduces to zero, or 0 for an untyped zero."""
+        return self._data["multiplier_degree"]
+
+    @property
     def source_type(self):
         return _hodge(self._data["source_type"])
 
@@ -643,11 +708,24 @@ class GradedOperator(_CohomologyValue):
     def target_type(self):
         return _hodge(self._data["target_type"])
 
+    def _operator_call(self, action, **options):
+        """One evidence request on this operator, made once per action and options and kept for its record."""
+        for logged, logged_options, data in self._evidence:
+            if logged == action and logged_options == options:
+                return data
+        data = self.jacobian_ring._context(action=action, operator=self._data["operator"], **options)
+        self._evidence.append((action, options, data))
+        return data
+
     def _rank(self, **options):
-        return self.jacobian_ring._context(action="operator_rank", operator=self._data["operator"], **options)
+        return self._operator_call("operator_rank", **options)
 
     @cached_property
     def _rank_data(self):
+        # Every rank reply states the rank, nullity and evidence, so one already received serves.
+        for action, _, data in self._evidence:
+            if action == "operator_rank":
+                return data
         return self._rank()
 
     @property
@@ -665,16 +743,17 @@ class GradedOperator(_CohomologyValue):
 
     @cached_property
     def _kernel_data(self):
-        return self._rank(kernel=True, certificate=True)
+        return self._rank(kernel=True, certificate=True, elements=True)
 
     @cached_property
     def kernel(self):
-        """A basis of the kernel as classes of the source degree, with identity coordinates off the pivots."""
+        """A basis of the kernel as classes of the source degree, with identity coordinates off the pivots.
+
+        One native reply carries the checked kernel and a class record for each vector, so no further
+        request runs per vector.
+        """
         ring = self.jacobian_ring
-        values = []
-        for row in self._kernel_data["kernel_representatives"]:
-            values.append(ring.element(_from_row(row, self._space), degree=self.source_degree))
-        return tuple(values)
+        return tuple(JacobianElement(ring, record, None) for record in self._kernel_data["kernel_elements"])
 
     @property
     def kernel_certificate(self):
@@ -687,7 +766,8 @@ class GradedOperator(_CohomologyValue):
     @cached_property
     def matrix(self):
         """The rows of the matrix in the standard monomial bases of the source and target pieces."""
-        data = self.jacobian_ring._context(action="operator_matrix", operator=self._data["operator"])
+        # The native side refuses a shape above its dense presentation limit before sending any entry.
+        data = self._operator_call("operator_matrix", dense=True)
         rows = [[Fraction(0) for _ in range(data["columns"])] for _ in range(data["rows"])]
         for j, column in enumerate(data["entries"]):
             for i, value in column:
@@ -695,12 +775,23 @@ class GradedOperator(_CohomologyValue):
         return tuple(map(tuple, rows))
 
     def _steps(self):
-        return [{"action": "multiplication", "polynomial": self._multiplier_text, "source_degree": self.source_degree}]
+        # Operator 0 is the one built by the first step of this record.
+        evidence = [{"action": action, "operator": 0, **options} for action, options, _ in self._evidence]
+        return [deepcopy(self._step), *evidence]
 
     def _result(self):
-        data = dict(self._data, multiplier=_text(self._data["multiplier"], self.variables), type="graded-operator")
+        names = self.variables
+        data = dict(self._data, multiplier=_text(self._data["multiplier"], names), type="graded-operator",
+                    hypersurface=_text(self.jacobian_ring._summary["polynomial"], names))
         data.pop("operator")
+        data["evidence_steps"] = [{"request": request, "result": _present(result, names)}
+                                  for request, (_, _, result) in zip(self._steps()[1:], self._evidence)]
         return data
+
+    @property
+    def _record(self):
+        # A fresh view on every read: it lists the evidence requested so far and computes nothing.
+        return _CohomologyValue._record.func(self)
 
     def __repr__(self):
         rows, columns = self.shape
@@ -719,6 +810,7 @@ class AlgebraicClass(_CohomologyValue):
     def __init__(self, ring, data):
         self.jacobian_ring = ring
         self._data = data
+        ring._context.own(self, "class_ids", data.get("class"))
 
     @classmethod
     def _make(cls, ring, spec):
@@ -949,13 +1041,26 @@ class ClassRelations(_CohomologyValue):
 
 
 class CertificateCheck(NamedTuple):
+    """The native verdict on a certificate and the scope of the claim it establishes.
+
+    valid: the certificate is well formed and its identity holds.
+    status: "invalid", "conditional" (the identity holds; some premise was not checked),
+    "established" (the identity holds and every premise was checked) or "premise_failed".
+    established: whether the complete claim, with its geometric premises, was established.
+    scope: the claim, field, convention, mode and the checks that ran.
+    hypotheses: each premise, with the subject it concerns and its status.
+    """
     valid: bool
     kind: str
     reason: str | None
+    status: str = "invalid"
+    established: bool = False
+    scope: dict | None = None
+    hypotheses: tuple = ()
 
     def session_attribute(self, name):
         if name in self._fields:
-            return getattr(self, name)
+            return deepcopy(getattr(self, name))
         raise AttributeError(f"A certificate check has no Atlas field {name!r}.")
 
     def __bool__(self):
@@ -1003,15 +1108,18 @@ def multiplication_map(ring, multiplier, source_degree):
     """
     ring = _ring_of(ring)
     if isinstance(multiplier, JacobianElement):
-        multiplier = ring._require(multiplier, JacobianElement).representative
-    value = _polynomial(multiplier, ring._space)
+        # A class carries its degree, which stays declared when its representative is zero.
+        element = ring._require(multiplier, JacobianElement)
+        text, row, degree = element._text, element._row, element.degree
+    else:
+        value = _polynomial(multiplier, ring._space)
+        text, row, degree = str(value), _row(value, ring._space), None
     if type(source_degree) is not int:
         raise TypeError("source_degree must be an integer.")
-    data, elapsed = _timed(ring._context, action="multiplication", polynomial=_row(value, ring._space),
-                           source_degree=source_degree)
-    operator = GradedOperator(ring, data, str(value))
-    operator._timing = (elapsed, "multiplication")
-    return operator
+    step = {"action": "multiplication", "polynomial": text, "source_degree": source_degree}
+    if degree is not None:
+        step["degree"] = degree
+    return GradedOperator._make(ring, dict(step, polynomial=row), step)
 
 
 def _rows(values, space, label):
@@ -1090,14 +1198,16 @@ def class_relations(classes, *, certificate=False):
     return value
 
 
-def verify_certificate(certificate):
-    """Return whether a rank, kernel, membership, intersection or relation certificate passes its exact check.
+def verify_certificate(certificate, *, geometric=False):
+    """Return the exact check of a certificate: whether its identity holds and which premises of its claim were checked.
 
     >>> x, y, z, w = coordinates("x", "y", "z", "w")
     >>> J = jacobian_ring(x*y + z*w)
     >>> L = complete_intersection_cycle(J, [x, z], [y, w])
     >>> N = intersection_number(L, J.polarization, certificate=True)
-    >>> print(N.value, verify_certificate(N.certificate).valid)  # 1 True
+    >>> C = verify_certificate(N.certificate)
+    >>> print(N.value, C.valid, C.status, C.established)  # 1 True conditional False
+    >>> print(verify_certificate(N.certificate, geometric=True).status)  # established
 
     Docs: docs/reference/cohomology.md#check-a-certificate
     """
@@ -1108,8 +1218,11 @@ def verify_certificate(certificate):
             raise ValueError("Pass a certificate record or its JSON text.") from exc
     if not isinstance(certificate, dict):
         raise TypeError("Pass a certificate record, such as N.certificate or M.rank_certificate.")
-    data = verify(certificate)
-    return CertificateCheck(data["valid"], data["kind"], data.get("reason"))
+    if type(geometric) is not bool:
+        raise ValueError("geometric must be True or False.")
+    data = verify(certificate, "geometric" if geometric else "conditional")
+    return CertificateCheck(data["valid"], data["kind"], data.get("reason"), data["status"], data["established"],
+                            data["scope"], tuple(data["hypotheses"]))
 
 
 def bindings():
@@ -1121,33 +1234,97 @@ def bindings():
 # ---------------------------------------------------------------------------
 # The algebra request protocol: CLI, HTTP, worker and saved-record replay.
 
-_STEP_POLYNOMIALS = ("polynomial",)
+# The structural type of a step field. Python checks only these shapes; the
+# kernel decides degrees, homogeneity, membership and whether a reference exists.
+_INTEGER, _COUNT, _BOOLEAN, _TEXT, _TEXTS, _INTEGERS, _TERMS, _SPEC, _SPECS = (
+    "an integer", "a nonnegative integer", "true or false", "a polynomial string", "an array of polynomial strings",
+    "an array of integers", "a nonempty array of [coefficient, polynomial] pairs", "a class specification",
+    "a nonempty array of class specifications")
+
+# The required and optional fields of each action. An operator is named by its
+# position among the multiplication steps of the same request, counted from 0.
+_ACTIONS = {
+    "summary": ({}, {}),
+    "piece": ({"degree": _INTEGER}, {"basis": _BOOLEAN, "limit": _COUNT}),
+    "element": ({}, {"polynomial": _TEXT, "factors": _TEXTS, "factor_degrees": _INTEGERS, "combination": _TERMS,
+                     "degree": _INTEGER, "certificate": _BOOLEAN}),
+    "basis": ({}, {}),
+    "multiplication": ({"polynomial": _TEXT, "source_degree": _INTEGER}, {"degree": _INTEGER}),
+    "operator_rank": ({"operator": _COUNT}, {"kernel": _BOOLEAN, "certificate": _BOOLEAN, "elements": _BOOLEAN,
+                                             "limit": _COUNT}),
+    "operator_matrix": ({"operator": _COUNT}, {"limit": _COUNT, "dense": _BOOLEAN}),
+    "class": ({"spec": _SPEC}, {"polynomials": _BOOLEAN}),
+    "intersection": ({"left": _SPEC, "right": _SPEC}, {"certificate": _BOOLEAN}),
+    "relations": ({"classes": _SPECS}, {"certificate": _BOOLEAN}),
+    "hessian": ({}, {"polynomial": _BOOLEAN}),
+}
+# Steps that build one session value, and the evidence steps that act on an operator.
+_VALUE_ACTIONS = ("summary", "piece", "element", "multiplication", "class", "intersection", "relations")
+_EVIDENCE_ACTIONS = ("operator_rank", "operator_matrix")
+# The native reply when a time budget ends; as in a native experiment, it stops the later steps.
+_EXPIRED = "The time allowed for the computation is over."
+
+
+def _coefficient(value):
+    return isinstance(value, str) or type(value) is int
+
+
+def _has_shape(value, kind):
+    if kind == _INTEGER:
+        return type(value) is int
+    if kind == _COUNT:
+        return type(value) is int and value >= 0
+    if kind == _BOOLEAN:
+        return type(value) is bool
+    if kind == _TEXT:
+        return isinstance(value, str)
+    if kind == _TEXTS:
+        return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    if kind == _INTEGERS:
+        return isinstance(value, list) and all(type(item) is int for item in value)
+    return (isinstance(value, list) and bool(value) and all(
+        isinstance(term, list) and len(term) == 2 and _coefficient(term[0]) and isinstance(term[1], str)
+        for term in value))
+
+
+def _check_spec(spec, where):
+    """Check the structure of a class specification: exactly one of cycle, polarization, combination or id."""
+    if not isinstance(spec, dict) or len(spec) != 1 or not set(spec) <= {"cycle", "polarization", "combination", "id"}:
+        raise InputError(f"{where}: a class specification has exactly one of cycle, polarization, combination or id.")
+    (key, value), = spec.items()
+    if key == "cycle":
+        if not (isinstance(value, dict) and set(value) == {"equations", "cofactors"}
+                and all(_has_shape(item, _TEXTS) for item in value.values())):
+            raise InputError(f"{where}: a cycle gives its equations and cofactors as arrays of polynomial strings.")
+    elif key == "polarization":
+        if value is not True:
+            raise InputError(f'{where}: write the polarization as {{"polarization": true}}.')
+    elif key == "combination":
+        if not (isinstance(value, list) and value and all(isinstance(term, list) and len(term) == 2 for term in value)):
+            raise InputError(f"{where}: a combination lists [coefficient, class] pairs.")
+        for coefficient, part in value:
+            if not _coefficient(coefficient):
+                raise InputError(f"{where}: write each coefficient of a combination as a rational string or an integer.")
+            _check_spec(part, where)
+    elif not _has_shape(value, _COUNT):
+        raise InputError(f'{where}: a class reference {{"id": k}} names the class that the request created k-th, '
+                         "counted from 0.")
 
 
 def _step_rows(step, names):
-    """Convert the expression strings of one protocol step to native rows."""
-    if not isinstance(step, dict) or not isinstance(step.get("action"), str):
-        raise InputError("Each step is an object with an action.")
-    converted = dict(step)
-    for key in _STEP_POLYNOMIALS:
-        if key in step:
-            converted[key] = _row_from_text(step[key], names)
-    if "factors" in step:
-        if not isinstance(step["factors"], list):
-            raise InputError("factors must be an array of polynomial strings.")
-        converted["factors"] = [_row_from_text(f, names) for f in step["factors"]]
-    if "combination" in step and step.get("action") == "element":
-        terms = step["combination"]
-        if not isinstance(terms, list) or not all(isinstance(t, list) and len(t) == 2 for t in terms):
-            raise InputError("An element combination lists [coefficient, polynomial] pairs.")
-        converted["combination"] = [[c, _row_from_text(f, names)] for c, f in terms]
+    """Convert the expression strings of one checked step to native rows; flags and references stay as they are."""
     convert = lambda text: _row_from_text(text, names)  # noqa: E731
+    converted = dict(step)
+    if step["action"] in ("element", "multiplication") and "polynomial" in step:
+        converted["polynomial"] = convert(step["polynomial"])
+    if "factors" in step:
+        converted["factors"] = [convert(f) for f in step["factors"]]
+    if "combination" in step:
+        converted["combination"] = [[c, convert(f)] for c, f in step["combination"]]
     for key in ("spec", "left", "right"):
         if key in step:
             converted[key] = _spec(step[key], convert)
     if "classes" in step:
-        if not isinstance(step["classes"], list):
-            raise InputError("classes must be an array of class specifications.")
         converted["classes"] = [_spec(s, convert) for s in step["classes"]]
     return converted
 
@@ -1161,7 +1338,7 @@ def _present(value, names):
                 # Certificates keep the native rows that verify_certificate reads.
                 out[key] = item
             elif key in ("polynomial", "representative", "multiplier", "determinant", "determinant_normal_form",
-                       "primitive_representative", "target") and isinstance(item, str):
+                       "primitive_representative", "target", "socle_monomial") and isinstance(item, str):
                 out[key] = _text(item, names)
             elif key in ("gradient", "basis", "kernel_representatives", "equations", "cofactors") and isinstance(item, list):
                 out[key] = [_text(row, names) if isinstance(row, str) else row for row in item]
@@ -1173,9 +1350,47 @@ def _present(value, names):
     return value
 
 
+def _present_step(action, outcome, names):
+    """Present one step outcome, {"result": ...} or {"error": ...}."""
+    if action == "basis" and "result" in outcome:
+        return {"result": [_text(row, names) for row in outcome["result"]]}
+    return _present(outcome, names)
+
+
 def check_steps(steps):
+    """Check each step against the structural schema of its action; the kernel checks the mathematics."""
     if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
         raise InputError("steps must be an array of action objects.")
+    for index, step in enumerate(steps):
+        action = step.get("action")
+        if not isinstance(action, str) or action not in _ACTIONS:
+            raise InputError(f"Step {index} needs an action: one of {', '.join(_ACTIONS)}.")
+        required, optional = _ACTIONS[action]
+        where = f"Step {index} ({action})"
+        for key, value in step.items():
+            kind = required.get(key, optional.get(key))
+            if key == "action":
+                continue
+            if kind is None:
+                fields = ", ".join([*required, *optional]) or "none"
+                raise InputError(f"{where} has no field {key!r}. Its fields: {fields}.")
+            if kind == _SPEC:
+                _check_spec(value, where)
+            elif kind == _SPECS:
+                if not isinstance(value, list) or not value:
+                    raise InputError(f"{where}: {key} must be {kind}.")
+                for spec in value:
+                    _check_spec(spec, where)
+            elif not _has_shape(value, kind):
+                raise InputError(f"{where}: {key} must be {kind}.")
+        for key in required:
+            if key not in step:
+                raise InputError(f"{where} needs {key}.")
+        if action == "element":
+            if len([key for key in ("polynomial", "factors", "combination") if key in step]) != 1:
+                raise InputError(f"{where} gives exactly one of polynomial, factors or combination.")
+            if "factor_degrees" in step and "factors" not in step:
+                raise InputError(f"{where}: factor_degrees goes with factors.")
     return steps
 
 
@@ -1184,53 +1399,207 @@ def handle(operation, ring, operands):
     names = ring["variables"]
     native = _native()
     variables = tuple(map(native.Symbol, names))
+    steps = operands["steps"]
     request = {"variables": len(names), "polynomial": native.row(variables, operands["polynomial"]),
-               "steps": [_step_rows(step, names) for step in operands["steps"]]}
+               "steps": [_step_rows(step, names) for step in steps]}
     if "seconds" in operands:
         request["seconds"] = operands["seconds"]
     data = experiment(request)
     return {"type": "jacobian-ring", "ring": ring, "summary": _present(data["summary"], names),
-            "steps": _present(data["steps"], names)}
+            "steps": [_present_step(step["action"], item, names) for step, item in zip(steps, data["steps"])]}
+
+
+class _Outcome(NamedTuple):
+    action: str
+    result: object = None
+    value: object = None
+    error: dict | None = None
+
+
+def _error(exc):
+    """The protocol error record of a step that failed, with the details of a refused budget."""
+    error = {"code": "internal_error", "message": str(exc)}
+    for kind, code in ((LimitError, "resource_exhausted"), (UnsupportedComputation, "unsupported"),
+                       (ValueError, "invalid_input")):
+        if isinstance(exc, kind):
+            error["code"] = code
+            break
+    details = getattr(exc, "details", None)
+    if details is not None:
+        error["details"] = details
+    return error
+
+
+class _Replay:
+    """Run the checked steps of one request in order on a fresh ring.
+
+    A reference names a value that an earlier step of the same request built:
+    operator k is the k-th multiplication step, and {"id": k} is the k-th class
+    that the request created. The ring's native context is new and only these
+    steps use it, so the kernel numbers the classes as a native experiment does.
+    """
+
+    def __init__(self, ring):
+        self.ring, self.operators = ring, []
+
+    def run(self, steps, rows):
+        outcomes = []
+        for step, native in zip(steps, rows):
+            try:
+                value, result = getattr(self, f"_{step['action']}")(step, native)
+            except (ValueError, RuntimeError) as exc:
+                outcomes.append(_Outcome(step["action"], error=_error(exc)))
+                if str(exc) == _EXPIRED:
+                    break
+                continue
+            outcomes.append(_Outcome(step["action"], result, value))
+        return outcomes
+
+    def _summary(self, step, native):
+        return self.ring, self.ring._context(**native)
+
+    _basis = _hessian = _summary
+
+    def _piece(self, step, native):
+        data = self.ring._context(**native)
+        return GradedPiece(self.ring, data, deepcopy(step)), data
+
+    def _element(self, step, native):
+        value = JacobianElement._make(self.ring, native, deepcopy(step))
+        return value, value._data
+
+    def _multiplication(self, step, native):
+        value = GradedOperator._make(self.ring, native, deepcopy(step))
+        result = dict(value._data, operator=len(self.operators))
+        self.operators.append(value)
+        return value, result
+
+    def _operator(self, step, native, action):
+        if step["operator"] >= len(self.operators):
+            raise InputError("Unknown operator.")
+        operator = self.operators[step["operator"]]
+        options = {key: item for key, item in native.items() if key not in ("action", "operator")}
+        return operator, operator._operator_call(action, **options)
+
+    def _operator_rank(self, step, native):
+        return self._operator(step, native, "operator_rank")
+
+    def _operator_matrix(self, step, native):
+        return self._operator(step, native, "operator_matrix")
+
+    def _class(self, step, native):
+        data, elapsed = _timed(self.ring._context, **native)
+        if not step.get("polynomials", True):
+            # Without its polynomials the reply is not a class value; later steps can still name the class.
+            return None, data
+        value = AlgebraicClass(self.ring, data)
+        value._timing = (elapsed, "class")
+        return value, data
+
+    def _intersection(self, step, native):
+        left = AlgebraicClass._make(self.ring, native["left"])
+        right = AlgebraicClass._make(self.ring, native["right"])
+        value = intersection_number(left, right, certificate=step.get("certificate", False))
+        return value, value._data
+
+    def _relations(self, step, native):
+        classes = [AlgebraicClass._make(self.ring, spec) for spec in native["classes"]]
+        value = class_relations(classes, certificate=step.get("certificate", False))
+        return value, value._data
+
+
+def _single_value(ring, steps, outcomes):
+    """The value of a request whose complete steps build one value, or None."""
+    if not steps:
+        return ring
+    if len(outcomes) != len(steps) or any(outcome.error is not None for outcome in outcomes):
+        return None
+    action = steps[0]["action"]
+    if action not in _VALUE_ACTIONS:
+        return None
+    for step in steps[1:]:
+        if action != "multiplication" or step["action"] not in _EVIDENCE_ACTIONS or step["operator"] != 0:
+            return None
+    return outcomes[0].value
 
 
 def replay(request):
-    """Restore the value of a jacobian-ring request in a fresh coordinate space."""
+    """Run a jacobian-ring request in a fresh coordinate space, every step in order.
+
+    A request whose steps build one value returns it: no steps give the ring, one
+    step its value, and a multiplication followed by operator_rank and
+    operator_matrix steps on operator 0 the operator with that evidence. Any other
+    request, or one with a failed step, returns a JacobianExperiment with one
+    result or error per step, as the command line reports them.
+    """
     from .algebra import _request
     from .session_algebra import polynomial
     checked = _request(request)
     names, operands = checked["ring"]["variables"], checked["operands"]
+    steps = operands["steps"]
+    rows = [_step_rows(step, names) for step in steps]
     space = _CoordinateSpace.named(names)
     ring = jacobian_ring(polynomial(operands["polynomial"], ring=space), seconds=operands.get("seconds"),
                          compute=checked.get("compute", "auto"))
-    value = ring
-    for step in operands["steps"]:
-        value = _replay_step(ring, step, names)
-    return value
+    outcomes, elapsed = _timed(_Replay(ring).run, steps=steps, rows=rows)
+    value = _single_value(ring, steps, outcomes)
+    if value is not None:
+        return value
+    result = JacobianExperiment(ring, checked, outcomes)
+    result._timing = (elapsed, "experiment")
+    return result
 
 
-def _replay_step(ring, step, names):
-    space = ring._space
-    action = step.get("action")
-    convert = lambda text: _row_from_text(text, names)  # noqa: E731
-    read = lambda text: _from_row(_row_from_text(text, names), space)  # noqa: E731
-    if action == "summary":
-        return ring
-    if action == "piece":
-        return ring.piece(step["degree"])
-    if action == "element":
-        converted = _step_rows(step, names)
-        converted.pop("action")
-        text = deepcopy(step)
-        return JacobianElement._make(ring, dict(converted, action="element"), text)
-    if action == "multiplication":
-        return multiplication_map(ring, read(step["polynomial"]), step["source_degree"])
-    if action == "class":
-        return AlgebraicClass._make(ring, _spec(step["spec"], convert))
-    if action == "intersection":
-        left = AlgebraicClass._make(ring, _spec(step["left"], convert))
-        right = AlgebraicClass._make(ring, _spec(step["right"], convert))
-        return intersection_number(left, right, certificate=bool(step.get("certificate", False)))
-    if action == "relations":
-        classes = [AlgebraicClass._make(ring, _spec(s, convert)) for s in step["classes"]]
-        return class_relations(classes, certificate=bool(step.get("certificate", False)))
-    raise InputError(f"The {action!r} step has no session value to restore; run it with ./atlas algebra jacobian-ring.")
+class JacobianExperiment(_CohomologyValue):
+    """The results of the steps of a replayed jacobian-ring request, in order, with the values they built."""
+    _workspace_label = "Jacobian ring experiment"
+    _fields = _CohomologyValue._fields | {"summary", "steps", "values", "complete"}
+
+    def __init__(self, ring, request, outcomes):
+        self.jacobian_ring = ring
+        self._request = request
+        self._outcomes = tuple(outcomes)
+
+    @property
+    def summary(self):
+        return _present(deepcopy(self.jacobian_ring._summary), self.variables)
+
+    @cached_property
+    def _presented(self):
+        names = self.variables
+        return tuple(_present_step(o.action, {"result": o.result} if o.error is None else {"error": o.error}, names)
+                     for o in self._outcomes)
+
+    @property
+    def steps(self):
+        """One record per step that ran, {"result": ...} or {"error": {"code", "message"}}, as at the command line."""
+        return deepcopy(self._presented)
+
+    @property
+    def values(self):
+        """The value that each step that ran built or acted on; None for a failed step or one without a value."""
+        return tuple(outcome.value for outcome in self._outcomes)
+
+    @property
+    def complete(self):
+        """Whether every step ran and succeeded."""
+        return (len(self._outcomes) == len(self._request["operands"]["steps"])
+                and all(outcome.error is None for outcome in self._outcomes))
+
+    def _steps(self):
+        return deepcopy(self._request["operands"]["steps"])
+
+    @cached_property
+    def _record(self):
+        # A snapshot of the run: the request and the result of every step as it ran.
+        from .algebra_replay import make_replay
+        request = self._request
+        result = {"type": "jacobian-ring", "ring": dict(request["ring"]), "summary": self.summary,
+                  "steps": list(self.steps)}
+        return {"status": "ok", "operation": OPERATION, "result": result, "execution": _execution(*self._timing),
+                "replay": make_replay(request, request["operands"])}
+
+    def __repr__(self):
+        failed = [outcome for outcome in self._outcomes if outcome.error is not None]
+        return (f"jacobian-ring experiment on {self.jacobian_ring.equation} = 0: {len(self._outcomes)} of "
+                f"{len(self._request['operands']['steps'])} steps ran, {len(failed)} failed")

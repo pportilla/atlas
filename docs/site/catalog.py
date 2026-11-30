@@ -335,7 +335,8 @@ _GROUPS = {
              example("Refuse smoothness for a singular hypersurface", "jacobian_ring",
                      "singular_and_invalid_hypersurfaces"))),
         "multiplication_map": Entry(
-            (native("Columns of a multiplication map", "jacobian_ring", "    Operator& multiplication(const QP& factor, long source) {"),
+            (native("Columns of a multiplication map", "jacobian_ring",
+                    "    Operator& multiplication(const QP& factor, long source, const Json::Value& declared) {"),
              native("Certified rank by a minor and a factorization", "jacobian_ring",
                     "RankData analyze(const Matrix& A, bool exact = true) {")),
             (example("Reproduce the ranks of the split-diagonal planes", "jacobian_ring",
@@ -362,7 +363,8 @@ _GROUPS = {
             (example("Find the relation among three planes of the cubic fourfold", "jacobian_ring",
                      "cubic_fourfold_plane_relation"),)),
         "verify_certificate": Entry(
-            (native("Independent certificate checks", "jacobian_ring", "Json::Value verify(const Json::Value& c) {"),),
+            (native("Independent certificate checks", "jacobian_ring",
+                    "Json::Value verify(const Json::Value& c, bool geometric) {"),),
             (example("Reject tampered membership and intersection certificates", "jacobian_ring",
                      "tampered_certificates_fail"),)),
     },

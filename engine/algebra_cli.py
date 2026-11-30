@@ -208,7 +208,8 @@ def register_parser(subparsers):
             parser.add_argument("--seconds", type=float, help="time budget for the native computation")
             parser.add_argument("--schema", type=int, help="version of the request format (default 1)")
             parser.epilog = ("Steps run in order on one prepared hypersurface. Classes created by earlier steps are\n"
-                             "numbered from 0 and can be named as {\"id\": k}.\n\n"
+                             "numbered from 0 and can be named as {\"id\": k}; the map of the k-th multiplication\n"
+                             "step is \"operator\": k. Actions and their fields: docs/reference/cohomology.md\n\n"
                              "Example\n  ./atlas algebra jacobian-ring --vars x,y,z,w --poly 'x*y+z*w' "
                              "--step '{\"action\":\"intersection\",\"left\":{\"cycle\":{\"equations\":[\"x\",\"z\"],"
                              "\"cofactors\":[\"y\",\"w\"]}},\"right\":{\"polarization\":true}}'")

@@ -6,7 +6,7 @@ from math import isfinite
 from pathlib import Path
 
 from .exact_json import result_json
-from .jacobian_ring import _CohomologyValue, bindings as cohomology_bindings
+from .jacobian_ring import CertificateCheck, _CohomologyValue, bindings as cohomology_bindings
 from .matrix_algebra import matrix_analysis
 from .modular_batch import modular_arithmetic
 from .polynomial import rational_text
@@ -30,6 +30,8 @@ def json_value(value):
         return value.result
     if isinstance(value, _CohomologyValue):
         return json_value(value.result)
+    if isinstance(value, CertificateCheck):
+        return json_value(value._asdict())
     if isinstance(value, Polynomial):
         return str(value)
     if isinstance(value, Fraction):
