@@ -1,0 +1,3494 @@
+{
+ "protocol": 2,
+ "started": "2026-11-30T11:14:25.013995+00:00",
+ "command": [
+  "/usr/bin/python3",
+  "benchmarks/jacobian_ring.py",
+  "--trials",
+  "5"
+ ],
+ "source": {
+  "revision": "5f0112a96e4c1b177401bc43836c3fc2d0a45854",
+  "branch": "followup-release",
+  "source_paths": [
+   "native",
+   "engine",
+   "atlas",
+   "Makefile",
+   "requirements.txt",
+   "benchmarks/jacobian_ring.py"
+  ],
+  "dirty": false,
+  "changed": [],
+  "untracked_inputs": [],
+  "patch_sha256": null,
+  "patch_bytes": 0,
+  "working_tree_sha256": "7645e05c5a31d19ade03ced352533c6ab0e7a8ff0b76de7319daa4a54484439e",
+  "working_tree_digest": "sha256 over the sorted lines '<path>\\0<sha256 of content>\\n' of every tracked and untracked, non-ignored file under source_paths",
+  "changes_outside_source_paths": false,
+  "reproduce": "git checkout <revision>"
+ },
+ "binaries": {
+  "kernel": "native/build/libgroebner.so",
+  "kernel_sha256": "f47338c7d26d0003b8d3cae62a74ffe82f896c9e6b1b467526f2f5727de00512",
+  "kernel_up_to_date": true,
+  "kernel_up_to_date_check": "make -q -C native -f groebner.mk build/libgroebner.so",
+  "built_files": {
+   "_atlas_ideal.abi3.so": {
+    "sha256": "47036f97df542d1624186f32071f9e15562fbf319ed6bfa1d5802a5c491040b5",
+    "bytes": 49864,
+    "modified": "2026-11-30T11:14:22.711507+00:00"
+   },
+   "bench_point_jet": {
+    "sha256": "76e1c115b807e7e029bfbec17af2e401d3fd105f96fba89d8dbc9cc1c636652e",
+    "bytes": 70968,
+    "modified": "2026-11-30T10:59:17.380041+00:00"
+   },
+   "face_gb": {
+    "sha256": "bce506501f0f9746f56f4c83eb88a9400e6518878c566f272eeaf378ec1dff3e",
+    "bytes": 34088,
+    "modified": "2026-11-30T09:16:41.500141+00:00"
+   },
+   "graph_verify": {
+    "sha256": "0f874a8b18636a9e49789687a3d12a5d34bf29ec4633e2ee3694b1d69b745d6a",
+    "bytes": 15976,
+    "modified": "2026-11-30T11:14:22.105378+00:00"
+   },
+   "ideal_power": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "ideal_product": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "ideal_sum": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "jung": {
+    "sha256": "846ca24b0a5ef49d45bb44e2733ed0234ed20328e71fc387dfe9ca9f83ee6b43",
+    "bytes": 518416,
+    "modified": "2026-11-30T09:17:09.429726+00:00"
+   },
+   "libchain.so": {
+    "sha256": "e46433e694eb566c887149ae290b77c8676ae35c41a06ac6c302b2a496e89140",
+    "bytes": 105640,
+    "modified": "2026-11-30T09:16:45.227345+00:00"
+   },
+   "libface_gb.so": {
+    "sha256": "550056e2b8d1e2351f16da549d667379ccd7aeafb461b1eeda9067286e2536fd",
+    "bytes": 33392,
+    "modified": "2026-11-30T09:16:42.925550+00:00"
+   },
+   "libgroebner.so": {
+    "sha256": "f47338c7d26d0003b8d3cae62a74ffe82f896c9e6b1b467526f2f5727de00512",
+    "bytes": 11345320,
+    "modified": "2026-11-30T11:14:21.934917+00:00"
+   },
+   "libjung.so": {
+    "sha256": "ab95918f8cf93e4614355a4cec0c23f5b9fabfa310fedb557259a812f55a45ab",
+    "bytes": 518032,
+    "modified": "2026-11-30T09:17:08.868178+00:00"
+   },
+   "libnewton_fan.so": {
+    "sha256": "f94440b2268163f86df2ef466e2a3d426b82935cfbf76893d6711a2ce5d6249c",
+    "bytes": 173320,
+    "modified": "2026-11-30T09:16:56.806737+00:00"
+   },
+   "libplane.so": {
+    "sha256": "6b674aa0e0af5e8e257af3ac99e9763c4c211f00e90a450f867a3273058a676e",
+    "bytes": 435944,
+    "modified": "2026-11-30T09:17:03.770563+00:00"
+   },
+   "libresolution.so": {
+    "sha256": "35d58f7fe582d6f330d8305f4e0f0729fa4e6dc5bcced7746ee0f169c62fae0f",
+    "bytes": 134128,
+    "modified": "2026-11-30T09:16:49.493515+00:00"
+   },
+   "libsmall_newton_fan.so": {
+    "sha256": "4b8beaf4f723c8b88f888949c659b2a409366cc93194c3f72034164a9d968e75",
+    "bytes": 128240,
+    "modified": "2026-11-30T09:16:53.512243+00:00"
+   },
+   "libzoo_search.so": {
+    "sha256": "cbd0a83c5706dc67d2490467f2bfe17586c44931066d199841f3ae0adbd1eaa0",
+    "bytes": 138808,
+    "modified": "2026-11-30T09:16:48.635167+00:00"
+   },
+   "local_algebra": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "localization": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "newton_fan": {
+    "sha256": "dea09b3001d716eedde26dae90f13a2428d9beffee944ac20fd05b0ae1a7188a",
+    "bytes": 173832,
+    "modified": "2026-11-30T09:16:52.350428+00:00"
+   },
+   "normalization": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "plane": {
+    "sha256": "1c0ea8bd8d7db0fd7911e3db2bd5cd32d77de330057d9b8d3124bedcffdaf9d4",
+    "bytes": 436392,
+    "modified": "2026-11-30T09:17:07.818523+00:00"
+   },
+   "primary_decomposition": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "quotient_ring": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "resolve_supervisor": {
+    "sha256": "bfe59ceb2d7678ab0d0b70a345d2ea650757ae68c4c41e53f078a93cedc0a29d",
+    "bytes": 43800,
+    "modified": "2026-11-30T09:16:41.695516+00:00"
+   },
+   "symbolic_power": {
+    "sha256": "a0053dc425f7845ab2c2362f7cfc142eaaaa7ab228d7d2c1a3feefb0afc9de39",
+    "bytes": 179264,
+    "modified": "2026-11-30T11:14:24.825398+00:00"
+   },
+   "test_ae_weighted_quotient": {
+    "sha256": "688495055e5981ec000af48b3d02e3c05b199775b286731393cca154e316d5be",
+    "bytes": 28632,
+    "modified": "2026-11-30T10:59:28.191500+00:00"
+   },
+   "test_chart_expr": {
+    "sha256": "39a0cfa6bf1a29079b379179c1f0d98f5199d87e29326bac037a28a136bac74d",
+    "bytes": 132928,
+    "modified": "2026-11-30T10:59:31.559123+00:00"
+   },
+   "test_f4_trace": {
+    "sha256": "955496409468d84dfd61f838a6756775600fcb9b71f7997394c3f5a5e25ed4fc",
+    "bytes": 81440,
+    "modified": "2026-11-30T10:59:26.705908+00:00"
+   },
+   "test_finite_locus": {
+    "sha256": "657a2376ffdc887a4dc2616d66f2048a5221404d333dbe3dc66585f7d6ce004e",
+    "bytes": 102760,
+    "modified": "2026-11-30T10:59:19.877728+00:00"
+   },
+   "test_groebner_verify": {
+    "sha256": "1c754954dc2d150ac0508c6cc1c343f7638ea5d69349695cefaff95c4d81ac74",
+    "bytes": 108392,
+    "modified": "2026-11-30T10:59:25.032126+00:00"
+   },
+   "test_jacobian_lifetime": {
+    "sha256": "66fb9903679b44a817b81cc4da86b26110577ae3f5300f8417b9a4af6ebb7be1",
+    "bytes": 94472,
+    "modified": "2026-11-30T10:59:34.095710+00:00"
+   },
+   "test_jacobian_resources": {
+    "sha256": "df3b66a8ecb68a0ed8cd5e11d52de37ea7b792191a0f382dd24d48321d7fc86c",
+    "bytes": 51424,
+    "modified": "2026-11-30T10:59:32.355416+00:00"
+   },
+   "test_local_dimension_graph": {
+    "sha256": "805c3a854fc7790f1b97da551ace5cd2f1a13288e5f34eb23f8efe080c2e677f",
+    "bytes": 31544,
+    "modified": "2026-11-30T10:59:27.450574+00:00"
+   },
+   "test_membership_certificate": {
+    "sha256": "56cca660ae922415a2b6a35c702f642ac90cd3a25c67b207aa2d485f82e0e890",
+    "bytes": 116336,
+    "modified": "2026-11-30T10:59:22.556015+00:00"
+   },
+   "test_point_jet": {
+    "sha256": "3030c804006790f0db3a9dc7ba18f529c079b9eb1d7efd1eb8d0bf7704318106",
+    "bytes": 152032,
+    "modified": "2026-11-30T10:59:15.644174+00:00"
+   },
+   "test_small_prime_rank": {
+    "sha256": "df7df777b44a75446405cb0fe089b415b852988d05414e40c7e6750473e644ff",
+    "bytes": 27032,
+    "modified": "2026-11-30T09:18:43.319257+00:00"
+   },
+   "toricfan": {
+    "sha256": "b5907860e69fa8b6899e4089e9ca63147fdcd8ed206219dadec4020b71242b4e",
+    "bytes": 36304,
+    "modified": "2026-11-30T09:16:41.340017+00:00"
+   },
+   "weighted": {
+    "sha256": "173d6bc45c7660b0623cee14229e4155a10605890c72ca7a668461c5f9b43721",
+    "bytes": 15968,
+    "modified": "2026-11-30T11:14:22.108896+00:00"
+   }
+  },
+  "loaded_libraries": {
+   "/home/pportilla/Desktop/github_repos/atlas/.claude/worktrees/native-core-integration/native/build/_atlas_ideal.abi3.so": {
+    "sha256": "47036f97df542d1624186f32071f9e15562fbf319ed6bfa1d5802a5c491040b5",
+    "bytes": 49864
+   },
+   "/home/pportilla/Desktop/github_repos/atlas/.claude/worktrees/native-core-integration/native/build/libgroebner.so": {
+    "sha256": "f47338c7d26d0003b8d3cae62a74ffe82f896c9e6b1b467526f2f5727de00512",
+    "bytes": 11345320
+   },
+   "/usr/lib/libflint.so.24.0.0": {
+    "sha256": "124ae660e81b4f19006c517a02120efe4c0f50d46ade04ad221b8c09f65a9b8b",
+    "bytes": 17473632
+   },
+   "/usr/lib/libgmp.so.10.5.0": {
+    "sha256": "0e263305fd34434c80b9af2ea34fc6131887418d8301e913b3220953dc9a6e49",
+    "bytes": 678528
+   },
+   "/usr/lib/libgmpxx.so.4.7.0": {
+    "sha256": "cd0f1e88085ab9e0011a668ca08c7d2f5e994da45261845513b48d0af1569bc5",
+    "bytes": 30760
+   },
+   "/usr/lib/libgomp.so.1.0.0": {
+    "sha256": "d6c6309ee83dbe9b50bf38342489799a4822ee22451677730ff5542aa74bdefc",
+    "bytes": 363560
+   },
+   "/usr/lib/libjsoncpp.so.27": {
+    "sha256": "dea8064ec318af63e0ee53880b54c5061c81ced71e1f5ac671566602dbef951c",
+    "bytes": 280688
+   },
+   "/usr/lib/libmpfr.so.6.2.2": {
+    "sha256": "90043d803c6c205aa842f3e79a54f7c6151ef98ea4964729915d2f9fc584ea25",
+    "bytes": 775744
+   },
+   "/usr/lib/libstdc++.so.6.0.36": {
+    "sha256": "f5fc7380f2ae46fa4053a64be04e7b98109f1066a4bbfff3c37042488aa0be0e",
+    "bytes": 2939928
+   }
+  },
+  "compile_command": "g++  -O3 -std=c++17 -Wall -Wextra -Wpedantic  -fPIC -MMD -MP -c jacobian_ring.cpp -o build/kernel/jacobian_ring.o",
+  "link_command": "g++ -shared -Wl,--no-undefined <126 object files> -o \"$output\"  -lflint -lmpfr -lgmp -ljsoncpp -lgmpxx -lgmp -pthread; \\",
+  "compile_command_source": "reconstructed when the report is written with make -n -B -C native -f groebner.mk build/kernel/jacobian_ring.o: the flags the current makefiles use, not a log of the build; compare kernel_sha256 and kernel_up_to_date",
+  "compiler": "g++",
+  "compiler_version": "g++ (GCC) 16.2.1 20260810",
+  "environment": {
+   "CXX": null,
+   "CXXFLAGS": null,
+   "CPPFLAGS": null,
+   "LDFLAGS": null,
+   "PKG_CONFIG_PATH": null
+  }
+ },
+ "dependencies": {
+  "pkg_config": {
+   "flint": "3.6.0",
+   "gmp": "6.3.0",
+   "mpfr": "4.2.2",
+   "jsoncpp": "1.9.8"
+  },
+  "runtime": {
+   "flint": "3.6.0",
+   "flint_threads": 1,
+   "gmp": "6.3.0",
+   "mpfr": "4.2.2"
+  }
+ },
+ "machine": {
+  "cpu": "13th Gen Intel(R) Core(TM) i7-1355U",
+  "logical_cpus": 12,
+  "affinity": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "scaling_governor": "powersave",
+  "boost": null,
+  "memory_kib": 32522668,
+  "platform": "Linux-6.18.63-3-MANJARO-x86_64-with-glibc2.44",
+  "python": {
+   "version": "3.14.10",
+   "implementation": "CPython",
+   "executable": "/usr/bin/python3"
+  },
+  "devices": {
+   "nvidia_smi": null,
+   "note": "no nvidia-smi; the compute policy and the execution records show which backend each case used"
+  },
+  "load_average_start": [
+   2.49365234375,
+   2.72900390625,
+   3.29052734375
+  ],
+  "load_average_end": [
+   7.18505859375,
+   3.9951171875,
+   3.6005859375
+  ]
+ },
+ "runtime": {
+  "compute": "cpu",
+  "threading": {
+   "flint_threads": 1,
+   "driver": "cases run one after another in one Python thread; scripts, workers, isolated memory runs and Singular run one child process at a time",
+   "affinity": "as recorded in machine.affinity; the driver sets none"
+  },
+  "environment": {},
+  "python_flags": {
+   "optimize": 0,
+   "dev_mode": false
+  },
+  "gc_enabled": true
+ },
+ "method": {
+  "categories": {
+   "startup": "Process start, imports and kernel load: `atlas run` of an empty script, and a Python process that imports the session and loads the native kernel. Measured once per run, not per case.",
+   "preparation": "`J = jacobian_ring(F)` alone in a new session whose coordinates are already declared: derivatives, the reduced basis of J_F, the smoothness test and the Hilbert series.",
+   "fresh": "A new session with declared coordinates prepares F and runs the case's setup and work statements.",
+   "prepared": "The same work statements again in that session, reusing the prepared ring and its setup classes.",
+   "certification_extra": "The case's certified statements (certificate=True) after the prepared work: the extra cost of the cofactor lift and its exact check.",
+   "verifier": "verify_certificate on one already computed certificate, per certificate expression.",
+   "kernel_certificate": "M.kernel_certificate on a new operator whose rank is known: the exact kernel and its certificate in the native module.",
+   "kernel_materialization": "M.kernel after M.kernel_certificate: wrapping the computed kernel vectors as session classes.",
+   "serialization": "The first .json of a value computed in the trial: its saved record, replay script and JSON text.",
+   "end_to_end_script": "`atlas run` of the case script (coordinates, preparation, setup, work and certified statements) in a new process, startup included.",
+   "end_to_end_worker": "One `jacobian-ring` algebra request through calculate_algebra with steps matching the session work: worker process start, parsing, one native experiment and the JSON reply.",
+   "end_to_end_worker_summary_only": "The same request with no steps: the worker prepares F and returns its summary only. Comparable with the historical worker column, not with the session columns."
+  },
+  "warm_up": "per case: one untimed trial of every in-process phase with all checks, one untimed end-to-end script and one untimed worker request (dense cases: in-process warm-up only); startup: one untimed empty script",
+  "trials": {
+   "default": 5,
+   "expensive": 1,
+   "singular": 5
+  },
+  "caches": "every fresh, preparation and kernel trial uses a new session and a new native context; prepared, certification, verifier and serialization timings reuse the session of the preceding fresh trial",
+  "agreement": "exact checks after the fresh, prepared and certified phases of every trial, on every verified certificate, on every kernel trial and on every worker response; a disagreement or failure makes the case invalid and the run exit with status 1",
+  "memory": "process_peak_rss_kib_cumulative is ru_maxrss of the benchmark process after the case: the peak since the process started, monotone and including every earlier case. isolated_peak_rss_kib is the peak resident size (VmHWM) of a new process that runs the case once (coordinates, preparation, setup, work and certified statements); compare it with isolated_baseline_rss_kib, a new process that only loads the kernel and declares coordinates",
+  "seed": 1
+ },
+ "isolated_baseline_rss_kib": {
+  "max_rss_kib": 44232,
+  "source": "VmHWM in /proc/self/status",
+  "seconds": 0.0,
+  "status": "measured"
+ },
+ "sustained_session_accounting": {
+  "status": "measured",
+  "workload": "5000 maps x: R_4 -> R_5 of x^4+y^4+z^4+w^4, each ranked and dropped, with one map y: R_4 -> R_5 kept live",
+  "iterations": 5000,
+  "seconds": 1.3417302810012188,
+  "samples": [
+   {
+    "iteration": 500,
+    "operators_live": 1,
+    "operators_issued": 501,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 1000,
+    "operators_live": 1,
+    "operators_issued": 1001,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 1500,
+    "operators_live": 1,
+    "operators_issued": 1501,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 2000,
+    "operators_live": 1,
+    "operators_issued": 2001,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 2500,
+    "operators_live": 1,
+    "operators_issued": 2501,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 3000,
+    "operators_live": 1,
+    "operators_issued": 3001,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 3500,
+    "operators_live": 1,
+    "operators_issued": 3501,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 4000,
+    "operators_live": 1,
+    "operators_issued": 4001,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 4500,
+    "operators_live": 1,
+    "operators_issued": 4501,
+    "retained_bytes": 2328
+   },
+   {
+    "iteration": 5000,
+    "operators_live": 1,
+    "operators_issued": 5001,
+    "retained_bytes": 2328
+   }
+  ],
+  "max_operators_live": 1,
+  "max_retained_bytes": 2328,
+  "final": {
+   "operators": {
+    "bytes": 2328,
+    "destroyed": 5000,
+    "issued": 5001,
+    "limit": 4096,
+    "live": 1,
+    "rank_caches": {
+     "bytes": 1040,
+     "count": 1,
+     "refused": 0
+    }
+   },
+   "classes": {
+    "bytes": 0,
+    "destroyed": 0,
+    "issued": 0,
+    "limit": 65536,
+    "live": 0,
+    "temporaries_released": 0
+   },
+   "retained_bytes": 2328,
+   "byte_limit": 1073741824
+  },
+  "survivor_rank": 13,
+  "ranks": [
+   13
+  ],
+  "bounded": true
+ },
+ "cases": [
+  {
+   "name": "quadric-rulings",
+   "trials": 5,
+   "workload": {
+    "variables": 4,
+    "polynomial": "x0*x1 + x2*x3",
+    "declare": "x0, x1, x2, x3 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\")\n",
+    "prepare": "J = jacobian_ring(x0*x1 + x2*x3, compute=\"cpu\")\n",
+    "setup": "",
+    "work": "L1 = complete_intersection_cycle(J, [x0, x2], [x1, x3])\nL2 = complete_intersection_cycle(J, [x0, x3], [x1, x2])\nN = intersection_number(L1, L2)\nC = intersection_number(L1, L2, certificate=True)\n",
+    "certified": null,
+    "reference": null,
+    "verify": [
+     "C.certificate"
+    ],
+    "serialize": [
+     "N",
+     "C"
+    ],
+    "kernel": null,
+    "checks": [
+     "N.value",
+     "C.value"
+    ],
+    "worker_checks": [
+     "steps[2].value",
+     "steps[3].value",
+     "steps[3].certificate"
+    ],
+    "singular": null,
+    "expensive": false,
+    "sha256": "15b8035959c851a176a30db65a10959060d6789a96779c00de5d7ae1c12ce8ff"
+   },
+   "execution": {
+    "N": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0*x1 + x2*x3",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0",
+          "x2"
+         ],
+         "cofactors": [
+          "x1",
+          "x3"
+         ]
+        }
+       }
+      },
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0",
+          "x3"
+         ],
+         "cofactors": [
+          "x1",
+          "x2"
+         ]
+        }
+       }
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 1
+       },
+       "certificate": false
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 1
+       },
+       "certificate": true
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 15988,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 1.759
+   },
+   "serialized_bytes": {
+    "N": 4264,
+    "C": 7391
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 46252,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.0019174200006091269,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 48176,
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular comparison is defined for this case"
+   },
+   "not_measured": {
+    "certification_extra": "the case has no separate certified statements",
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.00038922600106161553,
+     0.0003831849990092451,
+     0.0004088789992238162,
+     0.00036448399987421,
+     0.0003742680000868859
+    ],
+    "fresh": [
+     0.001063198998963344,
+     0.0010743029997684062,
+     0.0010454650000610854,
+     0.0010337000003346475,
+     0.0010631840013957117
+    ],
+    "prepared": [
+     0.0006742250006936956,
+     0.0006512729996757116,
+     0.0006489259994850727,
+     0.0006450170003517997,
+     0.0006934769990039058
+    ],
+    "verifier": {
+     "C.certificate": [
+      0.0002034980007010745,
+      0.00019831600002362393,
+      0.00019755900029849727,
+      0.00020235500051057898,
+      0.00020420100008777808
+     ]
+    },
+    "serialization": {
+     "N": [
+      0.00021608800125250127,
+      0.00021352399926399812,
+      0.0002148789990314981,
+      0.00021335300152713899,
+      0.00021708999884140212
+     ],
+     "C": [
+      0.00022795199947722722,
+      0.00022080499911680818,
+      0.00022730700038664509,
+      0.00022627699945587665,
+      0.00022523699954035692
+     ]
+    },
+    "end_to_end_script": [
+     0.1982422500004759,
+     0.1832585800002562,
+     0.177701046999573,
+     0.19657915999960096,
+     0.19764781499907258
+    ],
+    "end_to_end_worker": [
+     0.09584719399936148,
+     0.09609239699966565,
+     0.09613364199867647,
+     0.09514562000003934,
+     0.09583365999969828
+    ],
+    "end_to_end_worker_summary_only": [
+     0.09656993499993405,
+     0.10187984700132802,
+     0.09341620099985448,
+     0.09435707199918397,
+     0.09616352199918765
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0003831849990092451,
+     "min": 0.00036448399987421,
+     "max": 0.0004088789992238162,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.0010631840013957117,
+     "min": 0.0010337000003346475,
+     "max": 0.0010743029997684062,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.0006512729996757116,
+     "min": 0.0006450170003517997,
+     "max": 0.0006934769990039058,
+     "trials": 5
+    },
+    "verifier": {
+     "C.certificate": {
+      "median": 0.00020235500051057898,
+      "min": 0.00019755900029849727,
+      "max": 0.00020420100008777808,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "N": {
+      "median": 0.0002148789990314981,
+      "min": 0.00021335300152713899,
+      "max": 0.00021708999884140212,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.00022627699945587665,
+      "min": 0.00022080499911680818,
+      "max": 0.00022795199947722722,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.19657915999960096,
+     "min": 0.177701046999573,
+     "max": 0.1982422500004759,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.09584719399936148,
+     "min": 0.09514562000003934,
+     "max": 0.09613364199867647,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.09616352199918765,
+     "min": 0.09341620099985448,
+     "max": 0.10187984700132802,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "fermat-quartic-surface",
+   "trials": 5,
+   "workload": {
+    "variables": 4,
+    "polynomial": "x0^4 + x1^4 + x2^4 + x3^4",
+    "declare": "x0, x1, x2, x3 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\")\n",
+    "prepare": "J = jacobian_ring(x0^4 + x1^4 + x2^4 + x3^4, compute=\"cpu\")\n",
+    "setup": "",
+    "work": "M = multiplication_map(J, x0^2*x1^2 + x2*x3^3, 4)\nr = M.rank\n",
+    "certified": null,
+    "reference": null,
+    "verify": [
+     "M.rank_certificate"
+    ],
+    "serialize": [
+     "M"
+    ],
+    "kernel": null,
+    "checks": [
+     "J.piece(4).dimension",
+     "M.shape",
+     "r"
+    ],
+    "worker_checks": [
+     "steps[0].shape",
+     "steps[1].rank"
+    ],
+    "singular": {
+     "degree": 4,
+     "product": "x0^2*x1^2*x2^2*x3^2"
+    },
+    "expensive": false,
+    "sha256": "9852f69066aad8fd138c7e5f5e0d79195ce2abc7340939e61a43817182d801a1"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^4 + x1^4 + x2^4 + x3^4",
+     "steps": [
+      {
+       "action": "multiplication",
+       "polynomial": "x0^2*x1^2 + x2*x3^3",
+       "source_degree": 4
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 2327,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 1.065
+   },
+   "serialized_bytes": {
+    "M": 2296
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 46632,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.0017479440011811676,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 48176,
+   "singular": {
+    "status": "compared",
+    "executable": "/usr/bin/Singular",
+    "version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Jun 30 2026 10:42:09",
+    "conventions": {
+     "ring": "ring r = 0, (x0, ..., x{N-1}), dp: rational coefficients, degree reverse lexicographic with x0 > x1 > ..., the Atlas grevlex order on the declared coordinates",
+     "ideal": "std(jacob(f)) with option(redSB) and option(redTail); Atlas prepares the same Jacobian ideal",
+     "normal_form": "reduce(product, j): the unique remainder supported on standard monomials, compared with J.element(product).representative after parsing into the Atlas coordinate ring",
+     "timing": "matched trials alternate one Singular process and one fresh Atlas session; Atlas preparation also decides smoothness and the Hilbert series, which std does not"
+    },
+    "script": "option(redSB); option(redTail);\nshort = 0;\nring r = 0, (x0,x1,x2,x3), dp;\npoly f = x0^4 + x1^4 + x2^4 + x3^4;\nint t0 = rtimer;\nideal j = std(jacob(f));\nint t1 = rtimer;\nprint(\"ATLAS-VDIM\");\nprint(vdim(j));\nprint(\"ATLAS-KBASE\");\nprint(size(kbase(j, 4)));\nprint(\"ATLAS-NF-BEGIN\");\nprint(reduce(x0^2*x1^2*x2^2*x3^2, j));\nprint(\"ATLAS-NF-END\");\nprint(\"ATLAS-STD-MS\");\nprint(t1 - t0);\nquit;\n",
+    "degree": 4,
+    "product": "x0^2*x1^2*x2^2*x3^2",
+    "trials": 5,
+    "seconds": {
+     "singular_process": [
+      0.01106671900015499,
+      0.010865033000300173,
+      0.011891772999661043,
+      0.014431048999540508,
+      0.013409456998488167
+     ],
+     "singular_std": [
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0
+     ],
+     "atlas_preparation": [
+      0.0011124249995191349,
+      0.0007002829988778103,
+      0.0007763069988868665,
+      0.0014177529992593918,
+      0.0015231469988066237
+     ],
+     "atlas_normal_form": [
+      0.0006058930011931807,
+      0.0004466049995244248,
+      0.00047530600022582803,
+      0.0011778080006479286,
+      0.0010475589988345746
+     ]
+    },
+    "agreement": {
+     "vdim == J.length": true,
+     "size(kbase(j, 4)) == J.piece(4).dimension": true,
+     "reduce(product, j) == J.element(product).representative": true
+    },
+    "normal_form": {
+     "singular": "x0^2*x1^2*x2^2*x3^2",
+     "atlas": "x0^2*x1^2*x2^2*x3^2"
+    },
+    "statistics": {
+     "singular_process": {
+      "median": 0.011891772999661043,
+      "min": 0.010865033000300173,
+      "max": 0.014431048999540508,
+      "trials": 5
+     },
+     "singular_std": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.001,
+      "trials": 5
+     },
+     "atlas_preparation": {
+      "median": 0.0011124249995191349,
+      "min": 0.0007002829988778103,
+      "max": 0.0015231469988066237,
+      "trials": 5
+     },
+     "atlas_normal_form": {
+      "median": 0.0006058930011931807,
+      "min": 0.0004466049995244248,
+      "max": 0.0011778080006479286,
+      "trials": 5
+     }
+    }
+   },
+   "not_measured": {
+    "certification_extra": "the case has no separate certified statements",
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0005461490000016056,
+     0.0005697470005543437,
+     0.0005420640009106137,
+     0.000548478999917279,
+     0.0005492899999808287
+    ],
+    "fresh": [
+     0.0009555669985275017,
+     0.0013062250000075437,
+     0.000958433000050718,
+     0.0009480130011070287,
+     0.0009235470006387914
+    ],
+    "prepared": [
+     0.00021765000019513536,
+     0.00021096299860801082,
+     0.00020490899987635203,
+     0.00021960300000500865,
+     0.0002140100004908163
+    ],
+    "verifier": {
+     "M.rank_certificate": [
+      7.613399975525681e-05,
+      7.748999996692874e-05,
+      7.996800013643224e-05,
+      7.446500057994854e-05,
+      7.767600072838832e-05
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.00012438299927453045,
+      0.00012722200153802987,
+      0.00012850999883085024,
+      0.00012686499940173235,
+      0.00013102800039632712
+     ]
+    },
+    "end_to_end_script": [
+     0.18064209600015602,
+     0.19760619699991366,
+     0.18193988100028946,
+     0.1786904679993313,
+     0.18269849399985105
+    ],
+    "end_to_end_worker": [
+     0.10248297500038461,
+     0.10571692199846439,
+     0.11072493100073189,
+     0.10620081199886044,
+     0.09944122600063565
+    ],
+    "end_to_end_worker_summary_only": [
+     0.10206255800039798,
+     0.10410467200017592,
+     0.09595591800098191,
+     0.09532852299889782,
+     0.09507192799901532
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.000548478999917279,
+     "min": 0.0005420640009106137,
+     "max": 0.0005697470005543437,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.0009555669985275017,
+     "min": 0.0009235470006387914,
+     "max": 0.0013062250000075437,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.0002140100004908163,
+     "min": 0.00020490899987635203,
+     "max": 0.00021960300000500865,
+     "trials": 5
+    },
+    "verifier": {
+     "M.rank_certificate": {
+      "median": 7.748999996692874e-05,
+      "min": 7.446500057994854e-05,
+      "max": 7.996800013643224e-05,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.00012722200153802987,
+      "min": 0.00012438299927453045,
+      "max": 0.00013102800039632712,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.18193988100028946,
+     "min": 0.1786904679993313,
+     "max": 0.19760619699991366,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.10571692199846439,
+     "min": 0.09944122600063565,
+     "max": 0.11072493100073189,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.09595591800098191,
+     "min": 0.09507192799901532,
+     "max": 0.10410467200017592,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "split-sextic-fourfold-plane",
+   "trials": 5,
+   "workload": {
+    "variables": 6,
+    "polynomial": "x0^6 - x1^6 + x2^6 - x3^6 + x4^6 - x5^6",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(x0^6 - x1^6 + x2^6 - x3^6 + x4^6 - x5^6, compute=\"cpu\")\n",
+    "setup": "Z = complete_intersection_cycle(J, [x0 - x1, x2 - x3, x4 - x5], [x0^5*x1^0 + x0^4*x1^1 + x0^3*x1^2 + x0^2*x1^3 + x0^1*x1^4 + x0^0*x1^5, x2^5*x3^0 + x2^4*x3^1 + x2^3*x3^2 + x2^2*x3^3 + x2^1*x3^4 + x2^0*x3^5, x4^5*x5^0 + x4^4*x5^1 + x4^3*x5^2 + x4^2*x5^3 + x4^1*x5^4 + x4^0*x5^5])\n",
+    "work": "M = multiplication_map(J, Z.determinant, 6)\nr = M.rank\nK = M.kernel_certificate\nS = intersection_number(Z, Z)\n",
+    "certified": "C = intersection_number(Z, Z, certificate=True)\n",
+    "reference": null,
+    "verify": [
+     "C.certificate",
+     "M.rank_certificate",
+     "K"
+    ],
+    "serialize": [
+     "M",
+     "S",
+     "C"
+    ],
+    "kernel": {
+     "setup": "M = multiplication_map(J, Z.determinant, 6)\nr = M.rank\n",
+     "nullity": 407
+    },
+    "checks": [
+     "M.shape",
+     "r",
+     "M.nullity",
+     "S.value",
+     "C.value"
+    ],
+    "worker_checks": [
+     "steps[2].rank",
+     "steps[2].certificate",
+     "steps[3].value"
+    ],
+    "singular": {
+     "degree": 12,
+     "product": "x0^4*x2^4*x4^4"
+    },
+    "expensive": false,
+    "sha256": "f9b0dc1d7366872338296ec1c977e6ca77de5431fa07173f2752a508be23cab8"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "S": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^6 - x1^6 + x2^6 - x3^6 + x4^6 - x5^6",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0 - x1",
+          "x2 - x3",
+          "x4 - x5"
+         ],
+         "cofactors": [
+          "x0^5*x1^0 + x0^4*x1^1 + x0^3*x1^2 + x0^2*x1^3 + x0^1*x1^4 + x0^0*x1^5",
+          "x2^5*x3^0 + x2^4*x3^1 + x2^3*x3^2 + x2^2*x3^3 + x2^1*x3^4 + x2^0*x3^5",
+          "x4^5*x5^0 + x4^4*x5^1 + x4^3*x5^2 + x4^2*x5^3 + x4^1*x5^4 + x4^0*x5^5"
+         ]
+        }
+       }
+      },
+      {
+       "action": "multiplication",
+       "polynomial": "216*x0^4*x2^4*x4^4+216*x0^4*x2^4*x4^3*x5+216*x0^4*x2^4*x4^2*x5^2+216*x0^4*x2^4*x4*x5^3+216*x0^4*x2^4*x5^4+216*x0^4*x2^3*x3*x4^4+216*x0^4*x2^3*x3*x4^3*x5+216*x0^4*x2^3*x3*x4^2*x5^2+216*x0^4*x2^3*x3*x4*x5^3+216*x0^4*x2^3*x3*x5^4+216*x0^4*x2^2*x3^2*x4^4+216*x0^4*x2^2*x3^2*x4^3*x5+216*x0^4*x2^2*x3^2*x4^2*x5^2+216*x0^4*x2^2*x3^2*x4*x5^3+216*x0^4*x2^2*x3^2*x5^4+216*x0^4*x2*x3^3*x4^4+216*x0^4*x2*x3^3*x4^3*x5+216*x0^4*x2*x3^3*x4^2*x5^2+216*x0^4*x2*x3^3*x4*x5^3+216*x0^4*x2*x3^3*x5^4+216*x0^4*x3^4*x4^4+216*x0^4*x3^4*x4^3*x5+216*x0^4*x3^4*x4^2*x5^2+216*x0^4*x3^4*x4*x5^3+216*x0^4*x3^4*x5^4+216*x0^3*x1*x2^4*x4^4+216*x0^3*x1*x2^4*x4^3*x5+216*x0^3*x1*x2^4*x4^2*x5^2+216*x0^3*x1*x2^4*x4*x5^3+216*x0^3*x1*x2^4*x5^4+216*x0^3*x1*x2^3*x3*x4^4+216*x0^3*x1*x2^3*x3*x4^3*x5+216*x0^3*x1*x2^3*x3*x4^2*x5^2+216*x0^3*x1*x2^3*x3*x4*x5^3+216*x0^3*x1*x2^3*x3*x5^4+216*x0^3*x1*x2^2*x3^2*x4^4+216*x0^3*x1*x2^2*x3^2*x4^3*x5+216*x0^3*x1*x2^2*x3^2*x4^2*x5^2+216*x0^3*x1*x2^2*x3^2*x4*x5^3+216*x0^3*x1*x2^2*x3^2*x5^4+216*x0^3*x1*x2*x3^3*x4^4+216*x0^3*x1*x2*x3^3*x4^3*x5+216*x0^3*x1*x2*x3^3*x4^2*x5^2+216*x0^3*x1*x2*x3^3*x4*x5^3+216*x0^3*x1*x2*x3^3*x5^4+216*x0^3*x1*x3^4*x4^4+216*x0^3*x1*x3^4*x4^3*x5+216*x0^3*x1*x3^4*x4^2*x5^2+216*x0^3*x1*x3^4*x4*x5^3+216*x0^3*x1*x3^4*x5^4+216*x0^2*x1^2*x2^4*x4^4+216*x0^2*x1^2*x2^4*x4^3*x5+216*x0^2*x1^2*x2^4*x4^2*x5^2+216*x0^2*x1^2*x2^4*x4*x5^3+216*x0^2*x1^2*x2^4*x5^4+216*x0^2*x1^2*x2^3*x3*x4^4+216*x0^2*x1^2*x2^3*x3*x4^3*x5+216*x0^2*x1^2*x2^3*x3*x4^2*x5^2+216*x0^2*x1^2*x2^3*x3*x4*x5^3+216*x0^2*x1^2*x2^3*x3*x5^4+216*x0^2*x1^2*x2^2*x3^2*x4^4+216*x0^2*x1^2*x2^2*x3^2*x4^3*x5+216*x0^2*x1^2*x2^2*x3^2*x4^2*x5^2+216*x0^2*x1^2*x2^2*x3^2*x4*x5^3+216*x0^2*x1^2*x2^2*x3^2*x5^4+216*x0^2*x1^2*x2*x3^3*x4^4+216*x0^2*x1^2*x2*x3^3*x4^3*x5+216*x0^2*x1^2*x2*x3^3*x4^2*x5^2+216*x0^2*x1^2*x2*x3^3*x4*x5^3+216*x0^2*x1^2*x2*x3^3*x5^4+216*x0^2*x1^2*x3^4*x4^4+216*x0^2*x1^2*x3^4*x4^3*x5+216*x0^2*x1^2*x3^4*x4^2*x5^2+216*x0^2*x1^2*x3^4*x4*x5^3+216*x0^2*x1^2*x3^4*x5^4+216*x0*x1^3*x2^4*x4^4+216*x0*x1^3*x2^4*x4^3*x5+216*x0*x1^3*x2^4*x4^2*x5^2+216*x0*x1^3*x2^4*x4*x5^3+216*x0*x1^3*x2^4*x5^4+216*x0*x1^3*x2^3*x3*x4^4+216*x0*x1^3*x2^3*x3*x4^3*x5+216*x0*x1^3*x2^3*x3*x4^2*x5^2+216*x0*x1^3*x2^3*x3*x4*x5^3+216*x0*x1^3*x2^3*x3*x5^4+216*x0*x1^3*x2^2*x3^2*x4^4+216*x0*x1^3*x2^2*x3^2*x4^3*x5+216*x0*x1^3*x2^2*x3^2*x4^2*x5^2+216*x0*x1^3*x2^2*x3^2*x4*x5^3+216*x0*x1^3*x2^2*x3^2*x5^4+216*x0*x1^3*x2*x3^3*x4^4+216*x0*x1^3*x2*x3^3*x4^3*x5+216*x0*x1^3*x2*x3^3*x4^2*x5^2+216*x0*x1^3*x2*x3^3*x4*x5^3+216*x0*x1^3*x2*x3^3*x5^4+216*x0*x1^3*x3^4*x4^4+216*x0*x1^3*x3^4*x4^3*x5+216*x0*x1^3*x3^4*x4^2*x5^2+216*x0*x1^3*x3^4*x4*x5^3+216*x0*x1^3*x3^4*x5^4+216*x1^4*x2^4*x4^4+216*x1^4*x2^4*x4^3*x5+216*x1^4*x2^4*x4^2*x5^2+216*x1^4*x2^4*x4*x5^3+216*x1^4*x2^4*x5^4+216*x1^4*x2^3*x3*x4^4+216*x1^4*x2^3*x3*x4^3*x5+216*x1^4*x2^3*x3*x4^2*x5^2+216*x1^4*x2^3*x3*x4*x5^3+216*x1^4*x2^3*x3*x5^4+216*x1^4*x2^2*x3^2*x4^4+216*x1^4*x2^2*x3^2*x4^3*x5+216*x1^4*x2^2*x3^2*x4^2*x5^2+216*x1^4*x2^2*x3^2*x4*x5^3+216*x1^4*x2^2*x3^2*x5^4+216*x1^4*x2*x3^3*x4^4+216*x1^4*x2*x3^3*x4^3*x5+216*x1^4*x2*x3^3*x4^2*x5^2+216*x1^4*x2*x3^3*x4*x5^3+216*x1^4*x2*x3^3*x5^4+216*x1^4*x3^4*x4^4+216*x1^4*x3^4*x4^3*x5+216*x1^4*x3^4*x4^2*x5^2+216*x1^4*x3^4*x4*x5^3+216*x1^4*x3^4*x5^4",
+       "source_degree": 6
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0,
+       "kernel": true,
+       "certificate": true
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 0
+       },
+       "certificate": false
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 171536,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 56.902
+   },
+   "serialized_bytes": {
+    "M": 1700852,
+    "S": 5142,
+    "C": 22666
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 86188,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.10075917099857179,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "compared",
+    "executable": "/usr/bin/Singular",
+    "version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Jun 30 2026 10:42:09",
+    "conventions": {
+     "ring": "ring r = 0, (x0, ..., x{N-1}), dp: rational coefficients, degree reverse lexicographic with x0 > x1 > ..., the Atlas grevlex order on the declared coordinates",
+     "ideal": "std(jacob(f)) with option(redSB) and option(redTail); Atlas prepares the same Jacobian ideal",
+     "normal_form": "reduce(product, j): the unique remainder supported on standard monomials, compared with J.element(product).representative after parsing into the Atlas coordinate ring",
+     "timing": "matched trials alternate one Singular process and one fresh Atlas session; Atlas preparation also decides smoothness and the Hilbert series, which std does not"
+    },
+    "script": "option(redSB); option(redTail);\nshort = 0;\nring r = 0, (x0,x1,x2,x3,x4,x5), dp;\npoly f = x0^6 - x1^6 + x2^6 - x3^6 + x4^6 - x5^6;\nint t0 = rtimer;\nideal j = std(jacob(f));\nint t1 = rtimer;\nprint(\"ATLAS-VDIM\");\nprint(vdim(j));\nprint(\"ATLAS-KBASE\");\nprint(size(kbase(j, 12)));\nprint(\"ATLAS-NF-BEGIN\");\nprint(reduce(x0^4*x2^4*x4^4, j));\nprint(\"ATLAS-NF-END\");\nprint(\"ATLAS-STD-MS\");\nprint(t1 - t0);\nquit;\n",
+    "degree": 12,
+    "product": "x0^4*x2^4*x4^4",
+    "trials": 5,
+    "seconds": {
+     "singular_process": [
+      0.014888155999869923,
+      0.01677932900020096,
+      0.017308349999439088,
+      0.014834266999969259,
+      0.015581846999339177
+     ],
+     "singular_std": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "atlas_preparation": [
+      0.0028924269990966422,
+      0.0011872340000991244,
+      0.0018804680003086105,
+      0.00097116400138475,
+      0.0017380419994879048
+     ],
+     "atlas_normal_form": [
+      0.002584924999609939,
+      0.0011067800005548634,
+      0.0017347269986203173,
+      0.0009258050013158936,
+      0.0015693810000811936
+     ]
+    },
+    "agreement": {
+     "vdim == J.length": true,
+     "size(kbase(j, 12)) == J.piece(12).dimension": true,
+     "reduce(product, j) == J.element(product).representative": true
+    },
+    "normal_form": {
+     "singular": "x0^4*x2^4*x4^4",
+     "atlas": "x0^4*x2^4*x4^4"
+    },
+    "statistics": {
+     "singular_process": {
+      "median": 0.015581846999339177,
+      "min": 0.014834266999969259,
+      "max": 0.017308349999439088,
+      "trials": 5
+     },
+     "singular_std": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "trials": 5
+     },
+     "atlas_preparation": {
+      "median": 0.0017380419994879048,
+      "min": 0.00097116400138475,
+      "max": 0.0028924269990966422,
+      "trials": 5
+     },
+     "atlas_normal_form": {
+      "median": 0.0015693810000811936,
+      "min": 0.0009258050013158936,
+      "max": 0.002584924999609939,
+      "trials": 5
+     }
+    }
+   },
+   "not_measured": {
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0012862660005339421,
+     0.0012111080013710307,
+     0.0013329919984244043,
+     0.0012152039998909459,
+     0.0011071819990320364
+    ],
+    "fresh": [
+     0.07376821499929065,
+     0.07689288599976862,
+     0.07483624699852953,
+     0.10432492700056173,
+     0.06577093800115108
+    ],
+    "prepared": [
+     0.07018915899971034,
+     0.06927226900006644,
+     0.06885799699921336,
+     0.06698422900080914,
+     0.07708379499854345
+    ],
+    "certification_extra": [
+     0.0035129330008203397,
+     0.0033590069997444516,
+     0.003357157000209554,
+     0.0033825310001702746,
+     0.0033601260001887567
+    ],
+    "verifier": {
+     "C.certificate": [
+      0.0012066079998476198,
+      0.0011315350002405467,
+      0.0011606580010266043,
+      0.0011790680000558496,
+      0.0011315500014461577
+     ],
+     "M.rank_certificate": [
+      0.00953318199935893,
+      0.009546109999064356,
+      0.009225653999237693,
+      0.009676347999629797,
+      0.009258932999728131
+     ],
+     "K": [
+      0.011196105000635725,
+      0.01144087000102445,
+      0.011255837000135216,
+      0.011266815999988467,
+      0.011070337999626645
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.19418013100039389,
+      0.1922523530010949,
+      0.19118120800158067,
+      0.18252132099951268,
+      0.1885539830000198
+     ],
+     "S": [
+      0.0006154229995445348,
+      0.0006179450010677101,
+      0.0006105499996920116,
+      0.0005142419995536329,
+      0.000610438999501639
+     ],
+     "C": [
+      0.0005887140014237957,
+      0.0006121360001998255,
+      0.0005769100007455563,
+      0.0004954329997417517,
+      0.0005890020001970697
+     ]
+    },
+    "kernel_certificate": [
+     0.043784420000520186,
+     0.04461804799939273,
+     0.043851094000274315,
+     0.03779510499953176,
+     0.03563081699940085
+    ],
+    "kernel_materialization": [
+     0.0006983659986872226,
+     0.0007130539997888263,
+     0.000710891999915475,
+     0.0005440989989438094,
+     0.0005827040004078299
+    ],
+    "end_to_end_script": [
+     0.2991490420008631,
+     0.26688828999976977,
+     0.2916627899994637,
+     0.28604635699957726,
+     0.28085871700022835
+    ],
+    "end_to_end_worker": [
+     0.15004485600002226,
+     0.15307362500061572,
+     0.1536824449995038,
+     0.1564162699996814,
+     0.16775797300033446
+    ],
+    "end_to_end_worker_summary_only": [
+     0.10779806500067934,
+     0.10527434199866548,
+     0.10894589700001234,
+     0.09567043200149783,
+     0.10702180799853522
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0012152039998909459,
+     "min": 0.0011071819990320364,
+     "max": 0.0013329919984244043,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.07483624699852953,
+     "min": 0.06577093800115108,
+     "max": 0.10432492700056173,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.06927226900006644,
+     "min": 0.06698422900080914,
+     "max": 0.07708379499854345,
+     "trials": 5
+    },
+    "certification_extra": {
+     "median": 0.0033601260001887567,
+     "min": 0.003357157000209554,
+     "max": 0.0035129330008203397,
+     "trials": 5
+    },
+    "verifier": {
+     "C.certificate": {
+      "median": 0.0011606580010266043,
+      "min": 0.0011315350002405467,
+      "max": 0.0012066079998476198,
+      "trials": 5
+     },
+     "M.rank_certificate": {
+      "median": 0.00953318199935893,
+      "min": 0.009225653999237693,
+      "max": 0.009676347999629797,
+      "trials": 5
+     },
+     "K": {
+      "median": 0.011255837000135216,
+      "min": 0.011070337999626645,
+      "max": 0.01144087000102445,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.19118120800158067,
+      "min": 0.18252132099951268,
+      "max": 0.19418013100039389,
+      "trials": 5
+     },
+     "S": {
+      "median": 0.0006105499996920116,
+      "min": 0.0005142419995536329,
+      "max": 0.0006179450010677101,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.0005887140014237957,
+      "min": 0.0004954329997417517,
+      "max": 0.0006121360001998255,
+      "trials": 5
+     }
+    },
+    "kernel_certificate": {
+     "median": 0.043784420000520186,
+     "min": 0.03563081699940085,
+     "max": 0.04461804799939273,
+     "trials": 5
+    },
+    "kernel_materialization": {
+     "median": 0.0006983659986872226,
+     "min": 0.0005440989989438094,
+     "max": 0.0007130539997888263,
+     "trials": 5
+    },
+    "end_to_end_script": {
+     "median": 0.28604635699957726,
+     "min": 0.26688828999976977,
+     "max": 0.2991490420008631,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.1536824449995038,
+     "min": 0.15004485600002226,
+     "max": 0.16775797300033446,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.10702180799853522,
+     "min": 0.09567043200149783,
+     "max": 0.10894589700001234,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "nondiagonal-sextic-fourfold-planes",
+   "trials": 5,
+   "workload": {
+    "variables": 6,
+    "polynomial": "x0^5*x1 + x0*x1^5 + x2^5*x3 + x2*x3^5 + x4^5*x5 + x4*x5^5",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(x0^5*x1 + x0*x1^5 + x2^5*x3 + x2*x3^5 + x4^5*x5 + x4*x5^5, compute=\"cpu\")\n",
+    "setup": "Z = complete_intersection_cycle(J, [x0, x2, x4], [x0^4*x1 + x1^5, x2^4*x3 + x3^5, x4^4*x5 + x5^5])\nW = complete_intersection_cycle(J, [x1, x3, x5], [x0^5 + x0*x1^4, x2^5 + x2*x3^4, x4^5 + x4*x5^4])\n",
+    "work": "M = multiplication_map(J, Z.determinant, 6)\nr = M.rank\na = intersection_number(Z, Z)\nb = intersection_number(Z, W)\n",
+    "certified": "C = intersection_number(Z, W, certificate=True)\n",
+    "reference": null,
+    "verify": [
+     "C.certificate",
+     "M.rank_certificate"
+    ],
+    "serialize": [
+     "M",
+     "a",
+     "C"
+    ],
+    "kernel": null,
+    "checks": [
+     "M.shape",
+     "r",
+     "a.value",
+     "b.value",
+     "C.value"
+    ],
+    "worker_checks": [
+     "steps[3].rank",
+     "steps[4].value",
+     "steps[5].value"
+    ],
+    "singular": {
+     "degree": 12,
+     "product": "x0^4*x1^2*x2^3*x3*x4^2"
+    },
+    "expensive": false,
+    "sha256": "0bf7c571867dfe10210cf285f4ca15046b7c22fe97245cc031dce5df4ff5b8e3"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "a": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^5*x1 + x0*x1^5 + x2^5*x3 + x2*x3^5 + x4^5*x5 + x4*x5^5",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0",
+          "x2",
+          "x4"
+         ],
+         "cofactors": [
+          "x0^4*x1 + x1^5",
+          "x2^4*x3 + x3^5",
+          "x4^4*x5 + x5^5"
+         ]
+        }
+       }
+      },
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x1",
+          "x3",
+          "x5"
+         ],
+         "cofactors": [
+          "x0^5 + x0*x1^4",
+          "x2^5 + x2*x3^4",
+          "x4^5 + x4*x5^4"
+         ]
+        }
+       }
+      },
+      {
+       "action": "multiplication",
+       "polynomial": "x0^4*x2^4*x4^4+5*x0^4*x2^4*x5^4+5*x0^4*x3^4*x4^4+25*x0^4*x3^4*x5^4+5*x1^4*x2^4*x4^4+25*x1^4*x2^4*x5^4+25*x1^4*x3^4*x4^4+125*x1^4*x3^4*x5^4",
+       "source_degree": 6
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 0
+       },
+       "certificate": false
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 1
+       },
+       "certificate": false
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 16466,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 25.587
+   },
+   "serialized_bytes": {
+    "M": 5488,
+    "a": 4688,
+    "C": 8550
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 80588,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.02783039899986761,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "compared",
+    "executable": "/usr/bin/Singular",
+    "version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Jun 30 2026 10:42:09",
+    "conventions": {
+     "ring": "ring r = 0, (x0, ..., x{N-1}), dp: rational coefficients, degree reverse lexicographic with x0 > x1 > ..., the Atlas grevlex order on the declared coordinates",
+     "ideal": "std(jacob(f)) with option(redSB) and option(redTail); Atlas prepares the same Jacobian ideal",
+     "normal_form": "reduce(product, j): the unique remainder supported on standard monomials, compared with J.element(product).representative after parsing into the Atlas coordinate ring",
+     "timing": "matched trials alternate one Singular process and one fresh Atlas session; Atlas preparation also decides smoothness and the Hilbert series, which std does not"
+    },
+    "script": "option(redSB); option(redTail);\nshort = 0;\nring r = 0, (x0,x1,x2,x3,x4,x5), dp;\npoly f = x0^5*x1 + x0*x1^5 + x2^5*x3 + x2*x3^5 + x4^5*x5 + x4*x5^5;\nint t0 = rtimer;\nideal j = std(jacob(f));\nint t1 = rtimer;\nprint(\"ATLAS-VDIM\");\nprint(vdim(j));\nprint(\"ATLAS-KBASE\");\nprint(size(kbase(j, 12)));\nprint(\"ATLAS-NF-BEGIN\");\nprint(reduce(x0^4*x1^2*x2^3*x3*x4^2, j));\nprint(\"ATLAS-NF-END\");\nprint(\"ATLAS-STD-MS\");\nprint(t1 - t0);\nquit;\n",
+    "degree": 12,
+    "product": "x0^4*x1^2*x2^3*x3*x4^2",
+    "trials": 5,
+    "seconds": {
+     "singular_process": [
+      0.016508918999534217,
+      0.011940283999138046,
+      0.016195554999285378,
+      0.015482609000173397,
+      0.019875244999639108
+     ],
+     "singular_std": [
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.001
+     ],
+     "atlas_preparation": [
+      0.005072459000075469,
+      0.001486245999331004,
+      0.0020299770003475714,
+      0.0018036639994534198,
+      0.003913423000994953
+     ],
+     "atlas_normal_form": [
+      0.002114507000442245,
+      0.00112647399873822,
+      0.0018655460007721558,
+      0.0016590369996265508,
+      0.00199360000078741
+     ]
+    },
+    "agreement": {
+     "vdim == J.length": true,
+     "size(kbase(j, 12)) == J.piece(12).dimension": true,
+     "reduce(product, j) == J.element(product).representative": true
+    },
+    "normal_form": {
+     "singular": "-1/5*x1^6*x2^3*x3*x4^2",
+     "atlas": "-1/5*x1^6*x2^3*x3*x4^2"
+    },
+    "statistics": {
+     "singular_process": {
+      "median": 0.016195554999285378,
+      "min": 0.011940283999138046,
+      "max": 0.019875244999639108,
+      "trials": 5
+     },
+     "singular_std": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.001,
+      "trials": 5
+     },
+     "atlas_preparation": {
+      "median": 0.0020299770003475714,
+      "min": 0.001486245999331004,
+      "max": 0.005072459000075469,
+      "trials": 5
+     },
+     "atlas_normal_form": {
+      "median": 0.0018655460007721558,
+      "min": 0.00112647399873822,
+      "max": 0.002114507000442245,
+      "trials": 5
+     }
+    }
+   },
+   "not_measured": {
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0014741319992026547,
+     0.001430675998562947,
+     0.0014093440004216973,
+     0.0015188119996309979,
+     0.0013794260012218729
+    ],
+    "fresh": [
+     0.02331498199964699,
+     0.02174309399924823,
+     0.021456737000335124,
+     0.02283560100113391,
+     0.021262703001411865
+    ],
+    "prepared": [
+     0.017981645001782454,
+     0.017317644000286236,
+     0.01806183400003647,
+     0.01977999699920474,
+     0.021283287000187556
+    ],
+    "certification_extra": [
+     0.00039264199949684553,
+     0.0003593500005081296,
+     0.00041724400034581777,
+     0.0006536139990203083,
+     0.0004525739987002453
+    ],
+    "verifier": {
+     "C.certificate": [
+      0.00033569600054761395,
+      0.00032978200033539906,
+      0.0003690979992825305,
+      0.00042972299888788257,
+      0.0004069679998792708
+     ],
+     "M.rank_certificate": [
+      0.0007190140004240675,
+      0.0006832569997641258,
+      0.0008167139985744143,
+      0.000710971999069443,
+      0.00088032299936458
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.0002435789992887294,
+      0.00022940799863135908,
+      0.00025888599884638097,
+      0.00024251700051536318,
+      0.00028232799922989216
+     ],
+     "a": [
+      0.0002920220013038488,
+      0.00029103599990776274,
+      0.00031697699887445197,
+      0.00028710999868053477,
+      0.00034465600037947297
+     ],
+     "C": [
+      0.00032205599927692674,
+      0.0003212390001863241,
+      0.0003390060010133311,
+      0.000304904000586248,
+      0.0003689179993671132
+     ]
+    },
+    "end_to_end_script": [
+     0.24430176200075948,
+     0.2154956710000988,
+     0.22059592000005068,
+     0.24682803100040474,
+     0.2249290319996362
+    ],
+    "end_to_end_worker": [
+     0.13272618500013778,
+     0.1332758280004782,
+     0.12027171699992323,
+     0.1332115019995399,
+     0.12549410199972044
+    ],
+    "end_to_end_worker_summary_only": [
+     0.10549681800148392,
+     0.104026144999807,
+     0.10485536099986348,
+     0.10410191300070437,
+     0.10804518700024346
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.001430675998562947,
+     "min": 0.0013794260012218729,
+     "max": 0.0015188119996309979,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.02174309399924823,
+     "min": 0.021262703001411865,
+     "max": 0.02331498199964699,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.01806183400003647,
+     "min": 0.017317644000286236,
+     "max": 0.021283287000187556,
+     "trials": 5
+    },
+    "certification_extra": {
+     "median": 0.00041724400034581777,
+     "min": 0.0003593500005081296,
+     "max": 0.0006536139990203083,
+     "trials": 5
+    },
+    "verifier": {
+     "C.certificate": {
+      "median": 0.0003690979992825305,
+      "min": 0.00032978200033539906,
+      "max": 0.00042972299888788257,
+      "trials": 5
+     },
+     "M.rank_certificate": {
+      "median": 0.0007190140004240675,
+      "min": 0.0006832569997641258,
+      "max": 0.00088032299936458,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.0002435789992887294,
+      "min": 0.00022940799863135908,
+      "max": 0.00028232799922989216,
+      "trials": 5
+     },
+     "a": {
+      "median": 0.0002920220013038488,
+      "min": 0.00028710999868053477,
+      "max": 0.00034465600037947297,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.00032205599927692674,
+      "min": 0.000304904000586248,
+      "max": 0.0003689179993671132,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.2249290319996362,
+     "min": 0.2154956710000988,
+     "max": 0.24682803100040474,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.13272618500013778,
+     "min": 0.12027171699992323,
+     "max": 0.1332758280004782,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.10485536099986348,
+     "min": 0.104026144999807,
+     "max": 0.10804518700024346,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "fermat-sextic-fourfold-middle-piece",
+   "trials": 5,
+   "workload": {
+    "variables": 6,
+    "polynomial": "x0^6 + x1^6 + x2^6 + x3^6 + x4^6 + x5^6",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(x0^6 + x1^6 + x2^6 + x3^6 + x4^6 + x5^6, compute=\"cpu\")\n",
+    "setup": "",
+    "work": "B = J.piece(12).basis\n",
+    "certified": null,
+    "reference": null,
+    "verify": [],
+    "serialize": [
+     "J"
+    ],
+    "kernel": null,
+    "checks": [
+     "len(B)",
+     "J.piece(18).dimension"
+    ],
+    "worker_checks": [
+     "steps[0].dimension",
+     "len(steps[0].basis)"
+    ],
+    "singular": {
+     "degree": 12,
+     "product": "x0^4*x1^4*x2^4"
+    },
+    "expensive": false,
+    "sha256": "f71a2f517b983336fdc4e3f04f371727a6a675f26beec73a415a16ed131ce1e5"
+   },
+   "execution": {
+    "J": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^6 + x1^6 + x2^6 + x3^6 + x4^6 + x5^6",
+     "steps": [
+      {
+       "action": "piece",
+       "degree": 12,
+       "basis": true
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched mathematics: the worker returns the 1751 basis rows as text, while the session builds 1751 session polynomials",
+   "worker_response_bytes": 46022,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 7.937
+   },
+   "serialized_bytes": {
+    "J": 2022
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 47396,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.02789079299873265,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "compared",
+    "executable": "/usr/bin/Singular",
+    "version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Jun 30 2026 10:42:09",
+    "conventions": {
+     "ring": "ring r = 0, (x0, ..., x{N-1}), dp: rational coefficients, degree reverse lexicographic with x0 > x1 > ..., the Atlas grevlex order on the declared coordinates",
+     "ideal": "std(jacob(f)) with option(redSB) and option(redTail); Atlas prepares the same Jacobian ideal",
+     "normal_form": "reduce(product, j): the unique remainder supported on standard monomials, compared with J.element(product).representative after parsing into the Atlas coordinate ring",
+     "timing": "matched trials alternate one Singular process and one fresh Atlas session; Atlas preparation also decides smoothness and the Hilbert series, which std does not"
+    },
+    "script": "option(redSB); option(redTail);\nshort = 0;\nring r = 0, (x0,x1,x2,x3,x4,x5), dp;\npoly f = x0^6 + x1^6 + x2^6 + x3^6 + x4^6 + x5^6;\nint t0 = rtimer;\nideal j = std(jacob(f));\nint t1 = rtimer;\nprint(\"ATLAS-VDIM\");\nprint(vdim(j));\nprint(\"ATLAS-KBASE\");\nprint(size(kbase(j, 12)));\nprint(\"ATLAS-NF-BEGIN\");\nprint(reduce(x0^4*x1^4*x2^4, j));\nprint(\"ATLAS-NF-END\");\nprint(\"ATLAS-STD-MS\");\nprint(t1 - t0);\nquit;\n",
+    "degree": 12,
+    "product": "x0^4*x1^4*x2^4",
+    "trials": 5,
+    "seconds": {
+     "singular_process": [
+      0.011308278000797145,
+      0.012415863999194698,
+      0.013913243999922997,
+      0.010938233999695512,
+      0.009899724000206334
+     ],
+     "singular_std": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "atlas_preparation": [
+      0.0010153080002055503,
+      0.0009769120006239973,
+      0.0009961150008166442,
+      0.0010875480002141558,
+      0.0010286759988957783
+     ],
+     "atlas_normal_form": [
+      0.0010279960006300826,
+      0.000821928999357624,
+      0.0009235159996023867,
+      0.0009142589988186955,
+      0.0008446339998045005
+     ]
+    },
+    "agreement": {
+     "vdim == J.length": true,
+     "size(kbase(j, 12)) == J.piece(12).dimension": true,
+     "reduce(product, j) == J.element(product).representative": true
+    },
+    "normal_form": {
+     "singular": "x0^4*x1^4*x2^4",
+     "atlas": "x0^4*x1^4*x2^4"
+    },
+    "statistics": {
+     "singular_process": {
+      "median": 0.011308278000797145,
+      "min": 0.009899724000206334,
+      "max": 0.013913243999922997,
+      "trials": 5
+     },
+     "singular_std": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "trials": 5
+     },
+     "atlas_preparation": {
+      "median": 0.0010153080002055503,
+      "min": 0.0009769120006239973,
+      "max": 0.0010875480002141558,
+      "trials": 5
+     },
+     "atlas_normal_form": {
+      "median": 0.0009142589988186955,
+      "min": 0.000821928999357624,
+      "max": 0.0010279960006300826,
+      "trials": 5
+     }
+    }
+   },
+   "not_measured": {
+    "certification_extra": "the case has no separate certified statements",
+    "verifier": "the case computes no certificate",
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0009333380003226921,
+     0.0009347750001325039,
+     0.000878340999406646,
+     0.000947127000472392,
+     0.0008826419998513302
+    ],
+    "fresh": [
+     0.0284913890009193,
+     0.027729536001061206,
+     0.027669793000313803,
+     0.027694293999957154,
+     0.02760527899954468
+    ],
+    "prepared": [
+     0.02757502900021791,
+     0.02813497900024231,
+     0.06875122699966596,
+     0.02854998600014369,
+     0.02855094899859978
+    ],
+    "serialization": {
+     "J": [
+      0.00017389099957654253,
+      0.00017367899999953806,
+      0.00019726900063687935,
+      0.00017437999849789776,
+      0.00017125300109910313
+     ]
+    },
+    "end_to_end_script": [
+     0.21838142200067523,
+     0.23686661099964113,
+     0.2108037489997514,
+     0.2116376300000411,
+     0.21544914800142578
+    ],
+    "end_to_end_worker": [
+     0.11221890500019072,
+     0.1188284180007031,
+     0.1110855460010498,
+     0.12053263200141373,
+     0.10999837399867829
+    ],
+    "end_to_end_worker_summary_only": [
+     0.09731306299909193,
+     0.09633942199980083,
+     0.0963886139998067,
+     0.09469547000117018,
+     0.09567757099830487
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0009333380003226921,
+     "min": 0.000878340999406646,
+     "max": 0.000947127000472392,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.027694293999957154,
+     "min": 0.02760527899954468,
+     "max": 0.0284913890009193,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.02854998600014369,
+     "min": 0.02757502900021791,
+     "max": 0.06875122699966596,
+     "trials": 5
+    },
+    "serialization": {
+     "J": {
+      "median": 0.00017389099957654253,
+      "min": 0.00017125300109910313,
+      "max": 0.00019726900063687935,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.21544914800142578,
+     "min": 0.2108037489997514,
+     "max": 0.23686661099964113,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.11221890500019072,
+     "min": 0.10999837399867829,
+     "max": 0.12053263200141373,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.09633942199980083,
+     "min": 0.09469547000117018,
+     "max": 0.09731306299909193,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "cubic-fourfold-plane-relation",
+   "trials": 5,
+   "workload": {
+    "variables": 6,
+    "polynomial": "x0^3 + x1^3 + x2^3 + x3^3 + x4^3 + x5^3",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(x0^3 + x1^3 + x2^3 + x3^3 + x4^3 + x5^3, compute=\"cpu\")\n",
+    "setup": "P0 = complete_intersection_cycle(J, [x0 + x1, x2 + x3, x4 + x5], [x0^2 - x0*x1 + x1^2, x2^2 - x2*x3 + x3^2, x4^2 - x4*x5 + x5^2])\nP1 = complete_intersection_cycle(J, [x0 + x2, x1 + x3, x4 + x5], [x0^2 - x0*x2 + x2^2, x1^2 - x1*x3 + x3^2, x4^2 - x4*x5 + x5^2])\nP2 = complete_intersection_cycle(J, [x0 + x3, x1 + x2, x4 + x5], [x0^2 - x0*x3 + x3^2, x1^2 - x1*x2 + x2^2, x4^2 - x4*x5 + x5^2])\n",
+    "work": "R = class_relations([P0, P1, P2, J.polarization])\n",
+    "certified": "C = class_relations([P0, P1, P2, J.polarization], certificate=True)\n",
+    "reference": null,
+    "verify": [
+     "C.relation_certificates[0]",
+     "C.kernel_certificate"
+    ],
+    "serialize": [
+     "R",
+     "C"
+    ],
+    "kernel": null,
+    "checks": [
+     "R.rank",
+     "R.relations",
+     "C.relations",
+     "len(C.relation_certificates)"
+    ],
+    "worker_checks": [
+     "steps[3].rank",
+     "steps[3].relations",
+     "steps[3].relation_certificates"
+    ],
+    "singular": null,
+    "expensive": false,
+    "sha256": "b82144548ed2d1ffa8e7fd6e42f2c6b023ce8f8fe850e143a9f5656b8baf2195"
+   },
+   "execution": {
+    "R": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^3 + x1^3 + x2^3 + x3^3 + x4^3 + x5^3",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0 + x1",
+          "x2 + x3",
+          "x4 + x5"
+         ],
+         "cofactors": [
+          "x0^2 - x0*x1 + x1^2",
+          "x2^2 - x2*x3 + x3^2",
+          "x4^2 - x4*x5 + x5^2"
+         ]
+        }
+       }
+      },
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0 + x2",
+          "x1 + x3",
+          "x4 + x5"
+         ],
+         "cofactors": [
+          "x0^2 - x0*x2 + x2^2",
+          "x1^2 - x1*x3 + x3^2",
+          "x4^2 - x4*x5 + x5^2"
+         ]
+        }
+       }
+      },
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0 + x3",
+          "x1 + x2",
+          "x4 + x5"
+         ],
+         "cofactors": [
+          "x0^2 - x0*x3 + x3^2",
+          "x1^2 - x1*x2 + x2^2",
+          "x4^2 - x4*x5 + x5^2"
+         ]
+        }
+       }
+      },
+      {
+       "action": "relations",
+       "classes": [
+        {
+         "id": 0
+        },
+        {
+         "id": 1
+        },
+        {
+         "id": 2
+        },
+        {
+         "polarization": true
+        }
+       ],
+       "certificate": true
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 20599,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 3.061
+   },
+   "serialized_bytes": {
+    "R": 6975,
+    "C": 11663
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 47064,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.005376939001507708,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular comparison is defined for this case"
+   },
+   "not_measured": {
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0008335109996551182,
+     0.0008422680002695415,
+     0.0012167429995315615,
+     0.0008644700010336237,
+     0.0008711709997442085
+    ],
+    "fresh": [
+     0.004418590999193839,
+     0.004252124999766238,
+     0.004248854000252322,
+     0.0046381339998333715,
+     0.004342598000221187
+    ],
+    "prepared": [
+     0.00026970100043399725,
+     0.00027123099971504416,
+     0.0002810320002026856,
+     0.00027531100022315513,
+     0.0002785819997370709
+    ],
+    "certification_extra": [
+     0.0003822009985015029,
+     0.00037772799987578765,
+     0.0003817469987552613,
+     0.0003963369999837596,
+     0.000385950999771012
+    ],
+    "verifier": {
+     "C.relation_certificates[0]": [
+      0.00034942099955515005,
+      0.00035048699828621466,
+      0.0003571289998944849,
+      0.0003509840007609455,
+      0.00035275799928058404
+     ],
+     "C.kernel_certificate": [
+      0.00013296399993123487,
+      0.0001318440008617472,
+      0.00014024800111656077,
+      0.0001322230000369018,
+      0.0001327720001427224
+     ]
+    },
+    "serialization": {
+     "R": [
+      0.0005214310003793798,
+      0.0005235990010987734,
+      0.0005166339997231262,
+      0.0005165419988770736,
+      0.0005422220001491951
+     ],
+     "C": [
+      0.0005510809987754328,
+      0.000531167001099675,
+      0.000529491999259335,
+      0.0005443169993668562,
+      0.0005471259992191335
+     ]
+    },
+    "end_to_end_script": [
+     0.19044726799984346,
+     0.19154137099940272,
+     0.18354449499929615,
+     0.18451956599892583,
+     0.2054634600008285
+    ],
+    "end_to_end_worker": [
+     0.10804659099994751,
+     0.11062701000082598,
+     0.10493833900000027,
+     0.10782411499894806,
+     0.09789268399981665
+    ],
+    "end_to_end_worker_summary_only": [
+     0.0991902099995059,
+     0.09646718600015447,
+     0.10547408200000064,
+     0.09439127900077438,
+     0.09958343600010267
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0008644700010336237,
+     "min": 0.0008335109996551182,
+     "max": 0.0012167429995315615,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.004342598000221187,
+     "min": 0.004248854000252322,
+     "max": 0.0046381339998333715,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.00027531100022315513,
+     "min": 0.00026970100043399725,
+     "max": 0.0002810320002026856,
+     "trials": 5
+    },
+    "certification_extra": {
+     "median": 0.0003822009985015029,
+     "min": 0.00037772799987578765,
+     "max": 0.0003963369999837596,
+     "trials": 5
+    },
+    "verifier": {
+     "C.relation_certificates[0]": {
+      "median": 0.0003509840007609455,
+      "min": 0.00034942099955515005,
+      "max": 0.0003571289998944849,
+      "trials": 5
+     },
+     "C.kernel_certificate": {
+      "median": 0.0001327720001427224,
+      "min": 0.0001318440008617472,
+      "max": 0.00014024800111656077,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "R": {
+      "median": 0.0005214310003793798,
+      "min": 0.0005165419988770736,
+      "max": 0.0005422220001491951,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.0005443169993668562,
+      "min": 0.000529491999259335,
+      "max": 0.0005510809987754328,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.19044726799984346,
+     "min": 0.18354449499929615,
+     "max": 0.2054634600008285,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.10782411499894806,
+     "min": 0.09789268399981665,
+     "max": 0.11062701000082598,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.0991902099995059,
+     "min": 0.09439127900077438,
+     "max": 0.10547408200000064,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "transformed-quartic-surface-line",
+   "trials": 5,
+   "workload": {
+    "variables": 4,
+    "polynomial": "(x0 + 2*x1 - x3)^4 - (x1 + x2)^4 + (x2 - 3/2*x3 + x0)^4 - (x3 + x1)^4",
+    "declare": "x0, x1, x2, x3 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\")\n",
+    "prepare": "J = jacobian_ring((x0 + 2*x1 - x3)^4 - (x1 + x2)^4 + (x2 - 3/2*x3 + x0)^4 - (x3 + x1)^4, compute=\"cpu\")\n",
+    "setup": "Z = complete_intersection_cycle(J, [(x0 + 2*x1 - x3) - (x1 + x2), (x2 - 3/2*x3 + x0) - (x3 + x1)], [(x0 + 2*x1 - x3)^3 + (x0 + 2*x1 - x3)^2*(x1 + x2) + (x0 + 2*x1 - x3)*(x1 + x2)^2 + (x1 + x2)^3, (x2 - 3/2*x3 + x0)^3 + (x2 - 3/2*x3 + x0)^2*(x3 + x1) + (x2 - 3/2*x3 + x0)*(x3 + x1)^2 + (x3 + x1)^3])\n",
+    "work": "M = multiplication_map(J, Z.determinant, 4)\nr = M.rank\nS = intersection_number(Z, Z)\n",
+    "certified": "C = intersection_number(Z, Z, certificate=True)\n",
+    "reference": null,
+    "verify": [
+     "C.certificate",
+     "M.rank_certificate"
+    ],
+    "serialize": [
+     "M",
+     "S",
+     "C"
+    ],
+    "kernel": null,
+    "checks": [
+     "r",
+     "S.value",
+     "C.value"
+    ],
+    "worker_checks": [
+     "steps[2].rank",
+     "steps[3].value"
+    ],
+    "singular": null,
+    "expensive": false,
+    "sha256": "8e54ee2454bca5f28c66a95ddfc1c14a5715176ee18c1aebfb2c312c965e85fc"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "S": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3"
+     ]
+    },
+    "operands": {
+     "polynomial": "(x0 + 2*x1 - x3)^4 - (x1 + x2)^4 + (x2 - 3/2*x3 + x0)^4 - (x3 + x1)^4",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "(x0 + 2*x1 - x3) - (x1 + x2)",
+          "(x2 - 3/2*x3 + x0) - (x3 + x1)"
+         ],
+         "cofactors": [
+          "(x0 + 2*x1 - x3)^3 + (x0 + 2*x1 - x3)^2*(x1 + x2) + (x0 + 2*x1 - x3)*(x1 + x2)^2 + (x1 + x2)^3",
+          "(x2 - 3/2*x3 + x0)^3 + (x2 - 3/2*x3 + x0)^2*(x3 + x1) + (x2 - 3/2*x3 + x0)*(x3 + x1)^2 + (x3 + x1)^3"
+         ]
+        }
+       }
+      },
+      {
+       "action": "multiplication",
+       "polynomial": "40*x0^4+240*x0^3*x1+120*x0^3*x2-160*x0^3*x3+520*x0^2*x1^2+640*x0^2*x1*x2-660*x0^2*x1*x3+160*x0^2*x2^2-360*x0^2*x2*x3+270*x0^2*x3^2+480*x0*x1^3+960*x0*x1^2*x2-740*x0*x1^2*x3+600*x0*x1*x2^2-1220*x0*x1*x2*x3+750*x0*x1*x3^2+120*x0*x2^3-320*x0*x2^2*x3+390*x0*x2*x3^2-220*x0*x3^3+280*x1^4+440*x1^3*x2-60*x1^3*x3+480*x1^2*x2^2-720*x1^2*x2*x3+430*x1^2*x3^2+200*x1*x2^3-540*x1*x2^2*x3+700*x1*x2*x3^2-330*x1*x3^3+40*x2^4-120*x2^3*x3+190*x2^2*x3^2-150*x2*x3^3+70*x3^4",
+       "source_degree": 4
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 0
+       },
+       "certificate": false
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 14067,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 4.363
+   },
+   "serialized_bytes": {
+    "M": 4661,
+    "S": 7540,
+    "C": 30218
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 47064,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.021970142001009663,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular comparison is defined for this case"
+   },
+   "not_measured": {
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0021433660003822297,
+     0.0021842330006620614,
+     0.0021061260013084393,
+     0.002185990000725724,
+     0.0021032120002928423
+    ],
+    "fresh": [
+     0.006534796999403625,
+     0.006643480999628082,
+     0.006626968999626115,
+     0.006598287000088021,
+     0.00974911599951156
+    ],
+    "prepared": [
+     0.0009879680001176894,
+     0.000987028000963619,
+     0.0010102910000568954,
+     0.0009892479993141023,
+     0.0009864050007308833
+    ],
+    "certification_extra": [
+     0.014478264998615487,
+     0.014357510999616352,
+     0.014475399999355432,
+     0.014372957999512437,
+     0.014407543998459005
+    ],
+    "verifier": {
+     "C.certificate": [
+      0.001127536001149565,
+      0.0011781530010921415,
+      0.0011163849994773045,
+      0.0011192120000487193,
+      0.0011498939984448953
+     ],
+     "M.rank_certificate": [
+      0.00012192599933769088,
+      0.00011264100066910032,
+      0.00011066600018239114,
+      0.00010996899982274044,
+      0.0001102719998016255
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.0003360070004418958,
+      0.00031841900090512354,
+      0.00033538600109750405,
+      0.0003256309992138995,
+      0.00033811499997682404
+     ],
+     "S": [
+      0.000749290000385372,
+      0.0007341759992414154,
+      0.0007358949987974484,
+      0.0007314590002351906,
+      0.0007626460010214942
+     ],
+     "C": [
+      0.0007831720013200538,
+      0.0007900300006440375,
+      0.0007708070006628986,
+      0.0007751740013191011,
+      0.0008167450014298083
+     ]
+    },
+    "end_to_end_script": [
+     0.22192914399965957,
+     0.22058967399971152,
+     0.19856222000089474,
+     0.21770594099871232,
+     0.22124602799885906
+    ],
+    "end_to_end_worker": [
+     0.10741011800018896,
+     0.1100736299995333,
+     0.10483331700015697,
+     0.11365927799852216,
+     0.09815710200018657
+    ],
+    "end_to_end_worker_summary_only": [
+     0.09672358200077724,
+     0.09553884999877482,
+     0.10232798400102183,
+     0.0953116790005879,
+     0.09700461399916094
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0021433660003822297,
+     "min": 0.0021032120002928423,
+     "max": 0.002185990000725724,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.006626968999626115,
+     "min": 0.006534796999403625,
+     "max": 0.00974911599951156,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.0009879680001176894,
+     "min": 0.0009864050007308833,
+     "max": 0.0010102910000568954,
+     "trials": 5
+    },
+    "certification_extra": {
+     "median": 0.014407543998459005,
+     "min": 0.014357510999616352,
+     "max": 0.014478264998615487,
+     "trials": 5
+    },
+    "verifier": {
+     "C.certificate": {
+      "median": 0.001127536001149565,
+      "min": 0.0011163849994773045,
+      "max": 0.0011781530010921415,
+      "trials": 5
+     },
+     "M.rank_certificate": {
+      "median": 0.00011066600018239114,
+      "min": 0.00010996899982274044,
+      "max": 0.00012192599933769088,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.00033538600109750405,
+      "min": 0.00031841900090512354,
+      "max": 0.00033811499997682404,
+      "trials": 5
+     },
+     "S": {
+      "median": 0.0007358949987974484,
+      "min": 0.0007314590002351906,
+      "max": 0.0007626460010214942,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.0007831720013200538,
+      "min": 0.0007708070006628986,
+      "max": 0.0008167450014298083,
+      "trials": 5
+     }
+    },
+    "end_to_end_script": {
+     "median": 0.22058967399971152,
+     "min": 0.19856222000089474,
+     "max": 0.22192914399965957,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.10741011800018896,
+     "min": 0.09815710200018657,
+     "max": 0.11365927799852216,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.09672358200077724,
+     "min": 0.0953116790005879,
+     "max": 0.10232798400102183,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "nonlinear-quartic-fourfold-eight-planes",
+   "trials": 5,
+   "workload": {
+    "variables": 6,
+    "polynomial": "x0^4 - x1^4 + x2^4 - x3^4 + x4^4 - x5^4",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(x0^4 - x1^4 + x2^4 - x3^4 + x4^4 - x5^4, compute=\"cpu\")\n",
+    "setup": "Z = complete_intersection_cycle(J, [x0^2 - x1^2, x2^2 - x3^2, x4^2 - x5^2], [x0^2 + x1^2, x2^2 + x3^2, x4^2 + x5^2])\n",
+    "work": "M = multiplication_map(J, Z.determinant, 4)\nr = M.rank\nS = intersection_number(Z, Z)\n",
+    "certified": "C = intersection_number(Z, Z, certificate=True)\n",
+    "reference": "D = 512*x0*x1*x2*x3*x4*x5\n",
+    "verify": [
+     "C.certificate",
+     "M.rank_certificate"
+    ],
+    "serialize": [
+     "M",
+     "S",
+     "C"
+    ],
+    "kernel": {
+     "setup": "M = multiplication_map(J, Z.determinant, 4)\nr = M.rank\n",
+     "nullity": 75
+    },
+    "checks": [
+     "Z.determinant == D",
+     "M.shape",
+     "r",
+     "M.nullity",
+     "S.value",
+     "C.value"
+    ],
+    "worker_checks": [
+     "steps[2].rank",
+     "steps[2].certificate",
+     "steps[3].value",
+     "steps[3].certificate"
+    ],
+    "singular": {
+     "degree": 6,
+     "product": "x0^3*x1*x2*x3 + x0*x1*x2*x3*x4*x5"
+    },
+    "expensive": false,
+    "sha256": "f3556cbd26a7e9627274ab29bec1be75d0ab89a8d0bdaaffa080765a2de56c20"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "S": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    },
+    "C": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "x0^4 - x1^4 + x2^4 - x3^4 + x4^4 - x5^4",
+     "steps": [
+      {
+       "action": "class",
+       "spec": {
+        "cycle": {
+         "equations": [
+          "x0^2 - x1^2",
+          "x2^2 - x3^2",
+          "x4^2 - x5^2"
+         ],
+         "cofactors": [
+          "x0^2 + x1^2",
+          "x2^2 + x3^2",
+          "x4^2 + x5^2"
+         ]
+        }
+       }
+      },
+      {
+       "action": "multiplication",
+       "polynomial": "512*x0*x1*x2*x3*x4*x5",
+       "source_degree": 4
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0,
+       "kernel": true,
+       "certificate": true
+      },
+      {
+       "action": "intersection",
+       "left": {
+        "id": 0
+       },
+       "right": {
+        "id": 0
+       },
+       "certificate": true
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 16284,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [],
+    "fallback_reasons": [],
+    "elapsed_ms": 2.991
+   },
+   "serialized_bytes": {
+    "M": 3224,
+    "S": 4651,
+    "C": 8083
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 47096,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 0.00366963200031023,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 126800,
+   "singular": {
+    "status": "compared",
+    "executable": "/usr/bin/Singular",
+    "version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Jun 30 2026 10:42:09",
+    "conventions": {
+     "ring": "ring r = 0, (x0, ..., x{N-1}), dp: rational coefficients, degree reverse lexicographic with x0 > x1 > ..., the Atlas grevlex order on the declared coordinates",
+     "ideal": "std(jacob(f)) with option(redSB) and option(redTail); Atlas prepares the same Jacobian ideal",
+     "normal_form": "reduce(product, j): the unique remainder supported on standard monomials, compared with J.element(product).representative after parsing into the Atlas coordinate ring",
+     "timing": "matched trials alternate one Singular process and one fresh Atlas session; Atlas preparation also decides smoothness and the Hilbert series, which std does not"
+    },
+    "script": "option(redSB); option(redTail);\nshort = 0;\nring r = 0, (x0,x1,x2,x3,x4,x5), dp;\npoly f = x0^4 - x1^4 + x2^4 - x3^4 + x4^4 - x5^4;\nint t0 = rtimer;\nideal j = std(jacob(f));\nint t1 = rtimer;\nprint(\"ATLAS-VDIM\");\nprint(vdim(j));\nprint(\"ATLAS-KBASE\");\nprint(size(kbase(j, 6)));\nprint(\"ATLAS-NF-BEGIN\");\nprint(reduce(x0^3*x1*x2*x3 + x0*x1*x2*x3*x4*x5, j));\nprint(\"ATLAS-NF-END\");\nprint(\"ATLAS-STD-MS\");\nprint(t1 - t0);\nquit;\n",
+    "degree": 6,
+    "product": "x0^3*x1*x2*x3 + x0*x1*x2*x3*x4*x5",
+    "trials": 5,
+    "seconds": {
+     "singular_process": [
+      0.008626801998616429,
+      0.008783342000242556,
+      0.009522457999992184,
+      0.010415729000669671,
+      0.01169932099946891
+     ],
+     "singular_std": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "atlas_preparation": [
+      0.0022751790002075722,
+      0.0011021039990737336,
+      0.0009972170009859838,
+      0.0010033939997811103,
+      0.0013701120005862322
+     ],
+     "atlas_normal_form": [
+      0.0017331380004179664,
+      0.0006612369998038048,
+      0.0009660920004535001,
+      0.0006650550003541866,
+      0.0010391529995104065
+     ]
+    },
+    "agreement": {
+     "vdim == J.length": true,
+     "size(kbase(j, 6)) == J.piece(6).dimension": true,
+     "reduce(product, j) == J.element(product).representative": true
+    },
+    "normal_form": {
+     "singular": "x0*x1*x2*x3*x4*x5",
+     "atlas": "x0*x1*x2*x3*x4*x5"
+    },
+    "statistics": {
+     "singular_process": {
+      "median": 0.009522457999992184,
+      "min": 0.008626801998616429,
+      "max": 0.01169932099946891,
+      "trials": 5
+     },
+     "singular_std": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "trials": 5
+     },
+     "atlas_preparation": {
+      "median": 0.0011021039990737336,
+      "min": 0.0009972170009859838,
+      "max": 0.0022751790002075722,
+      "trials": 5
+     },
+     "atlas_normal_form": {
+      "median": 0.0009660920004535001,
+      "min": 0.0006612369998038048,
+      "max": 0.0017331380004179664,
+      "trials": 5
+     }
+    }
+   },
+   "not_measured": {
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     0.0008707029992365278,
+     0.0008768059997237287,
+     0.0009207519997289637,
+     0.0009202580004057381,
+     0.0008906249986466719
+    ],
+    "fresh": [
+     0.0022958609988563694,
+     0.002434891001030337,
+     0.0024407799992332,
+     0.0023993570011953125,
+     0.0023662309995415853
+    ],
+    "prepared": [
+     0.0005647670004691463,
+     0.0005824380004924024,
+     0.0008364900004380615,
+     0.0005891000000701752,
+     0.0005862950001755962
+    ],
+    "certification_extra": [
+     0.0002573309993749717,
+     0.00024969299920485355,
+     0.00030730800062883645,
+     0.0002459030001773499,
+     0.00025049699979717843
+    ],
+    "verifier": {
+     "C.certificate": [
+      0.00027440799931355286,
+      0.00027286000113235787,
+      0.0003040709998458624,
+      0.0002779850001388695,
+      0.0002821950001816731
+     ],
+     "M.rank_certificate": [
+      0.00017028699949150905,
+      0.00016948000120464712,
+      0.00017351899987261277,
+      0.00016566899830650073,
+      0.000167507998412475
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.0001590449992363574,
+      0.00016142099957505707,
+      0.00019798600078502204,
+      0.00017088200002035592,
+      0.00017165699864563067
+     ],
+     "S": [
+      0.0004860540011577541,
+      0.000309843999275472,
+      0.00031975699857866857,
+      0.00031586600016453303,
+      0.0003085589996771887
+     ],
+     "C": [
+      0.0003397470009076642,
+      0.00032750399986980483,
+      0.0003335330002300907,
+      0.00033072399855882395,
+      0.0003357619989401428
+     ]
+    },
+    "kernel_certificate": [
+     0.0016271959993900964,
+     0.0016838320007082075,
+     0.001817876000131946,
+     0.0017795050007407553,
+     0.0019391790010558907
+    ],
+    "kernel_materialization": [
+     0.00011669400009850506,
+     0.00011715399887179956,
+     0.00012081900058547035,
+     0.00011789499876613263,
+     0.00013014099931751844
+    ],
+    "end_to_end_script": [
+     0.19589301899941347,
+     0.18614668900045217,
+     0.1760861050006497,
+     0.1776685919994634,
+     0.17712447499980044
+    ],
+    "end_to_end_worker": [
+     0.10472569900048256,
+     0.10242239699982747,
+     0.1076008060008462,
+     0.10510133299976587,
+     0.10627592299897515
+    ],
+    "end_to_end_worker_summary_only": [
+     0.09699938300036592,
+     0.10227520599983109,
+     0.1014566020003258,
+     0.09808683099981863,
+     0.09584580199953052
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 0.0008906249986466719,
+     "min": 0.0008707029992365278,
+     "max": 0.0009207519997289637,
+     "trials": 5
+    },
+    "fresh": {
+     "median": 0.0023993570011953125,
+     "min": 0.0022958609988563694,
+     "max": 0.0024407799992332,
+     "trials": 5
+    },
+    "prepared": {
+     "median": 0.0005862950001755962,
+     "min": 0.0005647670004691463,
+     "max": 0.0008364900004380615,
+     "trials": 5
+    },
+    "certification_extra": {
+     "median": 0.00025049699979717843,
+     "min": 0.0002459030001773499,
+     "max": 0.00030730800062883645,
+     "trials": 5
+    },
+    "verifier": {
+     "C.certificate": {
+      "median": 0.0002779850001388695,
+      "min": 0.00027286000113235787,
+      "max": 0.0003040709998458624,
+      "trials": 5
+     },
+     "M.rank_certificate": {
+      "median": 0.00016948000120464712,
+      "min": 0.00016566899830650073,
+      "max": 0.00017351899987261277,
+      "trials": 5
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.00017088200002035592,
+      "min": 0.0001590449992363574,
+      "max": 0.00019798600078502204,
+      "trials": 5
+     },
+     "S": {
+      "median": 0.00031586600016453303,
+      "min": 0.0003085589996771887,
+      "max": 0.0004860540011577541,
+      "trials": 5
+     },
+     "C": {
+      "median": 0.0003335330002300907,
+      "min": 0.00032750399986980483,
+      "max": 0.0003397470009076642,
+      "trials": 5
+     }
+    },
+    "kernel_certificate": {
+     "median": 0.0017795050007407553,
+     "min": 0.0016271959993900964,
+     "max": 0.0019391790010558907,
+     "trials": 5
+    },
+    "kernel_materialization": {
+     "median": 0.00011789499876613263,
+     "min": 0.00011669400009850506,
+     "max": 0.00013014099931751844,
+     "trials": 5
+    },
+    "end_to_end_script": {
+     "median": 0.1776685919994634,
+     "min": 0.1760861050006497,
+     "max": 0.19589301899941347,
+     "trials": 5
+    },
+    "end_to_end_worker": {
+     "median": 0.10510133299976587,
+     "min": 0.10242239699982747,
+     "max": 0.1076008060008462,
+     "trials": 5
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 0.09808683099981863,
+     "min": 0.09584580199953052,
+     "max": 0.10227520599983109,
+     "trials": 5
+    }
+   }
+  },
+  {
+   "name": "dense-quartic-fourfold",
+   "trials": 1,
+   "workload": {
+    "variables": 6,
+    "polynomial": "-5*x0*x0*x0*x0 + 9*x0*x0*x0*x1 - 7*x0*x0*x0*x2 - 1*x0*x0*x0*x3 - 6*x0*x0*x0*x4 + 6*x0*x0*x0*x5 + 5*x0*x0*x1*x1 + 6*x0*x0*x1*x2 + 3*x0*x0*x1*x3 - 3*x0*x0*x1*x4 - 6*x0*x0*x1*x5 + 6*x0*x0*x2*x2 - 9*x0*x0*x2*x3 + 3*x0*x0*x2*x4 + 4*x0*x0*x2*x5 - 9*x0*x0*x3*x3 + 5*x0*x0*x3*x4 - 1*x0*x0*x3*x5 - 2*x0*x0*x4*x4 + 9*x0*x0*x4*x5 - 6*x0*x0*x5*x5 + 1*x0*x1*x1*x1 - 9*x0*x1*x1*x2 - 9*x0*x1*x1*x3 - 9*x0*x1*x1*x4 + 8*x0*x1*x1*x5 - 9*x0*x1*x2*x2 + 3*x0*x1*x2*x3 - 3*x0*x1*x2*x4 + 4*x0*x1*x2*x5 - 9*x0*x1*x3*x3 + 7*x0*x1*x3*x4 - 2*x0*x1*x3*x5 + 5*x0*x1*x4*x4 + 6*x0*x1*x4*x5 + 8*x0*x1*x5*x5 - 2*x0*x2*x2*x2 + 2*x0*x2*x2*x3 - 2*x0*x2*x2*x4 - 2*x0*x2*x2*x5 + 5*x0*x2*x3*x3 + 1*x0*x2*x3*x4 - 9*x0*x2*x3*x5 + 4*x0*x2*x4*x4 + 8*x0*x2*x4*x5 - 6*x0*x2*x5*x5 - 4*x0*x3*x3*x3 + 1*x0*x3*x3*x4 - 6*x0*x3*x3*x5 + 1*x0*x3*x4*x4 + 7*x0*x3*x4*x5 + 4*x0*x3*x5*x5 + 7*x0*x4*x4*x4 - 3*x0*x4*x4*x5 + 1*x0*x4*x5*x5 + 1*x0*x5*x5*x5 + 9*x1*x1*x1*x1 + 6*x1*x1*x1*x2 + 7*x1*x1*x1*x3 + 3*x1*x1*x1*x4 + 9*x1*x1*x1*x5 - 8*x1*x1*x2*x2 + 6*x1*x1*x2*x3 - 2*x1*x1*x2*x4 + 3*x1*x1*x2*x5 + 4*x1*x1*x3*x3 - 4*x1*x1*x3*x4 + 2*x1*x1*x3*x5 + 8*x1*x1*x4*x4 + 2*x1*x1*x4*x5 - 7*x1*x1*x5*x5 + 5*x1*x2*x2*x2 + 7*x1*x2*x2*x3 - 6*x1*x2*x2*x4 - 4*x1*x2*x2*x5 + 7*x1*x2*x3*x3 + 3*x1*x2*x3*x4 + 2*x1*x2*x3*x5 + 6*x1*x2*x4*x4 - 9*x1*x2*x4*x5 + 6*x1*x2*x5*x5 - 8*x1*x3*x3*x3 + 1*x1*x3*x3*x4 + 9*x1*x3*x3*x5 + 9*x1*x3*x4*x4 + 3*x1*x3*x4*x5 - 4*x1*x3*x5*x5 - 4*x1*x4*x4*x4 + 7*x1*x4*x4*x5 - 2*x1*x4*x5*x5 - 9*x1*x5*x5*x5 - 3*x2*x2*x2*x2 + 8*x2*x2*x2*x3 + 8*x2*x2*x2*x4 - 2*x2*x2*x2*x5 + 3*x2*x2*x3*x3 + 7*x2*x2*x3*x4 + 2*x2*x2*x3*x5 + 9*x2*x2*x4*x4 + 2*x2*x2*x4*x5 + 5*x2*x2*x5*x5 - 1*x2*x3*x3*x3 + 8*x2*x3*x3*x4 - 9*x2*x3*x3*x5 + 3*x2*x3*x4*x4 + 7*x2*x3*x4*x5 - 5*x2*x3*x5*x5 + 7*x2*x4*x4*x4 + 8*x2*x4*x4*x5 - 3*x2*x4*x5*x5 + 4*x2*x5*x5*x5 - 8*x3*x3*x3*x3 + 6*x3*x3*x3*x4 + 2*x3*x3*x3*x5 + 9*x3*x3*x4*x4 + 8*x3*x3*x4*x5 - 3*x3*x3*x5*x5 + 7*x3*x4*x4*x4 + 4*x3*x4*x4*x5 + 6*x3*x4*x5*x5 + 2*x3*x5*x5*x5 + 4*x4*x4*x4*x4 + 2*x4*x4*x4*x5 - 9*x4*x4*x5*x5 + 8*x4*x5*x5*x5 + 8*x5*x5*x5*x5",
+    "declare": "x0, x1, x2, x3, x4, x5 = coordinates(\"x0\", \"x1\", \"x2\", \"x3\", \"x4\", \"x5\")\n",
+    "prepare": "J = jacobian_ring(-5*x0*x0*x0*x0 + 9*x0*x0*x0*x1 - 7*x0*x0*x0*x2 - 1*x0*x0*x0*x3 - 6*x0*x0*x0*x4 + 6*x0*x0*x0*x5 + 5*x0*x0*x1*x1 + 6*x0*x0*x1*x2 + 3*x0*x0*x1*x3 - 3*x0*x0*x1*x4 - 6*x0*x0*x1*x5 + 6*x0*x0*x2*x2 - 9*x0*x0*x2*x3 + 3*x0*x0*x2*x4 + 4*x0*x0*x2*x5 - 9*x0*x0*x3*x3 + 5*x0*x0*x3*x4 - 1*x0*x0*x3*x5 - 2*x0*x0*x4*x4 + 9*x0*x0*x4*x5 - 6*x0*x0*x5*x5 + 1*x0*x1*x1*x1 - 9*x0*x1*x1*x2 - 9*x0*x1*x1*x3 - 9*x0*x1*x1*x4 + 8*x0*x1*x1*x5 - 9*x0*x1*x2*x2 + 3*x0*x1*x2*x3 - 3*x0*x1*x2*x4 + 4*x0*x1*x2*x5 - 9*x0*x1*x3*x3 + 7*x0*x1*x3*x4 - 2*x0*x1*x3*x5 + 5*x0*x1*x4*x4 + 6*x0*x1*x4*x5 + 8*x0*x1*x5*x5 - 2*x0*x2*x2*x2 + 2*x0*x2*x2*x3 - 2*x0*x2*x2*x4 - 2*x0*x2*x2*x5 + 5*x0*x2*x3*x3 + 1*x0*x2*x3*x4 - 9*x0*x2*x3*x5 + 4*x0*x2*x4*x4 + 8*x0*x2*x4*x5 - 6*x0*x2*x5*x5 - 4*x0*x3*x3*x3 + 1*x0*x3*x3*x4 - 6*x0*x3*x3*x5 + 1*x0*x3*x4*x4 + 7*x0*x3*x4*x5 + 4*x0*x3*x5*x5 + 7*x0*x4*x4*x4 - 3*x0*x4*x4*x5 + 1*x0*x4*x5*x5 + 1*x0*x5*x5*x5 + 9*x1*x1*x1*x1 + 6*x1*x1*x1*x2 + 7*x1*x1*x1*x3 + 3*x1*x1*x1*x4 + 9*x1*x1*x1*x5 - 8*x1*x1*x2*x2 + 6*x1*x1*x2*x3 - 2*x1*x1*x2*x4 + 3*x1*x1*x2*x5 + 4*x1*x1*x3*x3 - 4*x1*x1*x3*x4 + 2*x1*x1*x3*x5 + 8*x1*x1*x4*x4 + 2*x1*x1*x4*x5 - 7*x1*x1*x5*x5 + 5*x1*x2*x2*x2 + 7*x1*x2*x2*x3 - 6*x1*x2*x2*x4 - 4*x1*x2*x2*x5 + 7*x1*x2*x3*x3 + 3*x1*x2*x3*x4 + 2*x1*x2*x3*x5 + 6*x1*x2*x4*x4 - 9*x1*x2*x4*x5 + 6*x1*x2*x5*x5 - 8*x1*x3*x3*x3 + 1*x1*x3*x3*x4 + 9*x1*x3*x3*x5 + 9*x1*x3*x4*x4 + 3*x1*x3*x4*x5 - 4*x1*x3*x5*x5 - 4*x1*x4*x4*x4 + 7*x1*x4*x4*x5 - 2*x1*x4*x5*x5 - 9*x1*x5*x5*x5 - 3*x2*x2*x2*x2 + 8*x2*x2*x2*x3 + 8*x2*x2*x2*x4 - 2*x2*x2*x2*x5 + 3*x2*x2*x3*x3 + 7*x2*x2*x3*x4 + 2*x2*x2*x3*x5 + 9*x2*x2*x4*x4 + 2*x2*x2*x4*x5 + 5*x2*x2*x5*x5 - 1*x2*x3*x3*x3 + 8*x2*x3*x3*x4 - 9*x2*x3*x3*x5 + 3*x2*x3*x4*x4 + 7*x2*x3*x4*x5 - 5*x2*x3*x5*x5 + 7*x2*x4*x4*x4 + 8*x2*x4*x4*x5 - 3*x2*x4*x5*x5 + 4*x2*x5*x5*x5 - 8*x3*x3*x3*x3 + 6*x3*x3*x3*x4 + 2*x3*x3*x3*x5 + 9*x3*x3*x4*x4 + 8*x3*x3*x4*x5 - 3*x3*x3*x5*x5 + 7*x3*x4*x4*x4 + 4*x3*x4*x4*x5 + 6*x3*x4*x5*x5 + 2*x3*x5*x5*x5 + 4*x4*x4*x4*x4 + 2*x4*x4*x4*x5 - 9*x4*x4*x5*x5 + 8*x4*x5*x5*x5 + 8*x5*x5*x5*x5, compute=\"cpu\")\n",
+    "setup": "",
+    "work": "M = multiplication_map(J, 1*x0*x0*x0*x0*x0*x0 + 5*x0*x0*x0*x0*x0*x1 - 9*x0*x0*x0*x0*x0*x2 - 2*x0*x0*x0*x0*x0*x3 - 4*x0*x0*x0*x0*x0*x4 + 8*x0*x0*x0*x0*x0*x5 + 9*x0*x0*x0*x0*x1*x1 - 4*x0*x0*x0*x0*x1*x2 - 7*x0*x0*x0*x0*x1*x3 + 8*x0*x0*x0*x0*x1*x4 - 1*x0*x0*x0*x0*x1*x5 - 8*x0*x0*x0*x0*x2*x2 - 7*x0*x0*x0*x0*x2*x3 - 7*x0*x0*x0*x0*x2*x4 - 9*x0*x0*x0*x0*x2*x5 + 5*x0*x0*x0*x0*x3*x3 - 9*x0*x0*x0*x0*x3*x4 - 1*x0*x0*x0*x0*x3*x5 - 2*x0*x0*x0*x0*x4*x4 - 1*x0*x0*x0*x0*x4*x5 - 6*x0*x0*x0*x0*x5*x5 - 4*x0*x0*x0*x1*x1*x1 + 2*x0*x0*x0*x1*x1*x2 + 1*x0*x0*x0*x1*x1*x3 - 7*x0*x0*x0*x1*x1*x4 - 4*x0*x0*x0*x1*x1*x5 - 4*x0*x0*x0*x1*x2*x2 - 1*x0*x0*x0*x1*x2*x3 + 7*x0*x0*x0*x1*x2*x4 - 4*x0*x0*x0*x1*x2*x5 - 1*x0*x0*x0*x1*x3*x3 + 1*x0*x0*x0*x1*x3*x4 + 5*x0*x0*x0*x1*x3*x5 + 1*x0*x0*x0*x1*x4*x4 + 6*x0*x0*x0*x1*x4*x5 + 6*x0*x0*x0*x1*x5*x5 - 6*x0*x0*x0*x2*x2*x2 - 9*x0*x0*x0*x2*x2*x3 + 1*x0*x0*x0*x2*x2*x4 + 3*x0*x0*x0*x2*x2*x5 + 1*x0*x0*x0*x2*x3*x3 + 4*x0*x0*x0*x2*x3*x4 - 3*x0*x0*x0*x2*x3*x5 - 1*x0*x0*x0*x2*x4*x4 - 6*x0*x0*x0*x2*x4*x5 - 1*x0*x0*x0*x2*x5*x5 + 7*x0*x0*x0*x3*x3*x3 - 3*x0*x0*x0*x3*x3*x4 + 4*x0*x0*x0*x3*x3*x5 - 9*x0*x0*x0*x3*x4*x4 - 2*x0*x0*x0*x3*x4*x5 - 9*x0*x0*x0*x3*x5*x5 + 3*x0*x0*x0*x4*x4*x4 - 5*x0*x0*x0*x4*x4*x5 - 8*x0*x0*x0*x4*x5*x5 - 4*x0*x0*x0*x5*x5*x5 + 5*x0*x0*x1*x1*x1*x1 + 7*x0*x0*x1*x1*x1*x2 + 4*x0*x0*x1*x1*x1*x3 + 8*x0*x0*x1*x1*x1*x4 - 2*x0*x0*x1*x1*x1*x5 + 7*x0*x0*x1*x1*x2*x2 + 5*x0*x0*x1*x1*x2*x3 - 2*x0*x0*x1*x1*x2*x4 + 7*x0*x0*x1*x1*x2*x5 - 9*x0*x0*x1*x1*x3*x3 + 3*x0*x0*x1*x1*x3*x4 + 9*x0*x0*x1*x1*x3*x5 + 1*x0*x0*x1*x1*x4*x4 + 4*x0*x0*x1*x1*x4*x5 - 8*x0*x0*x1*x1*x5*x5 + 1*x0*x0*x1*x2*x2*x2 - 5*x0*x0*x1*x2*x2*x3 - 3*x0*x0*x1*x2*x2*x4 - 8*x0*x0*x1*x2*x2*x5 + 1*x0*x0*x1*x2*x3*x3 - 7*x0*x0*x1*x2*x3*x4 - 7*x0*x0*x1*x2*x3*x5 + 1*x0*x0*x1*x2*x4*x4 + 1*x0*x0*x1*x2*x4*x5 - 4*x0*x0*x1*x2*x5*x5 + 4*x0*x0*x1*x3*x3*x3 + 9*x0*x0*x1*x3*x3*x4 - 1*x0*x0*x1*x3*x3*x5 - 5*x0*x0*x1*x3*x4*x4 - 9*x0*x0*x1*x3*x4*x5 + 8*x0*x0*x1*x3*x5*x5 - 8*x0*x0*x1*x4*x4*x4 + 9*x0*x0*x1*x4*x4*x5 - 3*x0*x0*x1*x4*x5*x5 + 9*x0*x0*x1*x5*x5*x5 + 5*x0*x0*x2*x2*x2*x2 - 4*x0*x0*x2*x2*x2*x3 + 7*x0*x0*x2*x2*x2*x4 - 8*x0*x0*x2*x2*x2*x5 + 3*x0*x0*x2*x2*x3*x3 - 3*x0*x0*x2*x2*x3*x4 + 2*x0*x0*x2*x2*x3*x5 - 6*x0*x0*x2*x2*x4*x4 - 3*x0*x0*x2*x2*x4*x5 + 9*x0*x0*x2*x2*x5*x5 + 4*x0*x0*x2*x3*x3*x3 + 9*x0*x0*x2*x3*x3*x4 - 3*x0*x0*x2*x3*x3*x5 + 6*x0*x0*x2*x3*x4*x4 - 6*x0*x0*x2*x3*x4*x5 + 3*x0*x0*x2*x3*x5*x5 + 1*x0*x0*x2*x4*x4*x4 + 7*x0*x0*x2*x4*x4*x5 + 6*x0*x0*x2*x4*x5*x5 - 9*x0*x0*x2*x5*x5*x5 + 1*x0*x0*x3*x3*x3*x3 + 3*x0*x0*x3*x3*x3*x4 + 1*x0*x0*x3*x3*x3*x5 - 9*x0*x0*x3*x3*x4*x4 - 4*x0*x0*x3*x3*x4*x5 - 3*x0*x0*x3*x3*x5*x5 + 1*x0*x0*x3*x4*x4*x4 + 9*x0*x0*x3*x4*x4*x5 - 5*x0*x0*x3*x4*x5*x5 + 1*x0*x0*x3*x5*x5*x5 + 4*x0*x0*x4*x4*x4*x4 - 3*x0*x0*x4*x4*x4*x5 - 1*x0*x0*x4*x4*x5*x5 - 6*x0*x0*x4*x5*x5*x5 + 3*x0*x0*x5*x5*x5*x5 + 8*x0*x1*x1*x1*x1*x1 + 2*x0*x1*x1*x1*x1*x2 + 8*x0*x1*x1*x1*x1*x3 + 6*x0*x1*x1*x1*x1*x4 + 8*x0*x1*x1*x1*x1*x5 - 2*x0*x1*x1*x1*x2*x2 - 7*x0*x1*x1*x1*x2*x3 - 8*x0*x1*x1*x1*x2*x4 - 7*x0*x1*x1*x1*x2*x5 - 5*x0*x1*x1*x1*x3*x3 - 4*x0*x1*x1*x1*x3*x4 - 4*x0*x1*x1*x1*x3*x5 + 8*x0*x1*x1*x1*x4*x4 - 3*x0*x1*x1*x1*x4*x5 - 1*x0*x1*x1*x1*x5*x5 + 1*x0*x1*x1*x2*x2*x2 + 7*x0*x1*x1*x2*x2*x3 - 1*x0*x1*x1*x2*x2*x4 + 2*x0*x1*x1*x2*x2*x5 + 1*x0*x1*x1*x2*x3*x3 + 1*x0*x1*x1*x2*x3*x4 - 6*x0*x1*x1*x2*x3*x5 + 1*x0*x1*x1*x2*x4*x4 - 2*x0*x1*x1*x2*x4*x5 + 6*x0*x1*x1*x2*x5*x5 - 5*x0*x1*x1*x3*x3*x3 + 9*x0*x1*x1*x3*x3*x4 + 8*x0*x1*x1*x3*x3*x5 - 6*x0*x1*x1*x3*x4*x4 + 1*x0*x1*x1*x3*x4*x5 - 8*x0*x1*x1*x3*x5*x5 + 4*x0*x1*x1*x4*x4*x4 - 7*x0*x1*x1*x4*x4*x5 + 3*x0*x1*x1*x4*x5*x5 - 5*x0*x1*x1*x5*x5*x5 - 5*x0*x1*x2*x2*x2*x2 + 1*x0*x1*x2*x2*x2*x3 - 6*x0*x1*x2*x2*x2*x4 + 9*x0*x1*x2*x2*x2*x5 + 3*x0*x1*x2*x2*x3*x3 - 7*x0*x1*x2*x2*x3*x4 + 9*x0*x1*x2*x2*x3*x5 + 8*x0*x1*x2*x2*x4*x4 - 2*x0*x1*x2*x2*x4*x5 + 9*x0*x1*x2*x2*x5*x5 - 7*x0*x1*x2*x3*x3*x3 - 1*x0*x1*x2*x3*x3*x4 + 2*x0*x1*x2*x3*x3*x5 + 1*x0*x1*x2*x3*x4*x4 + 9*x0*x1*x2*x3*x4*x5 + 8*x0*x1*x2*x3*x5*x5 - 6*x0*x1*x2*x4*x4*x4 + 5*x0*x1*x2*x4*x4*x5 - 1*x0*x1*x2*x4*x5*x5 - 6*x0*x1*x2*x5*x5*x5 - 8*x0*x1*x3*x3*x3*x3 + 1*x0*x1*x3*x3*x3*x4 - 9*x0*x1*x3*x3*x3*x5 - 9*x0*x1*x3*x3*x4*x4 - 7*x0*x1*x3*x3*x4*x5 + 4*x0*x1*x3*x3*x5*x5 - 6*x0*x1*x3*x4*x4*x4 - 8*x0*x1*x3*x4*x4*x5 - 3*x0*x1*x3*x4*x5*x5 - 2*x0*x1*x3*x5*x5*x5 + 9*x0*x1*x4*x4*x4*x4 + 4*x0*x1*x4*x4*x4*x5 - 4*x0*x1*x4*x4*x5*x5 - 6*x0*x1*x4*x5*x5*x5 + 5*x0*x1*x5*x5*x5*x5 - 4*x0*x2*x2*x2*x2*x2 - 2*x0*x2*x2*x2*x2*x3 - 4*x0*x2*x2*x2*x2*x4 - 6*x0*x2*x2*x2*x2*x5 + 4*x0*x2*x2*x2*x3*x3 + 3*x0*x2*x2*x2*x3*x4 + 8*x0*x2*x2*x2*x3*x5 + 1*x0*x2*x2*x2*x4*x4 + 8*x0*x2*x2*x2*x4*x5 - 1*x0*x2*x2*x2*x5*x5 + 6*x0*x2*x2*x3*x3*x3 + 1*x0*x2*x2*x3*x3*x4 - 6*x0*x2*x2*x3*x3*x5 - 3*x0*x2*x2*x3*x4*x4 + 1*x0*x2*x2*x3*x4*x5 - 8*x0*x2*x2*x3*x5*x5 - 9*x0*x2*x2*x4*x4*x4 - 9*x0*x2*x2*x4*x4*x5 + 1*x0*x2*x2*x4*x5*x5 + 1*x0*x2*x2*x5*x5*x5 + 5*x0*x2*x3*x3*x3*x3 + 3*x0*x2*x3*x3*x3*x4 + 1*x0*x2*x3*x3*x3*x5 + 3*x0*x2*x3*x3*x4*x4 - 7*x0*x2*x3*x3*x4*x5 - 7*x0*x2*x3*x3*x5*x5 + 1*x0*x2*x3*x4*x4*x4 + 5*x0*x2*x3*x4*x4*x5 - 6*x0*x2*x3*x4*x5*x5 - 1*x0*x2*x3*x5*x5*x5 - 3*x0*x2*x4*x4*x4*x4 + 8*x0*x2*x4*x4*x4*x5 + 6*x0*x2*x4*x4*x5*x5 + 2*x0*x2*x4*x5*x5*x5 - 1*x0*x2*x5*x5*x5*x5 - 4*x0*x3*x3*x3*x3*x3 + 8*x0*x3*x3*x3*x3*x4 - 3*x0*x3*x3*x3*x3*x5 + 1*x0*x3*x3*x3*x4*x4 - 3*x0*x3*x3*x3*x4*x5 - 2*x0*x3*x3*x3*x5*x5 + 2*x0*x3*x3*x4*x4*x4 - 7*x0*x3*x3*x4*x4*x5 - 1*x0*x3*x3*x4*x5*x5 - 7*x0*x3*x3*x5*x5*x5 + 5*x0*x3*x4*x4*x4*x4 - 7*x0*x3*x4*x4*x4*x5 + 9*x0*x3*x4*x4*x5*x5 + 1*x0*x3*x4*x5*x5*x5 - 2*x0*x3*x5*x5*x5*x5 + 3*x0*x4*x4*x4*x4*x4 + 1*x0*x4*x4*x4*x4*x5 - 8*x0*x4*x4*x4*x5*x5 + 1*x0*x4*x4*x5*x5*x5 - 4*x0*x4*x5*x5*x5*x5 + 1*x0*x5*x5*x5*x5*x5 + 9*x1*x1*x1*x1*x1*x1 + 1*x1*x1*x1*x1*x1*x2 - 2*x1*x1*x1*x1*x1*x3 + 1*x1*x1*x1*x1*x1*x4 - 6*x1*x1*x1*x1*x1*x5 + 8*x1*x1*x1*x1*x2*x2 + 9*x1*x1*x1*x1*x2*x3 - 7*x1*x1*x1*x1*x2*x4 - 2*x1*x1*x1*x1*x2*x5 - 2*x1*x1*x1*x1*x3*x3 - 9*x1*x1*x1*x1*x3*x4 - 2*x1*x1*x1*x1*x3*x5 + 3*x1*x1*x1*x1*x4*x4 - 7*x1*x1*x1*x1*x4*x5 - 1*x1*x1*x1*x1*x5*x5 + 8*x1*x1*x1*x2*x2*x2 - 7*x1*x1*x1*x2*x2*x3 - 7*x1*x1*x1*x2*x2*x4 - 9*x1*x1*x1*x2*x2*x5 - 9*x1*x1*x1*x2*x3*x3 + 1*x1*x1*x1*x2*x3*x4 + 2*x1*x1*x1*x2*x3*x5 + 6*x1*x1*x1*x2*x4*x4 + 6*x1*x1*x1*x2*x4*x5 - 5*x1*x1*x1*x2*x5*x5 - 6*x1*x1*x1*x3*x3*x3 + 7*x1*x1*x1*x3*x3*x4 + 1*x1*x1*x1*x3*x3*x5 - 7*x1*x1*x1*x3*x4*x4 + 7*x1*x1*x1*x3*x4*x5 - 4*x1*x1*x1*x3*x5*x5 - 4*x1*x1*x1*x4*x4*x4 - 5*x1*x1*x1*x4*x4*x5 - 5*x1*x1*x1*x4*x5*x5 + 1*x1*x1*x1*x5*x5*x5 + 1*x1*x1*x2*x2*x2*x2 - 6*x1*x1*x2*x2*x2*x3 + 7*x1*x1*x2*x2*x2*x4 + 1*x1*x1*x2*x2*x2*x5 - 5*x1*x1*x2*x2*x3*x3 - 3*x1*x1*x2*x2*x3*x4 - 5*x1*x1*x2*x2*x3*x5 + 8*x1*x1*x2*x2*x4*x4 - 8*x1*x1*x2*x2*x4*x5 + 1*x1*x1*x2*x2*x5*x5 + 8*x1*x1*x2*x3*x3*x3 - 3*x1*x1*x2*x3*x3*x4 - 4*x1*x1*x2*x3*x3*x5 + 1*x1*x1*x2*x3*x4*x4 + 4*x1*x1*x2*x3*x4*x5 + 8*x1*x1*x2*x3*x5*x5 - 4*x1*x1*x2*x4*x4*x4 - 8*x1*x1*x2*x4*x4*x5 - 2*x1*x1*x2*x4*x5*x5 - 1*x1*x1*x2*x5*x5*x5 - 7*x1*x1*x3*x3*x3*x3 + 5*x1*x1*x3*x3*x3*x4 + 4*x1*x1*x3*x3*x3*x5 + 8*x1*x1*x3*x3*x4*x4 - 1*x1*x1*x3*x3*x4*x5 + 8*x1*x1*x3*x3*x5*x5 + 5*x1*x1*x3*x4*x4*x4 + 8*x1*x1*x3*x4*x4*x5 + 5*x1*x1*x3*x4*x5*x5 - 9*x1*x1*x3*x5*x5*x5 + 3*x1*x1*x4*x4*x4*x4 + 1*x1*x1*x4*x4*x4*x5 - 4*x1*x1*x4*x4*x5*x5 - 1*x1*x1*x4*x5*x5*x5 + 6*x1*x1*x5*x5*x5*x5 - 9*x1*x2*x2*x2*x2*x2 + 4*x1*x2*x2*x2*x2*x3 + 9*x1*x2*x2*x2*x2*x4 - 9*x1*x2*x2*x2*x2*x5 - 8*x1*x2*x2*x2*x3*x3 + 2*x1*x2*x2*x2*x3*x4 + 9*x1*x2*x2*x2*x3*x5 - 5*x1*x2*x2*x2*x4*x4 + 9*x1*x2*x2*x2*x4*x5 - 5*x1*x2*x2*x2*x5*x5 - 5*x1*x2*x2*x3*x3*x3 - 1*x1*x2*x2*x3*x3*x4 - 1*x1*x2*x2*x3*x3*x5 + 3*x1*x2*x2*x3*x4*x4 + 9*x1*x2*x2*x3*x4*x5 + 3*x1*x2*x2*x3*x5*x5 - 4*x1*x2*x2*x4*x4*x4 - 7*x1*x2*x2*x4*x4*x5 - 2*x1*x2*x2*x4*x5*x5 + 6*x1*x2*x2*x5*x5*x5 - 9*x1*x2*x3*x3*x3*x3 - 4*x1*x2*x3*x3*x3*x4 + 7*x1*x2*x3*x3*x3*x5 + 1*x1*x2*x3*x3*x4*x4 + 7*x1*x2*x3*x3*x4*x5 + 5*x1*x2*x3*x3*x5*x5 - 2*x1*x2*x3*x4*x4*x4 - 2*x1*x2*x3*x4*x4*x5 + 1*x1*x2*x3*x4*x5*x5 + 6*x1*x2*x3*x5*x5*x5 + 6*x1*x2*x4*x4*x4*x4 - 2*x1*x2*x4*x4*x4*x5 + 4*x1*x2*x4*x4*x5*x5 + 1*x1*x2*x4*x5*x5*x5 + 8*x1*x2*x5*x5*x5*x5 - 1*x1*x3*x3*x3*x3*x3 - 2*x1*x3*x3*x3*x3*x4 - 8*x1*x3*x3*x3*x3*x5 - 7*x1*x3*x3*x3*x4*x4 + 7*x1*x3*x3*x3*x4*x5 + 2*x1*x3*x3*x3*x5*x5 - 4*x1*x3*x3*x4*x4*x4 + 7*x1*x3*x3*x4*x4*x5 - 3*x1*x3*x3*x4*x5*x5 + 1*x1*x3*x3*x5*x5*x5 + 1*x1*x3*x4*x4*x4*x4 + 1*x1*x3*x4*x4*x4*x5 + 8*x1*x3*x4*x4*x5*x5 + 2*x1*x3*x4*x5*x5*x5 - 4*x1*x3*x5*x5*x5*x5 + 5*x1*x4*x4*x4*x4*x4 - 7*x1*x4*x4*x4*x4*x5 - 6*x1*x4*x4*x4*x5*x5 + 7*x1*x4*x4*x5*x5*x5 + 9*x1*x4*x5*x5*x5*x5 + 3*x1*x5*x5*x5*x5*x5 - 4*x2*x2*x2*x2*x2*x2 - 5*x2*x2*x2*x2*x2*x3 - 1*x2*x2*x2*x2*x2*x4 + 4*x2*x2*x2*x2*x2*x5 - 3*x2*x2*x2*x2*x3*x3 + 9*x2*x2*x2*x2*x3*x4 - 8*x2*x2*x2*x2*x3*x5 + 6*x2*x2*x2*x2*x4*x4 + 3*x2*x2*x2*x2*x4*x5 + 2*x2*x2*x2*x2*x5*x5 + 3*x2*x2*x2*x3*x3*x3 + 7*x2*x2*x2*x3*x3*x4 - 4*x2*x2*x2*x3*x3*x5 + 8*x2*x2*x2*x3*x4*x4 - 8*x2*x2*x2*x3*x4*x5 + 7*x2*x2*x2*x3*x5*x5 - 7*x2*x2*x2*x4*x4*x4 - 1*x2*x2*x2*x4*x4*x5 - 6*x2*x2*x2*x4*x5*x5 - 1*x2*x2*x2*x5*x5*x5 - 7*x2*x2*x3*x3*x3*x3 - 5*x2*x2*x3*x3*x3*x4 - 7*x2*x2*x3*x3*x3*x5 + 5*x2*x2*x3*x3*x4*x4 - 2*x2*x2*x3*x3*x4*x5 + 3*x2*x2*x3*x3*x5*x5 + 4*x2*x2*x3*x4*x4*x4 + 3*x2*x2*x3*x4*x4*x5 - 4*x2*x2*x3*x4*x5*x5 + 1*x2*x2*x3*x5*x5*x5 + 5*x2*x2*x4*x4*x4*x4 - 5*x2*x2*x4*x4*x4*x5 + 6*x2*x2*x4*x4*x5*x5 - 3*x2*x2*x4*x5*x5*x5 - 6*x2*x2*x5*x5*x5*x5 + 4*x2*x3*x3*x3*x3*x3 + 8*x2*x3*x3*x3*x3*x4 + 4*x2*x3*x3*x3*x3*x5 - 6*x2*x3*x3*x3*x4*x4 + 1*x2*x3*x3*x3*x4*x5 - 1*x2*x3*x3*x3*x5*x5 - 2*x2*x3*x3*x4*x4*x4 + 3*x2*x3*x3*x4*x4*x5 + 8*x2*x3*x3*x4*x5*x5 - 9*x2*x3*x3*x5*x5*x5 - 3*x2*x3*x4*x4*x4*x4 + 7*x2*x3*x4*x4*x4*x5 + 5*x2*x3*x4*x4*x5*x5 + 9*x2*x3*x4*x5*x5*x5 - 9*x2*x3*x5*x5*x5*x5 - 9*x2*x4*x4*x4*x4*x4 - 2*x2*x4*x4*x4*x4*x5 - 1*x2*x4*x4*x4*x5*x5 - 3*x2*x4*x4*x5*x5*x5 - 4*x2*x4*x5*x5*x5*x5 + 1*x2*x5*x5*x5*x5*x5 - 5*x3*x3*x3*x3*x3*x3 + 8*x3*x3*x3*x3*x3*x4 - 3*x3*x3*x3*x3*x3*x5 - 1*x3*x3*x3*x3*x4*x4 + 1*x3*x3*x3*x3*x4*x5 + 9*x3*x3*x3*x3*x5*x5 - 1*x3*x3*x3*x4*x4*x4 + 5*x3*x3*x3*x4*x4*x5 - 4*x3*x3*x3*x4*x5*x5 + 8*x3*x3*x3*x5*x5*x5 + 2*x3*x3*x4*x4*x4*x4 + 6*x3*x3*x4*x4*x4*x5 + 4*x3*x3*x4*x4*x5*x5 - 6*x3*x3*x4*x5*x5*x5 - 3*x3*x3*x5*x5*x5*x5 + 9*x3*x4*x4*x4*x4*x4 + 3*x3*x4*x4*x4*x4*x5 - 3*x3*x4*x4*x4*x5*x5 + 1*x3*x4*x4*x5*x5*x5 - 6*x3*x4*x5*x5*x5*x5 - 9*x3*x5*x5*x5*x5*x5 - 6*x4*x4*x4*x4*x4*x4 + 9*x4*x4*x4*x4*x4*x5 - 9*x4*x4*x4*x4*x5*x5 + 8*x4*x4*x4*x5*x5*x5 + 1*x4*x4*x5*x5*x5*x5 - 5*x4*x5*x5*x5*x5*x5 - 7*x5*x5*x5*x5*x5*x5, 4)\nr = M.rank\n",
+    "certified": null,
+    "reference": null,
+    "verify": [
+     "M.rank_certificate"
+    ],
+    "serialize": [
+     "M"
+    ],
+    "kernel": null,
+    "checks": [
+     "J.smooth",
+     "M.shape",
+     "r"
+    ],
+    "worker_checks": [
+     "steps[1].rank"
+    ],
+    "singular": null,
+    "expensive": true,
+    "sha256": "cb57a2e2f8f6317aded956167eab8ab80dfc772d7f6d1562668301273a458017"
+   },
+   "execution": {
+    "M": {
+     "requested": "cpu",
+     "backend": "cpu",
+     "device": "CPU",
+     "fallback_reasons": []
+    }
+   },
+   "worker_request": {
+    "operation": "jacobian-ring",
+    "ring": {
+     "variables": [
+      "x0",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ]
+    },
+    "operands": {
+     "polynomial": "-5*x0*x0*x0*x0 + 9*x0*x0*x0*x1 - 7*x0*x0*x0*x2 - 1*x0*x0*x0*x3 - 6*x0*x0*x0*x4 + 6*x0*x0*x0*x5 + 5*x0*x0*x1*x1 + 6*x0*x0*x1*x2 + 3*x0*x0*x1*x3 - 3*x0*x0*x1*x4 - 6*x0*x0*x1*x5 + 6*x0*x0*x2*x2 - 9*x0*x0*x2*x3 + 3*x0*x0*x2*x4 + 4*x0*x0*x2*x5 - 9*x0*x0*x3*x3 + 5*x0*x0*x3*x4 - 1*x0*x0*x3*x5 - 2*x0*x0*x4*x4 + 9*x0*x0*x4*x5 - 6*x0*x0*x5*x5 + 1*x0*x1*x1*x1 - 9*x0*x1*x1*x2 - 9*x0*x1*x1*x3 - 9*x0*x1*x1*x4 + 8*x0*x1*x1*x5 - 9*x0*x1*x2*x2 + 3*x0*x1*x2*x3 - 3*x0*x1*x2*x4 + 4*x0*x1*x2*x5 - 9*x0*x1*x3*x3 + 7*x0*x1*x3*x4 - 2*x0*x1*x3*x5 + 5*x0*x1*x4*x4 + 6*x0*x1*x4*x5 + 8*x0*x1*x5*x5 - 2*x0*x2*x2*x2 + 2*x0*x2*x2*x3 - 2*x0*x2*x2*x4 - 2*x0*x2*x2*x5 + 5*x0*x2*x3*x3 + 1*x0*x2*x3*x4 - 9*x0*x2*x3*x5 + 4*x0*x2*x4*x4 + 8*x0*x2*x4*x5 - 6*x0*x2*x5*x5 - 4*x0*x3*x3*x3 + 1*x0*x3*x3*x4 - 6*x0*x3*x3*x5 + 1*x0*x3*x4*x4 + 7*x0*x3*x4*x5 + 4*x0*x3*x5*x5 + 7*x0*x4*x4*x4 - 3*x0*x4*x4*x5 + 1*x0*x4*x5*x5 + 1*x0*x5*x5*x5 + 9*x1*x1*x1*x1 + 6*x1*x1*x1*x2 + 7*x1*x1*x1*x3 + 3*x1*x1*x1*x4 + 9*x1*x1*x1*x5 - 8*x1*x1*x2*x2 + 6*x1*x1*x2*x3 - 2*x1*x1*x2*x4 + 3*x1*x1*x2*x5 + 4*x1*x1*x3*x3 - 4*x1*x1*x3*x4 + 2*x1*x1*x3*x5 + 8*x1*x1*x4*x4 + 2*x1*x1*x4*x5 - 7*x1*x1*x5*x5 + 5*x1*x2*x2*x2 + 7*x1*x2*x2*x3 - 6*x1*x2*x2*x4 - 4*x1*x2*x2*x5 + 7*x1*x2*x3*x3 + 3*x1*x2*x3*x4 + 2*x1*x2*x3*x5 + 6*x1*x2*x4*x4 - 9*x1*x2*x4*x5 + 6*x1*x2*x5*x5 - 8*x1*x3*x3*x3 + 1*x1*x3*x3*x4 + 9*x1*x3*x3*x5 + 9*x1*x3*x4*x4 + 3*x1*x3*x4*x5 - 4*x1*x3*x5*x5 - 4*x1*x4*x4*x4 + 7*x1*x4*x4*x5 - 2*x1*x4*x5*x5 - 9*x1*x5*x5*x5 - 3*x2*x2*x2*x2 + 8*x2*x2*x2*x3 + 8*x2*x2*x2*x4 - 2*x2*x2*x2*x5 + 3*x2*x2*x3*x3 + 7*x2*x2*x3*x4 + 2*x2*x2*x3*x5 + 9*x2*x2*x4*x4 + 2*x2*x2*x4*x5 + 5*x2*x2*x5*x5 - 1*x2*x3*x3*x3 + 8*x2*x3*x3*x4 - 9*x2*x3*x3*x5 + 3*x2*x3*x4*x4 + 7*x2*x3*x4*x5 - 5*x2*x3*x5*x5 + 7*x2*x4*x4*x4 + 8*x2*x4*x4*x5 - 3*x2*x4*x5*x5 + 4*x2*x5*x5*x5 - 8*x3*x3*x3*x3 + 6*x3*x3*x3*x4 + 2*x3*x3*x3*x5 + 9*x3*x3*x4*x4 + 8*x3*x3*x4*x5 - 3*x3*x3*x5*x5 + 7*x3*x4*x4*x4 + 4*x3*x4*x4*x5 + 6*x3*x4*x5*x5 + 2*x3*x5*x5*x5 + 4*x4*x4*x4*x4 + 2*x4*x4*x4*x5 - 9*x4*x4*x5*x5 + 8*x4*x5*x5*x5 + 8*x5*x5*x5*x5",
+     "steps": [
+      {
+       "action": "multiplication",
+       "polynomial": "1*x0*x0*x0*x0*x0*x0 + 5*x0*x0*x0*x0*x0*x1 - 9*x0*x0*x0*x0*x0*x2 - 2*x0*x0*x0*x0*x0*x3 - 4*x0*x0*x0*x0*x0*x4 + 8*x0*x0*x0*x0*x0*x5 + 9*x0*x0*x0*x0*x1*x1 - 4*x0*x0*x0*x0*x1*x2 - 7*x0*x0*x0*x0*x1*x3 + 8*x0*x0*x0*x0*x1*x4 - 1*x0*x0*x0*x0*x1*x5 - 8*x0*x0*x0*x0*x2*x2 - 7*x0*x0*x0*x0*x2*x3 - 7*x0*x0*x0*x0*x2*x4 - 9*x0*x0*x0*x0*x2*x5 + 5*x0*x0*x0*x0*x3*x3 - 9*x0*x0*x0*x0*x3*x4 - 1*x0*x0*x0*x0*x3*x5 - 2*x0*x0*x0*x0*x4*x4 - 1*x0*x0*x0*x0*x4*x5 - 6*x0*x0*x0*x0*x5*x5 - 4*x0*x0*x0*x1*x1*x1 + 2*x0*x0*x0*x1*x1*x2 + 1*x0*x0*x0*x1*x1*x3 - 7*x0*x0*x0*x1*x1*x4 - 4*x0*x0*x0*x1*x1*x5 - 4*x0*x0*x0*x1*x2*x2 - 1*x0*x0*x0*x1*x2*x3 + 7*x0*x0*x0*x1*x2*x4 - 4*x0*x0*x0*x1*x2*x5 - 1*x0*x0*x0*x1*x3*x3 + 1*x0*x0*x0*x1*x3*x4 + 5*x0*x0*x0*x1*x3*x5 + 1*x0*x0*x0*x1*x4*x4 + 6*x0*x0*x0*x1*x4*x5 + 6*x0*x0*x0*x1*x5*x5 - 6*x0*x0*x0*x2*x2*x2 - 9*x0*x0*x0*x2*x2*x3 + 1*x0*x0*x0*x2*x2*x4 + 3*x0*x0*x0*x2*x2*x5 + 1*x0*x0*x0*x2*x3*x3 + 4*x0*x0*x0*x2*x3*x4 - 3*x0*x0*x0*x2*x3*x5 - 1*x0*x0*x0*x2*x4*x4 - 6*x0*x0*x0*x2*x4*x5 - 1*x0*x0*x0*x2*x5*x5 + 7*x0*x0*x0*x3*x3*x3 - 3*x0*x0*x0*x3*x3*x4 + 4*x0*x0*x0*x3*x3*x5 - 9*x0*x0*x0*x3*x4*x4 - 2*x0*x0*x0*x3*x4*x5 - 9*x0*x0*x0*x3*x5*x5 + 3*x0*x0*x0*x4*x4*x4 - 5*x0*x0*x0*x4*x4*x5 - 8*x0*x0*x0*x4*x5*x5 - 4*x0*x0*x0*x5*x5*x5 + 5*x0*x0*x1*x1*x1*x1 + 7*x0*x0*x1*x1*x1*x2 + 4*x0*x0*x1*x1*x1*x3 + 8*x0*x0*x1*x1*x1*x4 - 2*x0*x0*x1*x1*x1*x5 + 7*x0*x0*x1*x1*x2*x2 + 5*x0*x0*x1*x1*x2*x3 - 2*x0*x0*x1*x1*x2*x4 + 7*x0*x0*x1*x1*x2*x5 - 9*x0*x0*x1*x1*x3*x3 + 3*x0*x0*x1*x1*x3*x4 + 9*x0*x0*x1*x1*x3*x5 + 1*x0*x0*x1*x1*x4*x4 + 4*x0*x0*x1*x1*x4*x5 - 8*x0*x0*x1*x1*x5*x5 + 1*x0*x0*x1*x2*x2*x2 - 5*x0*x0*x1*x2*x2*x3 - 3*x0*x0*x1*x2*x2*x4 - 8*x0*x0*x1*x2*x2*x5 + 1*x0*x0*x1*x2*x3*x3 - 7*x0*x0*x1*x2*x3*x4 - 7*x0*x0*x1*x2*x3*x5 + 1*x0*x0*x1*x2*x4*x4 + 1*x0*x0*x1*x2*x4*x5 - 4*x0*x0*x1*x2*x5*x5 + 4*x0*x0*x1*x3*x3*x3 + 9*x0*x0*x1*x3*x3*x4 - 1*x0*x0*x1*x3*x3*x5 - 5*x0*x0*x1*x3*x4*x4 - 9*x0*x0*x1*x3*x4*x5 + 8*x0*x0*x1*x3*x5*x5 - 8*x0*x0*x1*x4*x4*x4 + 9*x0*x0*x1*x4*x4*x5 - 3*x0*x0*x1*x4*x5*x5 + 9*x0*x0*x1*x5*x5*x5 + 5*x0*x0*x2*x2*x2*x2 - 4*x0*x0*x2*x2*x2*x3 + 7*x0*x0*x2*x2*x2*x4 - 8*x0*x0*x2*x2*x2*x5 + 3*x0*x0*x2*x2*x3*x3 - 3*x0*x0*x2*x2*x3*x4 + 2*x0*x0*x2*x2*x3*x5 - 6*x0*x0*x2*x2*x4*x4 - 3*x0*x0*x2*x2*x4*x5 + 9*x0*x0*x2*x2*x5*x5 + 4*x0*x0*x2*x3*x3*x3 + 9*x0*x0*x2*x3*x3*x4 - 3*x0*x0*x2*x3*x3*x5 + 6*x0*x0*x2*x3*x4*x4 - 6*x0*x0*x2*x3*x4*x5 + 3*x0*x0*x2*x3*x5*x5 + 1*x0*x0*x2*x4*x4*x4 + 7*x0*x0*x2*x4*x4*x5 + 6*x0*x0*x2*x4*x5*x5 - 9*x0*x0*x2*x5*x5*x5 + 1*x0*x0*x3*x3*x3*x3 + 3*x0*x0*x3*x3*x3*x4 + 1*x0*x0*x3*x3*x3*x5 - 9*x0*x0*x3*x3*x4*x4 - 4*x0*x0*x3*x3*x4*x5 - 3*x0*x0*x3*x3*x5*x5 + 1*x0*x0*x3*x4*x4*x4 + 9*x0*x0*x3*x4*x4*x5 - 5*x0*x0*x3*x4*x5*x5 + 1*x0*x0*x3*x5*x5*x5 + 4*x0*x0*x4*x4*x4*x4 - 3*x0*x0*x4*x4*x4*x5 - 1*x0*x0*x4*x4*x5*x5 - 6*x0*x0*x4*x5*x5*x5 + 3*x0*x0*x5*x5*x5*x5 + 8*x0*x1*x1*x1*x1*x1 + 2*x0*x1*x1*x1*x1*x2 + 8*x0*x1*x1*x1*x1*x3 + 6*x0*x1*x1*x1*x1*x4 + 8*x0*x1*x1*x1*x1*x5 - 2*x0*x1*x1*x1*x2*x2 - 7*x0*x1*x1*x1*x2*x3 - 8*x0*x1*x1*x1*x2*x4 - 7*x0*x1*x1*x1*x2*x5 - 5*x0*x1*x1*x1*x3*x3 - 4*x0*x1*x1*x1*x3*x4 - 4*x0*x1*x1*x1*x3*x5 + 8*x0*x1*x1*x1*x4*x4 - 3*x0*x1*x1*x1*x4*x5 - 1*x0*x1*x1*x1*x5*x5 + 1*x0*x1*x1*x2*x2*x2 + 7*x0*x1*x1*x2*x2*x3 - 1*x0*x1*x1*x2*x2*x4 + 2*x0*x1*x1*x2*x2*x5 + 1*x0*x1*x1*x2*x3*x3 + 1*x0*x1*x1*x2*x3*x4 - 6*x0*x1*x1*x2*x3*x5 + 1*x0*x1*x1*x2*x4*x4 - 2*x0*x1*x1*x2*x4*x5 + 6*x0*x1*x1*x2*x5*x5 - 5*x0*x1*x1*x3*x3*x3 + 9*x0*x1*x1*x3*x3*x4 + 8*x0*x1*x1*x3*x3*x5 - 6*x0*x1*x1*x3*x4*x4 + 1*x0*x1*x1*x3*x4*x5 - 8*x0*x1*x1*x3*x5*x5 + 4*x0*x1*x1*x4*x4*x4 - 7*x0*x1*x1*x4*x4*x5 + 3*x0*x1*x1*x4*x5*x5 - 5*x0*x1*x1*x5*x5*x5 - 5*x0*x1*x2*x2*x2*x2 + 1*x0*x1*x2*x2*x2*x3 - 6*x0*x1*x2*x2*x2*x4 + 9*x0*x1*x2*x2*x2*x5 + 3*x0*x1*x2*x2*x3*x3 - 7*x0*x1*x2*x2*x3*x4 + 9*x0*x1*x2*x2*x3*x5 + 8*x0*x1*x2*x2*x4*x4 - 2*x0*x1*x2*x2*x4*x5 + 9*x0*x1*x2*x2*x5*x5 - 7*x0*x1*x2*x3*x3*x3 - 1*x0*x1*x2*x3*x3*x4 + 2*x0*x1*x2*x3*x3*x5 + 1*x0*x1*x2*x3*x4*x4 + 9*x0*x1*x2*x3*x4*x5 + 8*x0*x1*x2*x3*x5*x5 - 6*x0*x1*x2*x4*x4*x4 + 5*x0*x1*x2*x4*x4*x5 - 1*x0*x1*x2*x4*x5*x5 - 6*x0*x1*x2*x5*x5*x5 - 8*x0*x1*x3*x3*x3*x3 + 1*x0*x1*x3*x3*x3*x4 - 9*x0*x1*x3*x3*x3*x5 - 9*x0*x1*x3*x3*x4*x4 - 7*x0*x1*x3*x3*x4*x5 + 4*x0*x1*x3*x3*x5*x5 - 6*x0*x1*x3*x4*x4*x4 - 8*x0*x1*x3*x4*x4*x5 - 3*x0*x1*x3*x4*x5*x5 - 2*x0*x1*x3*x5*x5*x5 + 9*x0*x1*x4*x4*x4*x4 + 4*x0*x1*x4*x4*x4*x5 - 4*x0*x1*x4*x4*x5*x5 - 6*x0*x1*x4*x5*x5*x5 + 5*x0*x1*x5*x5*x5*x5 - 4*x0*x2*x2*x2*x2*x2 - 2*x0*x2*x2*x2*x2*x3 - 4*x0*x2*x2*x2*x2*x4 - 6*x0*x2*x2*x2*x2*x5 + 4*x0*x2*x2*x2*x3*x3 + 3*x0*x2*x2*x2*x3*x4 + 8*x0*x2*x2*x2*x3*x5 + 1*x0*x2*x2*x2*x4*x4 + 8*x0*x2*x2*x2*x4*x5 - 1*x0*x2*x2*x2*x5*x5 + 6*x0*x2*x2*x3*x3*x3 + 1*x0*x2*x2*x3*x3*x4 - 6*x0*x2*x2*x3*x3*x5 - 3*x0*x2*x2*x3*x4*x4 + 1*x0*x2*x2*x3*x4*x5 - 8*x0*x2*x2*x3*x5*x5 - 9*x0*x2*x2*x4*x4*x4 - 9*x0*x2*x2*x4*x4*x5 + 1*x0*x2*x2*x4*x5*x5 + 1*x0*x2*x2*x5*x5*x5 + 5*x0*x2*x3*x3*x3*x3 + 3*x0*x2*x3*x3*x3*x4 + 1*x0*x2*x3*x3*x3*x5 + 3*x0*x2*x3*x3*x4*x4 - 7*x0*x2*x3*x3*x4*x5 - 7*x0*x2*x3*x3*x5*x5 + 1*x0*x2*x3*x4*x4*x4 + 5*x0*x2*x3*x4*x4*x5 - 6*x0*x2*x3*x4*x5*x5 - 1*x0*x2*x3*x5*x5*x5 - 3*x0*x2*x4*x4*x4*x4 + 8*x0*x2*x4*x4*x4*x5 + 6*x0*x2*x4*x4*x5*x5 + 2*x0*x2*x4*x5*x5*x5 - 1*x0*x2*x5*x5*x5*x5 - 4*x0*x3*x3*x3*x3*x3 + 8*x0*x3*x3*x3*x3*x4 - 3*x0*x3*x3*x3*x3*x5 + 1*x0*x3*x3*x3*x4*x4 - 3*x0*x3*x3*x3*x4*x5 - 2*x0*x3*x3*x3*x5*x5 + 2*x0*x3*x3*x4*x4*x4 - 7*x0*x3*x3*x4*x4*x5 - 1*x0*x3*x3*x4*x5*x5 - 7*x0*x3*x3*x5*x5*x5 + 5*x0*x3*x4*x4*x4*x4 - 7*x0*x3*x4*x4*x4*x5 + 9*x0*x3*x4*x4*x5*x5 + 1*x0*x3*x4*x5*x5*x5 - 2*x0*x3*x5*x5*x5*x5 + 3*x0*x4*x4*x4*x4*x4 + 1*x0*x4*x4*x4*x4*x5 - 8*x0*x4*x4*x4*x5*x5 + 1*x0*x4*x4*x5*x5*x5 - 4*x0*x4*x5*x5*x5*x5 + 1*x0*x5*x5*x5*x5*x5 + 9*x1*x1*x1*x1*x1*x1 + 1*x1*x1*x1*x1*x1*x2 - 2*x1*x1*x1*x1*x1*x3 + 1*x1*x1*x1*x1*x1*x4 - 6*x1*x1*x1*x1*x1*x5 + 8*x1*x1*x1*x1*x2*x2 + 9*x1*x1*x1*x1*x2*x3 - 7*x1*x1*x1*x1*x2*x4 - 2*x1*x1*x1*x1*x2*x5 - 2*x1*x1*x1*x1*x3*x3 - 9*x1*x1*x1*x1*x3*x4 - 2*x1*x1*x1*x1*x3*x5 + 3*x1*x1*x1*x1*x4*x4 - 7*x1*x1*x1*x1*x4*x5 - 1*x1*x1*x1*x1*x5*x5 + 8*x1*x1*x1*x2*x2*x2 - 7*x1*x1*x1*x2*x2*x3 - 7*x1*x1*x1*x2*x2*x4 - 9*x1*x1*x1*x2*x2*x5 - 9*x1*x1*x1*x2*x3*x3 + 1*x1*x1*x1*x2*x3*x4 + 2*x1*x1*x1*x2*x3*x5 + 6*x1*x1*x1*x2*x4*x4 + 6*x1*x1*x1*x2*x4*x5 - 5*x1*x1*x1*x2*x5*x5 - 6*x1*x1*x1*x3*x3*x3 + 7*x1*x1*x1*x3*x3*x4 + 1*x1*x1*x1*x3*x3*x5 - 7*x1*x1*x1*x3*x4*x4 + 7*x1*x1*x1*x3*x4*x5 - 4*x1*x1*x1*x3*x5*x5 - 4*x1*x1*x1*x4*x4*x4 - 5*x1*x1*x1*x4*x4*x5 - 5*x1*x1*x1*x4*x5*x5 + 1*x1*x1*x1*x5*x5*x5 + 1*x1*x1*x2*x2*x2*x2 - 6*x1*x1*x2*x2*x2*x3 + 7*x1*x1*x2*x2*x2*x4 + 1*x1*x1*x2*x2*x2*x5 - 5*x1*x1*x2*x2*x3*x3 - 3*x1*x1*x2*x2*x3*x4 - 5*x1*x1*x2*x2*x3*x5 + 8*x1*x1*x2*x2*x4*x4 - 8*x1*x1*x2*x2*x4*x5 + 1*x1*x1*x2*x2*x5*x5 + 8*x1*x1*x2*x3*x3*x3 - 3*x1*x1*x2*x3*x3*x4 - 4*x1*x1*x2*x3*x3*x5 + 1*x1*x1*x2*x3*x4*x4 + 4*x1*x1*x2*x3*x4*x5 + 8*x1*x1*x2*x3*x5*x5 - 4*x1*x1*x2*x4*x4*x4 - 8*x1*x1*x2*x4*x4*x5 - 2*x1*x1*x2*x4*x5*x5 - 1*x1*x1*x2*x5*x5*x5 - 7*x1*x1*x3*x3*x3*x3 + 5*x1*x1*x3*x3*x3*x4 + 4*x1*x1*x3*x3*x3*x5 + 8*x1*x1*x3*x3*x4*x4 - 1*x1*x1*x3*x3*x4*x5 + 8*x1*x1*x3*x3*x5*x5 + 5*x1*x1*x3*x4*x4*x4 + 8*x1*x1*x3*x4*x4*x5 + 5*x1*x1*x3*x4*x5*x5 - 9*x1*x1*x3*x5*x5*x5 + 3*x1*x1*x4*x4*x4*x4 + 1*x1*x1*x4*x4*x4*x5 - 4*x1*x1*x4*x4*x5*x5 - 1*x1*x1*x4*x5*x5*x5 + 6*x1*x1*x5*x5*x5*x5 - 9*x1*x2*x2*x2*x2*x2 + 4*x1*x2*x2*x2*x2*x3 + 9*x1*x2*x2*x2*x2*x4 - 9*x1*x2*x2*x2*x2*x5 - 8*x1*x2*x2*x2*x3*x3 + 2*x1*x2*x2*x2*x3*x4 + 9*x1*x2*x2*x2*x3*x5 - 5*x1*x2*x2*x2*x4*x4 + 9*x1*x2*x2*x2*x4*x5 - 5*x1*x2*x2*x2*x5*x5 - 5*x1*x2*x2*x3*x3*x3 - 1*x1*x2*x2*x3*x3*x4 - 1*x1*x2*x2*x3*x3*x5 + 3*x1*x2*x2*x3*x4*x4 + 9*x1*x2*x2*x3*x4*x5 + 3*x1*x2*x2*x3*x5*x5 - 4*x1*x2*x2*x4*x4*x4 - 7*x1*x2*x2*x4*x4*x5 - 2*x1*x2*x2*x4*x5*x5 + 6*x1*x2*x2*x5*x5*x5 - 9*x1*x2*x3*x3*x3*x3 - 4*x1*x2*x3*x3*x3*x4 + 7*x1*x2*x3*x3*x3*x5 + 1*x1*x2*x3*x3*x4*x4 + 7*x1*x2*x3*x3*x4*x5 + 5*x1*x2*x3*x3*x5*x5 - 2*x1*x2*x3*x4*x4*x4 - 2*x1*x2*x3*x4*x4*x5 + 1*x1*x2*x3*x4*x5*x5 + 6*x1*x2*x3*x5*x5*x5 + 6*x1*x2*x4*x4*x4*x4 - 2*x1*x2*x4*x4*x4*x5 + 4*x1*x2*x4*x4*x5*x5 + 1*x1*x2*x4*x5*x5*x5 + 8*x1*x2*x5*x5*x5*x5 - 1*x1*x3*x3*x3*x3*x3 - 2*x1*x3*x3*x3*x3*x4 - 8*x1*x3*x3*x3*x3*x5 - 7*x1*x3*x3*x3*x4*x4 + 7*x1*x3*x3*x3*x4*x5 + 2*x1*x3*x3*x3*x5*x5 - 4*x1*x3*x3*x4*x4*x4 + 7*x1*x3*x3*x4*x4*x5 - 3*x1*x3*x3*x4*x5*x5 + 1*x1*x3*x3*x5*x5*x5 + 1*x1*x3*x4*x4*x4*x4 + 1*x1*x3*x4*x4*x4*x5 + 8*x1*x3*x4*x4*x5*x5 + 2*x1*x3*x4*x5*x5*x5 - 4*x1*x3*x5*x5*x5*x5 + 5*x1*x4*x4*x4*x4*x4 - 7*x1*x4*x4*x4*x4*x5 - 6*x1*x4*x4*x4*x5*x5 + 7*x1*x4*x4*x5*x5*x5 + 9*x1*x4*x5*x5*x5*x5 + 3*x1*x5*x5*x5*x5*x5 - 4*x2*x2*x2*x2*x2*x2 - 5*x2*x2*x2*x2*x2*x3 - 1*x2*x2*x2*x2*x2*x4 + 4*x2*x2*x2*x2*x2*x5 - 3*x2*x2*x2*x2*x3*x3 + 9*x2*x2*x2*x2*x3*x4 - 8*x2*x2*x2*x2*x3*x5 + 6*x2*x2*x2*x2*x4*x4 + 3*x2*x2*x2*x2*x4*x5 + 2*x2*x2*x2*x2*x5*x5 + 3*x2*x2*x2*x3*x3*x3 + 7*x2*x2*x2*x3*x3*x4 - 4*x2*x2*x2*x3*x3*x5 + 8*x2*x2*x2*x3*x4*x4 - 8*x2*x2*x2*x3*x4*x5 + 7*x2*x2*x2*x3*x5*x5 - 7*x2*x2*x2*x4*x4*x4 - 1*x2*x2*x2*x4*x4*x5 - 6*x2*x2*x2*x4*x5*x5 - 1*x2*x2*x2*x5*x5*x5 - 7*x2*x2*x3*x3*x3*x3 - 5*x2*x2*x3*x3*x3*x4 - 7*x2*x2*x3*x3*x3*x5 + 5*x2*x2*x3*x3*x4*x4 - 2*x2*x2*x3*x3*x4*x5 + 3*x2*x2*x3*x3*x5*x5 + 4*x2*x2*x3*x4*x4*x4 + 3*x2*x2*x3*x4*x4*x5 - 4*x2*x2*x3*x4*x5*x5 + 1*x2*x2*x3*x5*x5*x5 + 5*x2*x2*x4*x4*x4*x4 - 5*x2*x2*x4*x4*x4*x5 + 6*x2*x2*x4*x4*x5*x5 - 3*x2*x2*x4*x5*x5*x5 - 6*x2*x2*x5*x5*x5*x5 + 4*x2*x3*x3*x3*x3*x3 + 8*x2*x3*x3*x3*x3*x4 + 4*x2*x3*x3*x3*x3*x5 - 6*x2*x3*x3*x3*x4*x4 + 1*x2*x3*x3*x3*x4*x5 - 1*x2*x3*x3*x3*x5*x5 - 2*x2*x3*x3*x4*x4*x4 + 3*x2*x3*x3*x4*x4*x5 + 8*x2*x3*x3*x4*x5*x5 - 9*x2*x3*x3*x5*x5*x5 - 3*x2*x3*x4*x4*x4*x4 + 7*x2*x3*x4*x4*x4*x5 + 5*x2*x3*x4*x4*x5*x5 + 9*x2*x3*x4*x5*x5*x5 - 9*x2*x3*x5*x5*x5*x5 - 9*x2*x4*x4*x4*x4*x4 - 2*x2*x4*x4*x4*x4*x5 - 1*x2*x4*x4*x4*x5*x5 - 3*x2*x4*x4*x5*x5*x5 - 4*x2*x4*x5*x5*x5*x5 + 1*x2*x5*x5*x5*x5*x5 - 5*x3*x3*x3*x3*x3*x3 + 8*x3*x3*x3*x3*x3*x4 - 3*x3*x3*x3*x3*x3*x5 - 1*x3*x3*x3*x3*x4*x4 + 1*x3*x3*x3*x3*x4*x5 + 9*x3*x3*x3*x3*x5*x5 - 1*x3*x3*x3*x4*x4*x4 + 5*x3*x3*x3*x4*x4*x5 - 4*x3*x3*x3*x4*x5*x5 + 8*x3*x3*x3*x5*x5*x5 + 2*x3*x3*x4*x4*x4*x4 + 6*x3*x3*x4*x4*x4*x5 + 4*x3*x3*x4*x4*x5*x5 - 6*x3*x3*x4*x5*x5*x5 - 3*x3*x3*x5*x5*x5*x5 + 9*x3*x4*x4*x4*x4*x4 + 3*x3*x4*x4*x4*x4*x5 - 3*x3*x4*x4*x4*x5*x5 + 1*x3*x4*x4*x5*x5*x5 - 6*x3*x4*x5*x5*x5*x5 - 9*x3*x5*x5*x5*x5*x5 - 6*x4*x4*x4*x4*x4*x4 + 9*x4*x4*x4*x4*x4*x5 - 9*x4*x4*x4*x4*x5*x5 + 8*x4*x4*x4*x5*x5*x5 + 1*x4*x4*x5*x5*x5*x5 - 5*x4*x5*x5*x5*x5*x5 - 7*x5*x5*x5*x5*x5*x5",
+       "source_degree": 4
+      },
+      {
+       "action": "operator_rank",
+       "operator": 0
+      }
+     ]
+    },
+    "compute": "cpu"
+   },
+   "worker_workload": "matched: the same classes, maps, ranks, intersections and certificates as the session work",
+   "worker_response_bytes": 145698,
+   "worker_execution": {
+    "requested": "cpu",
+    "backend": "cpu",
+    "device": "CPU",
+    "stages": [
+     {
+      "operation": "groebner_trace",
+      "backend": "cpu",
+      "batches": 11,
+      "pairs": 207
+     },
+     {
+      "operation": "groebner_replay",
+      "backend": "cpu",
+      "batches": 32,
+      "primes": 478
+     },
+     {
+      "operation": "groebner_certification",
+      "backend": "cpu",
+      "bases": 1,
+      "attempts": 1,
+      "lift_ms": 1902.993441,
+      "verify_ms": 3263.272302
+     }
+    ],
+    "fallback_reasons": [],
+    "elapsed_ms": 19154.181
+   },
+   "serialized_bytes": {
+    "M": 7883918
+   },
+   "isolated_peak_rss_kib": {
+    "max_rss_kib": 202548,
+    "source": "VmHWM in /proc/self/status",
+    "seconds": 20.80235254300169,
+    "status": "measured"
+   },
+   "process_peak_rss_kib_cumulative": 451564,
+   "singular": {
+    "status": "skipped",
+    "reason": "no Singular comparison is defined for this case"
+   },
+   "not_measured": {
+    "certification_extra": "the case has no separate certified statements",
+    "kernel_certificate": "the case has no kernel phase",
+    "kernel_materialization": "the case has no kernel phase",
+    "startup": "measured once per run; see the report's startup entry"
+   },
+   "status": "valid",
+   "seconds": {
+    "preparation": [
+     5.653383603999828
+    ],
+    "fresh": [
+     20.588343555999018
+    ],
+    "prepared": [
+     13.994244409999737
+    ],
+    "verifier": {
+     "M.rank_certificate": [
+      0.16008142399914504
+     ]
+    },
+    "serialization": {
+     "M": [
+      0.012699578001047485
+     ]
+    },
+    "end_to_end_script": [
+     19.98924218999855
+    ],
+    "end_to_end_worker": [
+     19.269620418001068
+    ],
+    "end_to_end_worker_summary_only": [
+     5.755326557999069
+    ]
+   },
+   "statistics": {
+    "preparation": {
+     "median": 5.653383603999828,
+     "min": 5.653383603999828,
+     "max": 5.653383603999828,
+     "trials": 1
+    },
+    "fresh": {
+     "median": 20.588343555999018,
+     "min": 20.588343555999018,
+     "max": 20.588343555999018,
+     "trials": 1
+    },
+    "prepared": {
+     "median": 13.994244409999737,
+     "min": 13.994244409999737,
+     "max": 13.994244409999737,
+     "trials": 1
+    },
+    "verifier": {
+     "M.rank_certificate": {
+      "median": 0.16008142399914504,
+      "min": 0.16008142399914504,
+      "max": 0.16008142399914504,
+      "trials": 1
+     }
+    },
+    "serialization": {
+     "M": {
+      "median": 0.012699578001047485,
+      "min": 0.012699578001047485,
+      "max": 0.012699578001047485,
+      "trials": 1
+     }
+    },
+    "end_to_end_script": {
+     "median": 19.98924218999855,
+     "min": 19.98924218999855,
+     "max": 19.98924218999855,
+     "trials": 1
+    },
+    "end_to_end_worker": {
+     "median": 19.269620418001068,
+     "min": 19.269620418001068,
+     "max": 19.269620418001068,
+     "trials": 1
+    },
+    "end_to_end_worker_summary_only": {
+     "median": 5.755326557999069,
+     "min": 5.755326557999069,
+     "max": 5.755326557999069,
+     "trials": 1
+    }
+   }
+  }
+ ],
+ "limited": [
+  {
+   "name": "dense-sextic-fourfold",
+   "variables": 6,
+   "polynomial": "-5*x0*x0*x0*x0*x0*x0 + 9*x0*x0*x0*x0*x0*x1 - 7*x0*x0*x0*x0*x0*x2 - 1*x0*x0*x0*x0*x0*x3 - 6*x0*x0*x0*x0*x0*x4 + 6*x0*x0*x0*x0*x0*x5 + 5*x0*x0*x0*x0*x1*x1 + 6*x0*x0*x0*x0*x1*x2 + 3*x0*x0*x0*x0*x1*x3 - 3*x0*x0*x0*x0*x1*x4 - 6*x0*x0*x0*x0*x1*x5 + 6*x0*x0*x0*x0*x2*x2 - 9*x0*x0*x0*x0*x2*x3 + 3*x0*x0*x0*x0*x2*x4 + 4*x0*x0*x0*x0*x2*x5 - 9*x0*x0*x0*x0*x3*x3 + 5*x0*x0*x0*x0*x3*x4 - 1*x0*x0*x0*x0*x3*x5 - 2*x0*x0*x0*x0*x4*x4 + 9*x0*x0*x0*x0*x4*x5 - 6*x0*x0*x0*x0*x5*x5 + 1*x0*x0*x0*x1*x1*x1 - 9*x0*x0*x0*x1*x1*x2 - 9*x0*x0*x0*x1*x1*x3 - 9*x0*x0*x0*x1*x1*x4 + 8*x0*x0*x0*x1*x1*x5 - 9*x0*x0*x0*x1*x2*x2 + 3*x0*x0*x0*x1*x2*x3 - 3*x0*x0*x0*x1*x2*x4 + 4*x0*x0*x0*x1*x2*x5 - 9*x0*x0*x0*x1*x3*x3 + 7*x0*x0*x0*x1*x3*x4 - 2*x0*x0*x0*x1*x3*x5 + 5*x0*x0*x0*x1*x4*x4 + 6*x0*x0*x0*x1*x4*x5 + 8*x0*x0*x0*x1*x5*x5 - 2*x0*x0*x0*x2*x2*x2 + 2*x0*x0*x0*x2*x2*x3 - 2*x0*x0*x0*x2*x2*x4 - 2*x0*x0*x0*x2*x2*x5 + 5*x0*x0*x0*x2*x3*x3 + 1*x0*x0*x0*x2*x3*x4 - 9*x0*x0*x0*x2*x3*x5 + 4*x0*x0*x0*x2*x4*x4 + 8*x0*x0*x0*x2*x4*x5 - 6*x0*x0*x0*x2*x5*x5 - 4*x0*x0*x0*x3*x3*x3 + 1*x0*x0*x0*x3*x3*x4 - 6*x0*x0*x0*x3*x3*x5 + 1*x0*x0*x0*x3*x4*x4 + 7*x0*x0*x0*x3*x4*x5 + 4*x0*x0*x0*x3*x5*x5 + 7*x0*x0*x0*x4*x4*x4 - 3*x0*x0*x0*x4*x4*x5 + 1*x0*x0*x0*x4*x5*x5 + 1*x0*x0*x0*x5*x5*x5 + 9*x0*x0*x1*x1*x1*x1 + 6*x0*x0*x1*x1*x1*x2 + 7*x0*x0*x1*x1*x1*x3 + 3*x0*x0*x1*x1*x1*x4 + 9*x0*x0*x1*x1*x1*x5 - 8*x0*x0*x1*x1*x2*x2 + 6*x0*x0*x1*x1*x2*x3 - 2*x0*x0*x1*x1*x2*x4 + 3*x0*x0*x1*x1*x2*x5 + 4*x0*x0*x1*x1*x3*x3 - 4*x0*x0*x1*x1*x3*x4 + 2*x0*x0*x1*x1*x3*x5 + 8*x0*x0*x1*x1*x4*x4 + 2*x0*x0*x1*x1*x4*x5 - 7*x0*x0*x1*x1*x5*x5 + 5*x0*x0*x1*x2*x2*x2 + 7*x0*x0*x1*x2*x2*x3 - 6*x0*x0*x1*x2*x2*x4 - 4*x0*x0*x1*x2*x2*x5 + 7*x0*x0*x1*x2*x3*x3 + 3*x0*x0*x1*x2*x3*x4 + 2*x0*x0*x1*x2*x3*x5 + 6*x0*x0*x1*x2*x4*x4 - 9*x0*x0*x1*x2*x4*x5 + 6*x0*x0*x1*x2*x5*x5 - 8*x0*x0*x1*x3*x3*x3 + 1*x0*x0*x1*x3*x3*x4 + 9*x0*x0*x1*x3*x3*x5 + 9*x0*x0*x1*x3*x4*x4 + 3*x0*x0*x1*x3*x4*x5 - 4*x0*x0*x1*x3*x5*x5 - 4*x0*x0*x1*x4*x4*x4 + 7*x0*x0*x1*x4*x4*x5 - 2*x0*x0*x1*x4*x5*x5 - 9*x0*x0*x1*x5*x5*x5 - 3*x0*x0*x2*x2*x2*x2 + 8*x0*x0*x2*x2*x2*x3 + 8*x0*x0*x2*x2*x2*x4 - 2*x0*x0*x2*x2*x2*x5 + 3*x0*x0*x2*x2*x3*x3 + 7*x0*x0*x2*x2*x3*x4 + 2*x0*x0*x2*x2*x3*x5 + 9*x0*x0*x2*x2*x4*x4 + 2*x0*x0*x2*x2*x4*x5 + 5*x0*x0*x2*x2*x5*x5 - 1*x0*x0*x2*x3*x3*x3 + 8*x0*x0*x2*x3*x3*x4 - 9*x0*x0*x2*x3*x3*x5 + 3*x0*x0*x2*x3*x4*x4 + 7*x0*x0*x2*x3*x4*x5 - 5*x0*x0*x2*x3*x5*x5 + 7*x0*x0*x2*x4*x4*x4 + 8*x0*x0*x2*x4*x4*x5 - 3*x0*x0*x2*x4*x5*x5 + 4*x0*x0*x2*x5*x5*x5 - 8*x0*x0*x3*x3*x3*x3 + 6*x0*x0*x3*x3*x3*x4 + 2*x0*x0*x3*x3*x3*x5 + 9*x0*x0*x3*x3*x4*x4 + 8*x0*x0*x3*x3*x4*x5 - 3*x0*x0*x3*x3*x5*x5 + 7*x0*x0*x3*x4*x4*x4 + 4*x0*x0*x3*x4*x4*x5 + 6*x0*x0*x3*x4*x5*x5 + 2*x0*x0*x3*x5*x5*x5 + 4*x0*x0*x4*x4*x4*x4 + 2*x0*x0*x4*x4*x4*x5 - 9*x0*x0*x4*x4*x5*x5 + 8*x0*x0*x4*x5*x5*x5 + 8*x0*x0*x5*x5*x5*x5 + 1*x0*x1*x1*x1*x1*x1 + 5*x0*x1*x1*x1*x1*x2 - 9*x0*x1*x1*x1*x1*x3 - 2*x0*x1*x1*x1*x1*x4 - 4*x0*x1*x1*x1*x1*x5 + 8*x0*x1*x1*x1*x2*x2 + 9*x0*x1*x1*x1*x2*x3 - 4*x0*x1*x1*x1*x2*x4 - 7*x0*x1*x1*x1*x2*x5 + 8*x0*x1*x1*x1*x3*x3 - 1*x0*x1*x1*x1*x3*x4 - 8*x0*x1*x1*x1*x3*x5 - 7*x0*x1*x1*x1*x4*x4 - 7*x0*x1*x1*x1*x4*x5 - 9*x0*x1*x1*x1*x5*x5 + 5*x0*x1*x1*x2*x2*x2 - 9*x0*x1*x1*x2*x2*x3 - 1*x0*x1*x1*x2*x2*x4 - 2*x0*x1*x1*x2*x2*x5 - 1*x0*x1*x1*x2*x3*x3 - 6*x0*x1*x1*x2*x3*x4 - 4*x0*x1*x1*x2*x3*x5 + 2*x0*x1*x1*x2*x4*x4 + 1*x0*x1*x1*x2*x4*x5 - 7*x0*x1*x1*x2*x5*x5 - 4*x0*x1*x1*x3*x3*x3 - 4*x0*x1*x1*x3*x3*x4 - 1*x0*x1*x1*x3*x3*x5 + 7*x0*x1*x1*x3*x4*x4 - 4*x0*x1*x1*x3*x4*x5 - 1*x0*x1*x1*x3*x5*x5 + 1*x0*x1*x1*x4*x4*x4 + 5*x0*x1*x1*x4*x4*x5 + 1*x0*x1*x1*x4*x5*x5 + 6*x0*x1*x1*x5*x5*x5 + 6*x0*x1*x2*x2*x2*x2 - 6*x0*x1*x2*x2*x2*x3 - 9*x0*x1*x2*x2*x2*x4 + 1*x0*x1*x2*x2*x2*x5 + 3*x0*x1*x2*x2*x3*x3 + 1*x0*x1*x2*x2*x3*x4 + 4*x0*x1*x2*x2*x3*x5 - 3*x0*x1*x2*x2*x4*x4 - 1*x0*x1*x2*x2*x4*x5 - 6*x0*x1*x2*x2*x5*x5 - 1*x0*x1*x2*x3*x3*x3 + 7*x0*x1*x2*x3*x3*x4 - 3*x0*x1*x2*x3*x3*x5 + 4*x0*x1*x2*x3*x4*x4 - 9*x0*x1*x2*x3*x4*x5 - 2*x0*x1*x2*x3*x5*x5 - 9*x0*x1*x2*x4*x4*x4 + 3*x0*x1*x2*x4*x4*x5 - 5*x0*x1*x2*x4*x5*x5 - 8*x0*x1*x2*x5*x5*x5 - 4*x0*x1*x3*x3*x3*x3 + 5*x0*x1*x3*x3*x3*x4 + 7*x0*x1*x3*x3*x3*x5 + 4*x0*x1*x3*x3*x4*x4 + 8*x0*x1*x3*x3*x4*x5 - 2*x0*x1*x3*x3*x5*x5 + 7*x0*x1*x3*x4*x4*x4 + 5*x0*x1*x3*x4*x4*x5 - 2*x0*x1*x3*x4*x5*x5 + 7*x0*x1*x3*x5*x5*x5 - 9*x0*x1*x4*x4*x4*x4 + 3*x0*x1*x4*x4*x4*x5 + 9*x0*x1*x4*x4*x5*x5 + 1*x0*x1*x4*x5*x5*x5 + 4*x0*x1*x5*x5*x5*x5 - 8*x0*x2*x2*x2*x2*x2 + 1*x0*x2*x2*x2*x2*x3 - 5*x0*x2*x2*x2*x2*x4 - 3*x0*x2*x2*x2*x2*x5 - 8*x0*x2*x2*x2*x3*x3 + 1*x0*x2*x2*x2*x3*x4 - 7*x0*x2*x2*x2*x3*x5 - 7*x0*x2*x2*x2*x4*x4 + 1*x0*x2*x2*x2*x4*x5 + 1*x0*x2*x2*x2*x5*x5 - 4*x0*x2*x2*x3*x3*x3 + 4*x0*x2*x2*x3*x3*x4 + 9*x0*x2*x2*x3*x3*x5 - 1*x0*x2*x2*x3*x4*x4 - 5*x0*x2*x2*x3*x4*x5 - 9*x0*x2*x2*x3*x5*x5 + 8*x0*x2*x2*x4*x4*x4 - 8*x0*x2*x2*x4*x4*x5 + 9*x0*x2*x2*x4*x5*x5 - 3*x0*x2*x2*x5*x5*x5 + 9*x0*x2*x3*x3*x3*x3 + 5*x0*x2*x3*x3*x3*x4 - 4*x0*x2*x3*x3*x3*x5 + 7*x0*x2*x3*x3*x4*x4 - 8*x0*x2*x3*x3*x4*x5 + 3*x0*x2*x3*x3*x5*x5 - 3*x0*x2*x3*x4*x4*x4 + 2*x0*x2*x3*x4*x4*x5 - 6*x0*x2*x3*x4*x5*x5 - 3*x0*x2*x3*x5*x5*x5 + 9*x0*x2*x4*x4*x4*x4 + 4*x0*x2*x4*x4*x4*x5 + 9*x0*x2*x4*x4*x5*x5 - 3*x0*x2*x4*x5*x5*x5 + 6*x0*x2*x5*x5*x5*x5 - 6*x0*x3*x3*x3*x3*x3 + 3*x0*x3*x3*x3*x3*x4 + 1*x0*x3*x3*x3*x3*x5 + 7*x0*x3*x3*x3*x4*x4 + 6*x0*x3*x3*x3*x4*x5 - 9*x0*x3*x3*x3*x5*x5 + 1*x0*x3*x3*x4*x4*x4 + 3*x0*x3*x3*x4*x4*x5 + 1*x0*x3*x3*x4*x5*x5 - 9*x0*x3*x3*x5*x5*x5 - 4*x0*x3*x4*x4*x4*x4 - 3*x0*x3*x4*x4*x4*x5 + 1*x0*x3*x4*x4*x5*x5 + 9*x0*x3*x4*x5*x5*x5 - 5*x0*x3*x5*x5*x5*x5 + 1*x0*x4*x4*x4*x4*x4 + 4*x0*x4*x4*x4*x4*x5 - 3*x0*x4*x4*x4*x5*x5 - 1*x0*x4*x4*x5*x5*x5 - 6*x0*x4*x5*x5*x5*x5 + 3*x0*x5*x5*x5*x5*x5 + 8*x1*x1*x1*x1*x1*x1 + 2*x1*x1*x1*x1*x1*x2 + 8*x1*x1*x1*x1*x1*x3 + 6*x1*x1*x1*x1*x1*x4 + 8*x1*x1*x1*x1*x1*x5 - 2*x1*x1*x1*x1*x2*x2 - 7*x1*x1*x1*x1*x2*x3 - 8*x1*x1*x1*x1*x2*x4 - 7*x1*x1*x1*x1*x2*x5 - 5*x1*x1*x1*x1*x3*x3 - 4*x1*x1*x1*x1*x3*x4 - 4*x1*x1*x1*x1*x3*x5 + 8*x1*x1*x1*x1*x4*x4 - 3*x1*x1*x1*x1*x4*x5 - 1*x1*x1*x1*x1*x5*x5 + 1*x1*x1*x1*x2*x2*x2 + 7*x1*x1*x1*x2*x2*x3 - 1*x1*x1*x1*x2*x2*x4 + 2*x1*x1*x1*x2*x2*x5 + 1*x1*x1*x1*x2*x3*x3 + 1*x1*x1*x1*x2*x3*x4 - 6*x1*x1*x1*x2*x3*x5 + 1*x1*x1*x1*x2*x4*x4 - 2*x1*x1*x1*x2*x4*x5 + 6*x1*x1*x1*x2*x5*x5 - 5*x1*x1*x1*x3*x3*x3 + 9*x1*x1*x1*x3*x3*x4 + 8*x1*x1*x1*x3*x3*x5 - 6*x1*x1*x1*x3*x4*x4 + 1*x1*x1*x1*x3*x4*x5 - 8*x1*x1*x1*x3*x5*x5 + 4*x1*x1*x1*x4*x4*x4 - 7*x1*x1*x1*x4*x4*x5 + 3*x1*x1*x1*x4*x5*x5 - 5*x1*x1*x1*x5*x5*x5 - 5*x1*x1*x2*x2*x2*x2 + 1*x1*x1*x2*x2*x2*x3 - 6*x1*x1*x2*x2*x2*x4 + 9*x1*x1*x2*x2*x2*x5 + 3*x1*x1*x2*x2*x3*x3 - 7*x1*x1*x2*x2*x3*x4 + 9*x1*x1*x2*x2*x3*x5 + 8*x1*x1*x2*x2*x4*x4 - 2*x1*x1*x2*x2*x4*x5 + 9*x1*x1*x2*x2*x5*x5 - 7*x1*x1*x2*x3*x3*x3 - 1*x1*x1*x2*x3*x3*x4 + 2*x1*x1*x2*x3*x3*x5 + 1*x1*x1*x2*x3*x4*x4 + 9*x1*x1*x2*x3*x4*x5 + 8*x1*x1*x2*x3*x5*x5 - 6*x1*x1*x2*x4*x4*x4 + 5*x1*x1*x2*x4*x4*x5 - 1*x1*x1*x2*x4*x5*x5 - 6*x1*x1*x2*x5*x5*x5 - 8*x1*x1*x3*x3*x3*x3 + 1*x1*x1*x3*x3*x3*x4 - 9*x1*x1*x3*x3*x3*x5 - 9*x1*x1*x3*x3*x4*x4 - 7*x1*x1*x3*x3*x4*x5 + 4*x1*x1*x3*x3*x5*x5 - 6*x1*x1*x3*x4*x4*x4 - 8*x1*x1*x3*x4*x4*x5 - 3*x1*x1*x3*x4*x5*x5 - 2*x1*x1*x3*x5*x5*x5 + 9*x1*x1*x4*x4*x4*x4 + 4*x1*x1*x4*x4*x4*x5 - 4*x1*x1*x4*x4*x5*x5 - 6*x1*x1*x4*x5*x5*x5 + 5*x1*x1*x5*x5*x5*x5 - 4*x1*x2*x2*x2*x2*x2 - 2*x1*x2*x2*x2*x2*x3 - 4*x1*x2*x2*x2*x2*x4 - 6*x1*x2*x2*x2*x2*x5 + 4*x1*x2*x2*x2*x3*x3 + 3*x1*x2*x2*x2*x3*x4 + 8*x1*x2*x2*x2*x3*x5 + 1*x1*x2*x2*x2*x4*x4 + 8*x1*x2*x2*x2*x4*x5 - 1*x1*x2*x2*x2*x5*x5 + 6*x1*x2*x2*x3*x3*x3 + 1*x1*x2*x2*x3*x3*x4 - 6*x1*x2*x2*x3*x3*x5 - 3*x1*x2*x2*x3*x4*x4 + 1*x1*x2*x2*x3*x4*x5 - 8*x1*x2*x2*x3*x5*x5 - 9*x1*x2*x2*x4*x4*x4 - 9*x1*x2*x2*x4*x4*x5 + 1*x1*x2*x2*x4*x5*x5 + 1*x1*x2*x2*x5*x5*x5 + 5*x1*x2*x3*x3*x3*x3 + 3*x1*x2*x3*x3*x3*x4 + 1*x1*x2*x3*x3*x3*x5 + 3*x1*x2*x3*x3*x4*x4 - 7*x1*x2*x3*x3*x4*x5 - 7*x1*x2*x3*x3*x5*x5 + 1*x1*x2*x3*x4*x4*x4 + 5*x1*x2*x3*x4*x4*x5 - 6*x1*x2*x3*x4*x5*x5 - 1*x1*x2*x3*x5*x5*x5 - 3*x1*x2*x4*x4*x4*x4 + 8*x1*x2*x4*x4*x4*x5 + 6*x1*x2*x4*x4*x5*x5 + 2*x1*x2*x4*x5*x5*x5 - 1*x1*x2*x5*x5*x5*x5 - 4*x1*x3*x3*x3*x3*x3 + 8*x1*x3*x3*x3*x3*x4 - 3*x1*x3*x3*x3*x3*x5 + 1*x1*x3*x3*x3*x4*x4 - 3*x1*x3*x3*x3*x4*x5 - 2*x1*x3*x3*x3*x5*x5 + 2*x1*x3*x3*x4*x4*x4 - 7*x1*x3*x3*x4*x4*x5 - 1*x1*x3*x3*x4*x5*x5 - 7*x1*x3*x3*x5*x5*x5 + 5*x1*x3*x4*x4*x4*x4 - 7*x1*x3*x4*x4*x4*x5 + 9*x1*x3*x4*x4*x5*x5 + 1*x1*x3*x4*x5*x5*x5 - 2*x1*x3*x5*x5*x5*x5 + 3*x1*x4*x4*x4*x4*x4 + 1*x1*x4*x4*x4*x4*x5 - 8*x1*x4*x4*x4*x5*x5 + 1*x1*x4*x4*x5*x5*x5 - 4*x1*x4*x5*x5*x5*x5 + 1*x1*x5*x5*x5*x5*x5 + 9*x2*x2*x2*x2*x2*x2 + 1*x2*x2*x2*x2*x2*x3 - 2*x2*x2*x2*x2*x2*x4 + 1*x2*x2*x2*x2*x2*x5 - 6*x2*x2*x2*x2*x3*x3 + 8*x2*x2*x2*x2*x3*x4 + 9*x2*x2*x2*x2*x3*x5 - 7*x2*x2*x2*x2*x4*x4 - 2*x2*x2*x2*x2*x4*x5 - 2*x2*x2*x2*x2*x5*x5 - 9*x2*x2*x2*x3*x3*x3 - 2*x2*x2*x2*x3*x3*x4 + 3*x2*x2*x2*x3*x3*x5 - 7*x2*x2*x2*x3*x4*x4 - 1*x2*x2*x2*x3*x4*x5 + 8*x2*x2*x2*x3*x5*x5 - 7*x2*x2*x2*x4*x4*x4 - 7*x2*x2*x2*x4*x4*x5 - 9*x2*x2*x2*x4*x5*x5 - 9*x2*x2*x2*x5*x5*x5 + 1*x2*x2*x3*x3*x3*x3 + 2*x2*x2*x3*x3*x3*x4 + 6*x2*x2*x3*x3*x3*x5 + 6*x2*x2*x3*x3*x4*x4 - 5*x2*x2*x3*x3*x4*x5 - 6*x2*x2*x3*x3*x5*x5 + 7*x2*x2*x3*x4*x4*x4 + 1*x2*x2*x3*x4*x4*x5 - 7*x2*x2*x3*x4*x5*x5 + 7*x2*x2*x3*x5*x5*x5 - 4*x2*x2*x4*x4*x4*x4 - 4*x2*x2*x4*x4*x4*x5 - 5*x2*x2*x4*x4*x5*x5 - 5*x2*x2*x4*x5*x5*x5 + 1*x2*x2*x5*x5*x5*x5 + 1*x2*x3*x3*x3*x3*x3 - 6*x2*x3*x3*x3*x3*x4 + 7*x2*x3*x3*x3*x3*x5 + 1*x2*x3*x3*x3*x4*x4 - 5*x2*x3*x3*x3*x4*x5 - 3*x2*x3*x3*x3*x5*x5 - 5*x2*x3*x3*x4*x4*x4 + 8*x2*x3*x3*x4*x4*x5 - 8*x2*x3*x3*x4*x5*x5 + 1*x2*x3*x3*x5*x5*x5 + 8*x2*x3*x4*x4*x4*x4 - 3*x2*x3*x4*x4*x4*x5 - 4*x2*x3*x4*x4*x5*x5 + 1*x2*x3*x4*x5*x5*x5 + 4*x2*x3*x5*x5*x5*x5 + 8*x2*x4*x4*x4*x4*x4 - 4*x2*x4*x4*x4*x4*x5 - 8*x2*x4*x4*x4*x5*x5 - 2*x2*x4*x4*x5*x5*x5 - 1*x2*x4*x5*x5*x5*x5 - 7*x2*x5*x5*x5*x5*x5 + 5*x3*x3*x3*x3*x3*x3 + 4*x3*x3*x3*x3*x3*x4 + 8*x3*x3*x3*x3*x3*x5 - 1*x3*x3*x3*x3*x4*x4 + 8*x3*x3*x3*x3*x4*x5 + 5*x3*x3*x3*x3*x5*x5 + 8*x3*x3*x3*x4*x4*x4 + 5*x3*x3*x3*x4*x4*x5 - 9*x3*x3*x3*x4*x5*x5 + 3*x3*x3*x3*x5*x5*x5 + 1*x3*x3*x4*x4*x4*x4 - 4*x3*x3*x4*x4*x4*x5 - 1*x3*x3*x4*x4*x5*x5 + 6*x3*x3*x4*x5*x5*x5 - 9*x3*x3*x5*x5*x5*x5 + 4*x3*x4*x4*x4*x4*x4 + 9*x3*x4*x4*x4*x4*x5 - 9*x3*x4*x4*x4*x5*x5 - 8*x3*x4*x4*x5*x5*x5 + 2*x3*x4*x5*x5*x5*x5 + 9*x3*x5*x5*x5*x5*x5 - 5*x4*x4*x4*x4*x4*x4 + 9*x4*x4*x4*x4*x4*x5 - 5*x4*x4*x4*x4*x5*x5 - 5*x4*x4*x4*x5*x5*x5 - 1*x4*x4*x5*x5*x5*x5 - 1*x4*x5*x5*x5*x5*x5 + 3*x5*x5*x5*x5*x5*x5",
+   "seed": 1,
+   "seconds_budget": 30,
+   "elapsed": 33.64510350599994,
+   "http_status": 422,
+   "outcome": "computation_limit",
+   "error": {
+    "code": "computation_limit",
+    "message": "The time allowed for the computation is over.",
+    "details": {
+     "reason": "deadline"
+    }
+   },
+   "note": "an outcome under a time budget, not a timing; a limit is not a mathematical answer"
+  }
+ ],
+ "startup": {
+  "atlas_run_empty_script": {
+   "median": 0.18406891000086034,
+   "min": 0.17061259299953235,
+   "max": 0.19266902900017158,
+   "trials": 5,
+   "seconds": [
+    0.19165471899941622,
+    0.17672207900068315,
+    0.17061259299953235,
+    0.18406891000086034,
+    0.19266902900017158
+   ]
+  },
+  "python_import_and_kernel_load": {
+   "median": 0.13272048899852962,
+   "min": 0.11789579800097272,
+   "max": 0.145612214000721,
+   "trials": 5,
+   "seconds": [
+    0.13272048899852962,
+    0.11789579800097272,
+    0.13124849800078664,
+    0.1370053939990612,
+    0.145612214000721
+   ]
+  }
+ },
+ "status": "valid",
+ "invalid_cases": [],
+ "finished": "2026-11-30T11:18:15.035706+00:00"
+}

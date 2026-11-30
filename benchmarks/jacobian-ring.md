@@ -139,3 +139,23 @@ Singular 4.4.1 agreed exactly in all five compared cases: `vdim`, the size of `k
 
 Singular's `rtimer` counts whole milliseconds, and `std` measured 0 ms in most trials and 1 ms at most. Atlas preparation takes 0.7–4.0 ms. That time also covers the smoothness test, the Hilbert series check and Euler's identity, but this run does not show Atlas faster than Singular's `std` on these inputs. These five cases remain the slower ones to investigate. To compare them, time `std` and `reduce` in a loop inside Singular so its time rises above the timer resolution. The whole Singular process, startup included, takes 13–18 ms, but it is not a like-for-like comparison with the in-process Atlas columns.
 
+### Follow-up release run
+
+The follow-up release `5f0112a` was measured with a clean tree, on the same laptop and with the same settings: [jacobian-ring-13th-gen-intel-core-i7-1355u-20261130-5f0112a.json](jacobian-ring-13th-gen-intel-core-i7-1355u-20261130-5f0112a.json). Every case is valid, and Singular agrees exactly in all five compared cases. Medians in milliseconds:
+
+| Case | Preparation | Fresh | Prepared | Extra certification | `.kernel_certificate` | `.kernel` | Worker, end to end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quadric rulings | 0.38 | 1.06 | 0.65 | — | — | — | 95.9 |
+| Fermat quartic surface | 0.55 | 0.96 | 0.21 | — | — | — | 105.7 |
+| Split sextic fourfold, one plane | 1.22 | 74.84 | 69.27 | 3.36 | 43.78 | 0.70 | 153.7 |
+| Non-diagonal sextic fourfold, two planes | 1.43 | 21.74 | 18.06 | 0.42 | — | — | 132.7 |
+| Fermat sextic fourfold, middle piece | 0.93 | 27.69 | 28.55 | — | — | — | 112.2 |
+| Cubic fourfold, three planes | 0.86 | 4.34 | 0.28 | 0.38 | — | — | 107.8 |
+| Transformed quartic surface, a line | 2.14 | 6.63 | 0.99 | 14.41 | — | — | 107.4 |
+| Split quartic fourfold, eight planes | 0.89 | 2.40 | 0.59 | 0.25 | 1.78 | 0.12 | 105.1 |
+| Dense quartic fourfold | 5,653 | 20,588 | 13,994 | — | — | — | 19,270 |
+
+The dense sextic fourfold again reached its 30-second budget, after 33.6 s, and its outcome now carries `details` `{"reason": "deadline"}`. The sustained session made 5,000 maps in 1.34 s with one live map and 2,328 retained bytes, as before.
+
+The split sextic fourfold took about 15% longer here than in the run of `f4a325e`. An interleaved A/B on this laptop ran the `c3de522` build, which has the same code as `f4a325e`, against `5f0112a`: two alternating runs of 7 trials each on the split and Fermat sextic fourfolds. It found no consistent difference. Fresh medians of the split sextic fourfold were 76.7 and 75.4 ms for the old build and 73.0 and 88.9 ms for the new one, and runs of one build differed by up to 20%. The change since the earlier run comes from the machine's state, not from the follow-up release.
+

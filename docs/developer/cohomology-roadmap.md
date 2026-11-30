@@ -1,17 +1,17 @@
 # Cohomology and algebraic cycles
 
-This chapter records the state of the native cohomology work: the first release of graded Jacobian rings and complete intersection cycle classes, and the extensions that remain. It follows the phases P0–P10 of the implementation plan for Atlas cohomology and algebraic cycles, which audited revision `5aa1118`. For the functions themselves, see [Jacobian rings and algebraic cycles](../reference/cohomology.md). For their algorithms and proofs, see [the algorithm notes](../../native/cohomology-algorithms.md). A later audit of revision `e9b0f76` led to a corrective release of the P0–P5 core; see [Corrective release](#corrective-release).
+This chapter records the state of the native cohomology work: the first release of graded Jacobian rings and complete intersection cycle classes, and the extensions that remain. It follows the phases P0–P10 of the implementation plan for Atlas cohomology and algebraic cycles, which audited revision `5aa1118`. For the functions themselves, see [Jacobian rings and algebraic cycles](../reference/cohomology.md). For their algorithms and proofs, see [the algorithm notes](../../native/cohomology-algorithms.md). A later audit of revision `e9b0f76` led to a corrective release of the P0–P5 core; see [Corrective release](#corrective-release). A review of that release led to the [follow-up release](#follow-up-release) for budgets, ownership, retention and record provenance.
 
 ## Status
 
 | Phase | Deliverable | State |
 | --- | --- | --- |
 | P0 | Baseline, contracts, benchmark manifest | Done |
-| P1 | Strict native boundary, retained objects, batch execution | Done; the four older Python decisions now come from the kernel. Handles are validated and retained objects are bounded (F8) |
+| P1 | Strict native boundary, retained objects, batch execution | Done; the four older Python decisions now come from the kernel. Handles are validated (F8), temporaries are scoped to their action (R2), and retained objects and caches are bounded (F8, R3) |
 | P2 | Homogeneous Jacobian contexts and degree pieces | Done over $\mathbb Q$; lossless monomial indexing (F7) |
 | P3 | Multiplication maps, exact ranks and kernels, certificates | Done; certificate schemas checked natively (F1), typed zero multipliers (F3), dense allocations guarded (F5) |
 | P4 | Complete intersection cycles, relations and intersection numbers | Done for reduced complete intersections over $\mathbb Q$; checks report which premises they verified (F2) |
-| P5 | Public integration, replay and benchmarks | Done; every action replays with its evidence (F4), and the protocol 2 benchmark agrees exactly with Singular, which is still faster on `std` for small structured inputs (F10) |
+| P5 | Public integration, replay and benchmarks | Done; every action replays with its evidence (F4) under one request budget (R1), records resolve their premises (R4), and the protocol 2 benchmark agrees exactly with Singular, which is still faster on `std` for small structured inputs (F10) |
 | P6 | Cyclotomic fields and Fermat characters | Not started |
 | P7 | Polynomial matrices, modules and matrix factorizations | Not started |
 | P8 | Deformations and families | Multiplication maps $R_d \to R_{d+e}$ only; no deformation statement |
@@ -175,6 +175,38 @@ python3 benchmarks/jacobian_ring.py --trials 5   # protocol 2, every case valid;
 
 `make test-triton` and `make test-device-parity` were not run: no device algorithm or routing changed, and the host has no Triton device. The protocol 2 benchmark ran on an Intel Core i7-1355U laptop, so its timings are not comparable with the protocol 1 run on the Ryzen 7 7800X3D. On the five cases compared with Singular, Singular's `std` stays below its one-millisecond timer resolution, while Atlas preparation takes 0.7–4.0 ms. [Benchmark report](../../benchmarks/jacobian-ring.md#protocol-2-run)
 
+## Follow-up release
+
+A review of `c3de522` found four remaining gaps:
+- the time budget of a replayed request covered only its preparation;
+- temporary classes built inside an action could outlive it or diverge between routes;
+- rank caches and graded pieces could grow past the retention limits;
+- some premise pointers in ordinary records had no target.
+
+The follow-up release `5f0112a` closes them as R1–R4. The repairs are in [jacobian_ring.cpp](../../native/jacobian_ring.cpp); [jacobian_ring.py](../../engine/jacobian_ring.py) only transports and presents them.
+
+| Package | Repair | Tests |
+| --- | --- | --- |
+| R1 | The `seconds` of a request is one allowance for preparation and every step, on the command line, over HTTP, in the worker and in `algebra_request`. A replayed context carries the deadline, and every step and verification checks it before it starts. Records of single values and of experiments keep their `seconds`. `verify_certificate(..., seconds=)` bounds a check, and an expired check raises a limit error rather than returning a verdict. An expiry is `resource_exhausted` with `details` `{"reason": "deadline"}`, and both routes stop on that field, not on the message | [test_jacobian_budgets.py](../../tests/test_jacobian_budgets.py) |
+| R2 | A class named by `{"id": k}` is borrowed. Every other class an action builds is a temporary, owned by a native scope that releases it when the action ends, on success or failure. Only the class of a `class` action is kept. The native experiment and session replay give the same results and errors after a failed `intersection`, `relations` or nested combination, and a live class survives every failure unchanged | [test_jacobian_ownership.py](../../tests/test_jacobian_ownership.py) |
+| R3 | Rank and kernel data are measured after their checks and admitted against the retained-byte limit before they replace a map's cache. A refusal keeps the earlier cache and the accounting. Empty graded pieces are never kept. Other pieces are limited to 1,024 pieces and 256 MiB, with least-recently-used eviction and identical recomputation. `resources` reports both caches and their limits | Same file |
+| R4 | Class, intersection and relation results carry the `field`, `variables`, `hypersurface`, operand definitions and `basis_order` that their premise pointers name. Records add the ring's ordered coordinates. Every subject resolves in certified and uncertified records, after saving and after replay, with no exemption for smoothness | [test_jacobian_records.py](../../tests/test_jacobian_records.py) |
+
+Before the fix, the native build reproduced the reported divergence. After a failed intersection on $xy + zw$, the batch kept class 0 and a later `{"id": 0}` succeeded, while the replay released it and the same step failed. Ten rounds of literal intersections, relations and combinations left 60 hidden classes in a live context. A map's rank cache grew past a byte limit set at its usage. 2,000 distinct empty degrees left 2,002 cached pieces. After the fix both routes agree, no hidden class remains, the cache is refused, and no empty piece is kept.
+
+The commands run on the release:
+
+```text
+make check-deps                              # OK
+make all                                     # no warnings
+make -C native -f groebner.mk test-verify    # all native tests pass
+make test-cohomology                         # 139 tests, OK
+make check-native-boundary                   # 11 tests, OK
+python3 -m unittest tests.test_function_reference tests.test_documented_examples tests.test_docs_site   # 16 tests, OK
+python3 -m unittest discover -s tests        # 1909 tests, OK, 63 skipped
+python3 benchmarks/jacobian_ring.py --trials 5   # every case valid; see the benchmark report
+```
+
 ## Limits found
 
 - **Dense equations.** For a random dense sextic fourfold, the exact reduced basis of $J_F$ did not finish within the 30-second budget. A random dense quartic fourfold takes about 1.7 seconds and its basis coefficients reach 4,426 digits. A multiplication map from degree 4 to degree 10 then has entries of about 4,000 digits and takes about 10 seconds. Structured equations, whether diagonal, split diagonal or Thom–Sebastiani, take milliseconds.
@@ -182,9 +214,10 @@ python3 benchmarks/jacobian_ring.py --trials 5   # protocol 2, every case valid;
 - **Cycles.** Nonreduced complete intersections are refused rather than counted with multiplicity.
 - **Cancellation.** Only a deadline can stop a native computation, and it is checked between steps: a single FLINT or device call runs to its end and can overrun the budget.
 - **Older certificates.** Records written before the corrective release have hypotheses without a `subject`, so a check reports their premises as `assumed` rather than `declared`.
-- **Geometric verification.** `verify_certificate(c, geometric=True)` recomputes the Gröbner bases of the original construction. Its only budget is the request's `seconds`, which the session function does not expose.
-- **Replay budgets.** When the session replays a request, its `seconds` bounds only the preparation, while a native experiment applies it to every step. Replay recognizes an expired step by the kernel's message text.
-- **Retention.** Classes created inside a nested combination, intersection or relation specification stay in the context until released by id or until the context closes. Graded pieces are counted but not limited.
+- **Geometric verification.** `verify_certificate(c, geometric=True)` recomputes the Gröbner bases of the original construction. `seconds=` bounds it cooperatively.
+- **Prompt budgets.** At the prompt, `jacobian_ring(F, seconds=s)` bounds the preparation only; later calls on the ring have no deadline. The whole-request allowance applies to algebra requests and their replays.
+- **Memory estimates.** The retained-byte estimates bound kept classes, maps, rank caches and graded pieces. They leave out allocator overhead and the temporary FLINT and device memory of a running call, including the batches of the rational device route, so they are not a limit on process memory. A strict memory or wall-clock bound needs an external supervisor.
+- **Hidden class ids.** A request that named a temporary class by id in a later step, which an older native experiment allowed, now fails with "The class k was released."
 - **Python presentation limit.** `_dense` refuses coordinate vectors above $1.6 \cdot 10^7$ entries with a Python constant; the native side does not report this limit.
 
 ## Next work
