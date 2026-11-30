@@ -80,7 +80,7 @@ Each run writes `jacobian-ring-<cpu>-<date>-<revision>.json`, adding `-dirty-<pa
 | Worker, end to end | One `jacobian-ring` request through `calculate_algebra`, with steps that match the session work: worker start, parsing, one native experiment and the JSON reply |
 | Worker, summary only | The same request without steps. It prepares $F$ and returns the summary, as the protocol 1 worker column did for most cases. It is not comparable with the session columns |
 
-If a case does not measure a column, the report lists that column under `not_measured` with the reason. The sustained-session accounting check of the native retained-state work is also marked as not measured until that accounting exists.
+If a case does not measure a column, the report lists that column under `not_measured` with the reason. The sustained-session check runs one session that makes 5,000 multiplication maps, more than the 4,096 a context may keep live. It ranks and drops each one, while one other map stays live. It reads the native `resources` counters every 500 maps. More than two live maps, a changed rank, or a live map that loses its rank make the run invalid.
 
 ### Inputs, trials and agreement
 
@@ -102,3 +102,40 @@ Agreement uses exact values: integers, rationals and native polynomial equality,
 ### Comparison with Singular
 
 The comparison is optional and needs `--singular PATH` or `Singular` on the `PATH`. Without the executable, or with `--singular none`, the comparison is recorded as skipped. Singular computes `std(jacob(f))` in `ring r = 0, (x0, ..., x{N-1}), dp` with `option(redSB)` and `option(redTail)`, which matches the Atlas `grevlex` order on the declared coordinates. The driver compares `vdim` with `J.length` and the size of `kbase` in one degree with the dimension of that piece. It parses `reduce(product, j)` into the Atlas coordinate ring and compares it with `J.element(product).representative` by exact equality. Each matched trial runs one Singular process and one fresh Atlas session. A disagreement makes the case invalid. Note that the Atlas preparation also decides smoothness and computes the Hilbert series, which `std` alone does not.
+
+## Protocol 2 run
+
+The first protocol 2 run measured the corrective release `f4a325e` with a clean tree: [jacobian-ring-13th-gen-intel-core-i7-1355u-20261130-f4a325e.json](jacobian-ring-13th-gen-intel-core-i7-1355u-20261130-f4a325e.json). It ran on a laptop with a 13th Gen Intel Core i7-1355U, FLINT 3.6.0 (one FLINT thread) and GCC 16.2.1, with the `cpu` compute policy. It ran 5 trials per case after one warm-up, and one trial for the dense quartic (`--expensive-trials` defaults to 1). Protocol 1 ran on a Ryzen 7 7800X3D desktop, so the two runs' timings are not comparable.
+
+Every case is valid. Medians in milliseconds:
+
+| Case | Preparation | Fresh | Prepared | Extra certification | `.kernel_certificate` | `.kernel` | Script, end to end | Worker, end to end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quadric rulings | 0.39 | 1.05 | 0.63 | — | — | — | 176.6 | 102.4 |
+| Fermat quartic surface | 0.58 | 0.98 | 0.21 | — | — | — | 178.4 | 97.8 |
+| Split sextic fourfold, one plane | 1.05 | 64.78 | 59.66 | 2.69 | 37.83 | 0.58 | 264.4 | 156.9 |
+| Non-diagonal sextic fourfold, two planes | 1.45 | 21.40 | 17.41 | 0.36 | — | — | 208.1 | 119.4 |
+| Fermat sextic fourfold, middle piece | 0.89 | 27.23 | 27.99 | — | — | — | 211.2 | 107.9 |
+| Cubic fourfold, three planes | 0.85 | 4.25 | 0.27 | 0.38 | — | — | 184.7 | 100.3 |
+| Transformed quartic surface, a line | 2.11 | 6.61 | 0.97 | 14.35 | — | — | 205.7 | 100.6 |
+| Split quartic fourfold, eight planes | 0.94 | 2.36 | 0.58 | 0.24 | 1.78 | 0.12 | 197.9 | 99.2 |
+| Dense quartic fourfold | 5,399 | 20,058 | 13,975 | — | — | — | 21,717 | 19,184 |
+
+An empty `atlas run` script takes 181 ms, and importing Atlas and loading the kernel take 122 ms, so both end-to-end columns are dominated by startup. The kernel of the split sextic fourfold has 407 vectors. `.kernel` turns the checked records of one reply into values in 0.58 ms. `.kernel_certificate` takes 37.83 ms, because it computes the exact echelon form and checks the kernel. The dense sextic fourfold reached its 30-second budget after 34.3 s: the deadline is checked between native operations, so one Gröbner step overran it. This is recorded as a limited outcome, not a timing.
+
+The sustained session made 5,000 maps in 1.26 s. At every sample one map was live, the one kept on purpose, with 2,328 retained bytes. All 5,001 ids were issued, and the live map kept rank 13.
+
+### Comparison with Singular
+
+Singular 4.4.1 agreed exactly in all five compared cases: `vdim`, the size of `kbase` and the normal form of the product. Medians over 5 matched trials, in milliseconds:
+
+| Case | Singular process | Singular `std` | Atlas preparation | Atlas normal form |
+| --- | ---: | ---: | ---: | ---: |
+| Fermat quartic surface | 13.03 | < 1 | 0.74 | 0.51 |
+| Split sextic fourfold, one plane | 15.18 | < 1 | 1.84 | 1.65 |
+| Non-diagonal sextic fourfold, two planes | 17.58 | < 1 | 4.02 | 2.62 |
+| Fermat sextic fourfold, middle piece | 18.11 | < 1 | 1.69 | 1.75 |
+| Split quartic fourfold, eight planes | 15.50 | < 1 | 1.85 | 1.39 |
+
+Singular's `rtimer` counts whole milliseconds, and `std` measured 0 ms in most trials and 1 ms at most. Atlas preparation takes 0.7–4.0 ms. That time also covers the smoothness test, the Hilbert series check and Euler's identity, but this run does not show Atlas faster than Singular's `std` on these inputs. These five cases remain the slower ones to investigate. To compare them, time `std` and `reduce` in a loop inside Singular so its time rises above the timer resolution. The whole Singular process, startup included, takes 13–18 ms, but it is not a like-for-like comparison with the in-process Atlas columns.
+

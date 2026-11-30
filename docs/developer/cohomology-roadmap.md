@@ -1,17 +1,17 @@
 # Cohomology and algebraic cycles
 
-This chapter records the state of the native cohomology work: the first release of graded Jacobian rings and complete intersection cycle classes, and the extensions that remain. It follows the phases P0–P10 of the implementation plan for Atlas cohomology and algebraic cycles, which audited revision `5aa1118`. For the functions themselves, see [Jacobian rings and algebraic cycles](../reference/cohomology.md). For their algorithms and proofs, see [the algorithm notes](../../native/cohomology-algorithms.md).
+This chapter records the state of the native cohomology work: the first release of graded Jacobian rings and complete intersection cycle classes, and the extensions that remain. It follows the phases P0–P10 of the implementation plan for Atlas cohomology and algebraic cycles, which audited revision `5aa1118`. For the functions themselves, see [Jacobian rings and algebraic cycles](../reference/cohomology.md). For their algorithms and proofs, see [the algorithm notes](../../native/cohomology-algorithms.md). A later audit of revision `e9b0f76` led to a corrective release of the P0–P5 core; see [Corrective release](#corrective-release).
 
 ## Status
 
 | Phase | Deliverable | State |
 | --- | --- | --- |
 | P0 | Baseline, contracts, benchmark manifest | Done |
-| P1 | Strict native boundary, retained objects, batch execution | Done; the four older Python decisions now come from the kernel |
-| P2 | Homogeneous Jacobian contexts and degree pieces | Done over $\mathbb Q$ |
-| P3 | Multiplication maps, exact ranks and kernels, certificates | Done |
-| P4 | Complete intersection cycles, relations and intersection numbers | Done for reduced complete intersections over $\mathbb Q$ |
-| P5 | Public integration, replay and benchmarks | Done; the Singular comparison is written but has not run, because the measuring host has no Singular |
+| P1 | Strict native boundary, retained objects, batch execution | Done; the four older Python decisions now come from the kernel. Handles are validated and retained objects are bounded (F8) |
+| P2 | Homogeneous Jacobian contexts and degree pieces | Done over $\mathbb Q$; lossless monomial indexing (F7) |
+| P3 | Multiplication maps, exact ranks and kernels, certificates | Done; certificate schemas checked natively (F1), typed zero multipliers (F3), dense allocations guarded (F5) |
+| P4 | Complete intersection cycles, relations and intersection numbers | Done for reduced complete intersections over $\mathbb Q$; checks report which premises they verified (F2) |
+| P5 | Public integration, replay and benchmarks | Done; every action replays with its evidence (F4), and the protocol 2 benchmark agrees exactly with Singular, which is still faster on `std` for small structured inputs (F10) |
 | P6 | Cyclotomic fields and Fermat characters | Not started |
 | P7 | Polynomial matrices, modules and matrix factorizations | Not started |
 | P8 | Deformations and families | Multiplication maps $R_d \to R_{d+e}$ only; no deformation statement |
@@ -20,7 +20,7 @@ This chapter records the state of the native cohomology work: the first release 
 
 ## P0. Baseline and contracts
 
-The plan's inventory matched the checkout at `1906fe2`. The build uses C++17 with FLINT 3.6.0 (`make check-deps`) and GCC 15.2. Before any change, `make check-native-boundary` ran its three tests and passed. The measuring host has no `Singular` executable, so comparisons with Singular are skipped and recorded as skipped, as in earlier reports.
+The plan's inventory matched the checkout at `1906fe2`. The build uses C++17 with FLINT 3.6.0 (`make check-deps`) and GCC 15.2. Before any change, `make check-native-boundary` ran its three tests and passed. The release found no `Singular` executable, so its comparisons with Singular were skipped and recorded as skipped. Singular 4.4.1 is now installed at `/usr/bin/Singular`, and the protocol 2 benchmark of the corrective release compares with it.
 
 The contracts are written down in [the algorithm notes](../../native/cohomology-algorithms.md):
 
@@ -143,12 +143,49 @@ The session, help, workspace, replay, command-line and HTTP suites that these ch
 
 [Benchmark report](../../benchmarks/jacobian-ring.md)
 
+## Corrective release
+
+An audit of `e9b0f76` found gaps in the P0–P5 core: certificate metadata, the scope of verification, grading, replay, allocation, failure recovery, indexing and native lifetimes. The release `f4a325e` repairs them as work packages F1–F10, with the same exact rational algorithms and the same ownership rules. Every repair is in [jacobian_ring.cpp](../../native/jacobian_ring.cpp), apart from structural request checks and presentation in [jacobian_ring.py](../../engine/jacobian_ring.py).
+
+| Package | Repair | Tests |
+| --- | --- | --- |
+| F1 | Before any arithmetic, the verifier checks the kind, integer version, field `QQ`, claim and every key of a certificate, including the rank certificate inside a kernel certificate. Unknown keys invalidate it, except `extensions`. A `GF(2)` relabelling, a tampered nested certificate, bad indices and wrong lengths are invalid, never crashes | [test_jacobian_certificates.py](../../tests/test_jacobian_certificates.py), including 600 seeded mutations |
+| F2 | Intersection and relation certificates need even dimension, even when every class is a polarization. A class specification has exactly one form. A check reports `status`, `established`, `scope` and each premise as `checked`, `declared`, `assumed` or `failed`. Values report `computed_at_creation`, and smoothness of $X$ is listed. Labels never raise a status, and `geometric=True` rechecks the premises natively | Same file; [test_jacobian_nonlinear.py](../../tests/test_jacobian_nonlinear.py) |
+| F3 | A multiplier keeps its declared degree through the request, the record and replay. A nonzero polynomial of another degree is refused natively, and degree sums are checked for overflow | [test_jacobian_operators.py](../../tests/test_jacobian_operators.py) |
+| F4 | Every one of the eleven actions has a structural schema and replays in order, with failed steps kept failed. Operator records list their evidence requests; a record is a fresh view and reading it computes nothing | Same file; the nonlinear fixture's script and shell replays |
+| F5 | One overflow-safe guard runs before every dense allocation, with separate dense-shape and sparse-nonzero budgets. Refusals are `resource_exhausted` with `details`. Dense presentation is checked natively before any entry is sent | [test_jacobian_resources.py](../../tests/test_jacobian_resources.py), [test_jacobian_resources.cpp](../../native/test_jacobian_resources.cpp) |
+| F6 | FLINT temporaries are RAII owners. The lifting basis and the cached rank are published only after they are complete, and no exception crosses the C ABI. Deterministic fault injection needs `ATLAS_JACOBIAN_TESTING=1` | Same files; valgrind found no errors |
+| F7 | Graded pieces index monomials by every byte of each exponent. Duplicates raise an internal error. $J(z^{32767})^3$ over $x^2$ has its coordinate at index 98,301, where it used to land at 32,765 | [test_jacobian_lifetime.py](../../tests/test_jacobian_lifetime.py), [test_jacobian_lifetime.cpp](../../native/test_jacobian_lifetime.cpp) |
+| F8 | Contexts sit behind 64-bit tokens that are never reissued. Null, stale and wrong-kind handles give `invalid_handle`, and close is idempotent. Classes and operators are reference counted, with per-context limits, the `resources` and `release` actions, and release when a session value is dropped | Same files; a ThreadSanitizer stress of the registry ran clean |
+| F9 | `operator_rank` with `elements` returns checked element records, so `M.kernel` costs one native request, not one per vector | [test_jacobian_operators.py](../../tests/test_jacobian_operators.py) |
+| F10 | The nonlinear fixture on $x_0^4 - x_1^4 + x_2^4 - x_3^4 + x_4^4 - x_5^4$: the cycle has degree 8 and raw determinant $512\,x_0\cdots x_5$, the map from degree 4 to 10 has rank 15 and nullity 75, $Z^2 = 32$, and the eight planes sum to $Z$. The benchmark driver records provenance and compares Singular normal forms exactly | [test_jacobian_nonlinear.py](../../tests/test_jacobian_nonlinear.py), [benchmark protocol](../../benchmarks/jacobian-ring.md#protocol) |
+
+The commands run on the release, on the host of the benchmark report:
+
+```text
+make check-deps                              # OK
+make all                                     # no warnings with -Wall -Wextra -Wpedantic
+make -C native -f groebner.mk test-verify    # all native tests pass, including the two new ones
+make test-cohomology                         # 96 tests, OK
+make check-native-boundary                   # 11 tests, OK
+python3 -m unittest tests.test_function_reference tests.test_documented_examples tests.test_docs_site   # 16 tests, OK
+python3 -m unittest discover -s tests        # 1866 tests, OK, 63 skipped
+python3 benchmarks/jacobian_ring.py --trials 5   # protocol 2, every case valid; see the benchmark report
+```
+
+`make test-triton` and `make test-device-parity` were not run: no device algorithm or routing changed, and the host has no Triton device. The protocol 2 benchmark ran on an Intel Core i7-1355U laptop, so its timings are not comparable with the protocol 1 run on the Ryzen 7 7800X3D. On the five cases compared with Singular, Singular's `std` stays below its one-millisecond timer resolution, while Atlas preparation takes 0.7–4.0 ms. [Benchmark report](../../benchmarks/jacobian-ring.md#protocol-2-run)
+
 ## Limits found
 
 - **Dense equations.** For a random dense sextic fourfold, the exact reduced basis of $J_F$ did not finish within the 30-second budget. A random dense quartic fourfold takes about 1.7 seconds and its basis coefficients reach 4,426 digits. A multiplication map from degree 4 to degree 10 then has entries of about 4,000 digits and takes about 10 seconds. Structured equations, whether diagonal, split diagonal or Thom–Sebastiani, take milliseconds.
 - **Fields.** A cycle whose equations need a number field is not accepted.
 - **Cycles.** Nonreduced complete intersections are refused rather than counted with multiplicity.
-- **Cancellation.** Only a deadline can stop a native computation.
+- **Cancellation.** Only a deadline can stop a native computation, and it is checked between steps: a single FLINT or device call runs to its end and can overrun the budget.
+- **Older certificates.** Records written before the corrective release have hypotheses without a `subject`, so a check reports their premises as `assumed` rather than `declared`.
+- **Geometric verification.** `verify_certificate(c, geometric=True)` recomputes the Gröbner bases of the original construction. Its only budget is the request's `seconds`, which the session function does not expose.
+- **Replay budgets.** When the session replays a request, its `seconds` bounds only the preparation, while a native experiment applies it to every step. Replay recognizes an expired step by the kernel's message text.
+- **Retention.** Classes created inside a nested combination, intersection or relation specification stay in the context until released by id or until the context closes. Graded pieces are counted but not limited.
+- **Python presentation limit.** `_dense` refuses coordinate vectors above $1.6 \cdot 10^7$ entries with a Python constant; the native side does not report this limit.
 
 ## Next work
 
