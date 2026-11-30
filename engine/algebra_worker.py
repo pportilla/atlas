@@ -53,6 +53,10 @@ def answer(request, flags):
         status, record = 422, error_record("unsupported", str(exc))
     except (LimitError, TimeoutExpired, MemoryError, RecursionError) as exc:
         status, record = 422, error_record("computation_limit", str(exc) or "Computation budget exceeded.")
+        # A native limit names its cause, such as {"reason": "deadline"} or a refused resource.
+        details = getattr(exc, "details", None)
+        if isinstance(details, dict):
+            record["error"]["details"] = details
     except Unavailable as exc:
         status, record = 503, error_record("engine_unavailable", str(exc))
     except (ArithmeticError, RuntimeError) as exc:

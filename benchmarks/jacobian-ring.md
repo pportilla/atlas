@@ -55,7 +55,7 @@ The driver compares `std(jacob(f))` in the ring `dp`, `vdim`, the size of `kbase
 
 ## Protocol
 
-The tables above come from the first protocol. That run did not record the exact source state. Its worker column timed a summary-only request for every case except the split diagonal fourfold, and its peak memory was cumulative for the whole process. Its Singular comparison printed normal forms but did not compare them. The repaired driver (protocol 2) corrects each of these. No protocol 2 run has been recorded yet.
+The tables above come from the first protocol. That run did not record the exact source state. Its worker column timed a summary-only request for every case except the split diagonal fourfold, and its peak memory was cumulative for the whole process. Its Singular comparison printed normal forms but did not compare them. The repaired driver (protocol 2) corrects each of these; its runs are listed under [Protocol 2 run](#protocol-2-run).
 
 ```text
 python3 benchmarks/jacobian_ring.py --trials 5
@@ -91,7 +91,7 @@ Agreement uses exact values: integers, rationals and native polynomial equality,
 ### Provenance
 
 - **Source:** the commit, the changed and untracked inputs under `native`, `engine`, `atlas`, `Makefile`, `requirements.txt` and the driver, and a digest of every such file. When the tree is dirty, the run also writes a patch and records its digest. Applying that patch to the commit reproduces the measured files.
-- **Binaries:** SHA-256 digests of the built native files and of every native or arithmetic library mapped into the process. The report also records whether `make -q` finds the kernel up to date, the compile and link commands that `make -n` reports, and the compiler version.
+- **Binaries:** SHA-256 digests of the built native files and of every native or arithmetic library mapped into the process. The report also records whether `make -q` finds the kernel up to date and the compiler version. Its compile and link commands are reconstructed when the report is written, with `make -n -B`. They show the flags the current makefiles would use, not a log of the build that produced the measured binaries; the binary digests and the up-to-date check tie the measurement to those binaries.
 - **Dependencies:** FLINT, GMP, MPFR and jsoncpp versions from `pkg-config`, and the FLINT, GMP and MPFR versions read from the loaded libraries.
 - **Machine and runtime:** the CPU, CPU affinity, frequency governor, memory and visible GPUs. It also records the compute policy, the backend that each value's native calls actually used, the FLINT thread count, the relevant environment variables and the load average at start and end.
 

@@ -31,6 +31,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -112,14 +113,77 @@ bool fires(std::atomic<long>& countdown) {
     return false;
 }
 
+// The test-only controlled clock and the deadline probe. Armed, the clock
+// lets the active deadline pass at the n-th next checkpoint that runs under
+// one, counting the start of a step as its first checkpoint, optionally only
+// inside steps with a given action ("verify" for a verification). Without an
+// active deadline a checkpoint does not count, as time passing changes
+// nothing there. The probe counts the steps that start with and without an
+// active deadline. Only atlas_jacobian_testing arms or reads them.
+struct DeadlineFaults {
+    std::atomic<long> pass_after{0};
+    std::mutex lock;             // guards action and message
+    std::string action;          // empty: any step
+    std::string message;         // replaces the text of a deadline error when not empty
+    std::atomic<unsigned long> with_deadline{0}, without_deadline{0};
+};
+
+DeadlineFaults& deadline_faults() {
+    static DeadlineFaults f;
+    return f;
+}
+
+// The action of the step that the calling thread runs, for the controlled clock.
+thread_local std::string current_step;
+thread_local bool in_step = false;
+
+void controlled_clock() {
+    DeadlineFaults& c = deadline_faults();
+    if (c.pass_after.load(std::memory_order_relaxed) <= 0 || !in_step || !thread_deadline().active) return;
+    {
+        std::lock_guard<std::mutex> hold(c.lock);
+        if (!c.action.empty() && c.action != current_step) return;
+    }
+    if (fires(c.pass_after)) atlas::expire();
+}
+
 // The deadline check before and after each long step. A deadline is
 // cooperative: a single library call, such as one echelon form, runs to its
 // end and the expiry is noticed here afterwards. An injected expiry is
 // observed at the same point.
 void checkpoint() {
     if (faults().pending.load(std::memory_order_relaxed) && faults().pending.exchange(false)) throw Expired();
+    controlled_clock();
     check_deadline();
 }
+
+// One step: an action on a context, one step of an experiment or one
+// verification. The scope names the step for the controlled clock; start()
+// counts whether a deadline is active and refuses to start the step once that
+// deadline has passed, so a step never begins after the experiment expired.
+class StepScope {
+public:
+    explicit StepScope(std::string action) : saved_(std::move(current_step)), saved_in_(in_step) {
+        current_step = std::move(action);
+        in_step = true;
+    }
+    ~StepScope() {
+        current_step = std::move(saved_);
+        in_step = saved_in_;
+    }
+    StepScope(const StepScope&) = delete;
+    StepScope& operator=(const StepScope&) = delete;
+    void start() const {
+        DeadlineFaults& c = deadline_faults();
+        (thread_deadline().active ? c.with_deadline : c.without_deadline).fetch_add(1);
+        controlled_clock();
+        check_deadline();
+    }
+
+private:
+    std::string saved_;
+    bool saved_in_;
+};
 
 // A request refused before an allocation or an export that exceeds a budget.
 // The reply carries the details: resource, operation, shape and limit.
@@ -1027,6 +1091,8 @@ std::vector<size_t> read_indices(const Json::Value& value) {
 // text is optional; when present it must be the claim of the kind.
 
 constexpr const char* FIELD = "QQ";
+// The subject of the smoothness premise, in a certificate and in a result alike.
+constexpr const char* HYPERSURFACE_SUBJECT = "/hypersurface";
 constexpr const char* RANK_CLAIM = "The rank of the matrix over QQ is rank.";
 constexpr const char* KERNEL_CLAIM = "The kernel vectors form a basis of the kernel of the matrix over QQ.";
 constexpr const char* MEMBERSHIP_CLAIM = "target = sum_i cofactors[i] * dF/dx_i";
@@ -1450,6 +1516,8 @@ struct Piece {
     long degree = 0;
     std::vector<Exp> monomials;  // decreasing grevlex order
     MonomialIndex index;         // lossless: keyed by every byte of every exponent
+    size_t bytes = 0;            // estimated bytes, while it is cached
+    unsigned long long used = 0;  // when the cache last returned it
 };
 
 std::string key(const Exp& e) { return exponent_key(e); }
@@ -1522,6 +1590,13 @@ size_t rank_bytes(const RankData& r) {
 size_t retained_bytes(const Operator& op) {
     return sizeof(Operator) + qp_bytes(op.factor) + sparse_bytes(op.matrix.columns) + (op.rank ? rank_bytes(*op.rank) : 0);
 }
+size_t piece_bytes(const Piece& P) {
+    size_t out = sizeof(Piece) + P.monomials.capacity() * sizeof(Exp) + P.index.bucket_count() * sizeof(void*);
+    for (const Exp& e : P.monomials) out += e.capacity() * sizeof(ulong);
+    for (const auto& entry : P.index)
+        out += 2 * sizeof(void*) + sizeof(entry) + (entry.first.size() > 15 ? entry.first.capacity() + 1 : 0);
+    return out;
+}
 
 // What an object's estimate depends on after it is published: an operator
 // gains rank and kernel data when they are first requested.
@@ -1535,7 +1610,9 @@ Grown grown(const Operator& op) { return {op.rank.get(), op.rank ? op.rank->coef
 
 constexpr size_t RETAINED_CLASSES = 65536;          // live classes of one context
 constexpr size_t RETAINED_OPERATORS = 4096;         // live operators of one context
-constexpr size_t RETAINED_BYTES = size_t(1) << 30;  // estimated bytes of both together
+constexpr size_t RETAINED_BYTES = size_t(1) << 30;  // estimated bytes of both together, rank caches included
+constexpr size_t CACHED_PIECES = 1024;              // nonempty graded pieces cached by one context
+constexpr size_t CACHED_PIECE_BYTES = size_t(1) << 28;  // their estimated bytes
 
 struct Retention {
     size_t classes = RETAINED_CLASSES, operators = RETAINED_OPERATORS, bytes = RETAINED_BYTES;  // limits
@@ -1547,8 +1624,8 @@ struct Retention {
 // that names a new object, or a class reply for an existing id, hands its
 // caller one reference; release returns one. An object is destroyed when its
 // last reference is returned or with its context. Admission against the
-// limits happens before an object is published, so a refusal keeps every
-// existing object.
+// limits happens before an object is published, and before a live object
+// gains data (grow), so a refusal keeps every existing object as it was.
 template<class T>
 class Retained {
 public:
@@ -1559,6 +1636,12 @@ public:
     size_t size() const { return issued_; }  // ids issued, live or released
     size_t live() const { return slots_.size(); }
     size_t bytes() const { return bytes_; }
+    // Bytes the budget can still take: none once the usage reaches the limit.
+    size_t room() const { return budget_.used < budget_.bytes ? budget_.bytes - budget_.used : 0; }
+    template<class F>
+    void each(F&& f) const {
+        for (const auto& entry : slots_) f(*entry.second.object);
+    }
 
     T& operator[](size_t id) {
         const auto it = slots_.find(id);
@@ -1582,7 +1665,7 @@ public:
     void push_back(std::unique_ptr<T> object) {
         admit();
         const size_t size = retained_bytes(*object);
-        if (size > budget_.bytes - budget_.used) over(size);
+        if (size > room()) over(size);
         const Grown version = grown(*object);
         slots_.emplace(issued_, Slot{std::move(object), 1, size, version});
         ++issued_;  // only once the object is published
@@ -1602,7 +1685,31 @@ public:
         bytes_ -= it->second.bytes;
         budget_.used -= it->second.bytes;
         slots_.erase(it);
+        ++destroyed_;
         return 1;
+    }
+    // Publish data that the live object id gains, such as an operator's rank
+    // cache: size is the object's estimate once commit has run. Growth beyond
+    // the byte limit is refused before commit, so the object keeps its earlier
+    // data and the accounting stays exact; commit must not throw.
+    template<class Commit>
+    void grow(size_t id, size_t size, const char* what, Commit&& commit) {
+        refresh();
+        (*this)[id];
+        Slot& slot = slots_.find(id)->second;
+        if (size > slot.bytes && size - slot.bytes > room()) refuse_growth(id, size - slot.bytes, what, "about");
+        commit();
+        bytes_ = bytes_ - slot.bytes + size;
+        budget_.used = budget_.used - slot.bytes + size;
+        slot.bytes = size;
+        slot.version = grown(*slot.object);
+    }
+    // Refuse before computing data for the live object id when even its
+    // smallest form, extra bytes, cannot be kept.
+    void require_room(size_t id, size_t extra, const char* what) {
+        refresh();
+        (*this)[id];
+        if (extra > room()) refuse_growth(id, extra, what, "at least");
     }
     // Account for data that live objects gained since they were published.
     void refresh() {
@@ -1624,6 +1731,7 @@ public:
         out["issued"] = static_cast<Json::UInt64>(issued_);
         out["limit"] = static_cast<Json::UInt64>(budget_.*limit_);
         out["bytes"] = static_cast<Json::UInt64>(bytes_);
+        out["destroyed"] = static_cast<Json::UInt64>(destroyed_);
         return out;
     }
 
@@ -1644,6 +1752,21 @@ private:
                       ". Release some (drop their values or use the release action) or raise the limit with the "
                       "resources action.");
     }
+    [[noreturn]] void refuse_growth(size_t id, size_t extra, const char* what, const char* bound) const {
+        Json::Value d;
+        d["resource"] = "retained_bytes";
+        d["operation"] = what;
+        d[noun_] = static_cast<Json::UInt64>(id);
+        d["estimated_bytes"] = static_cast<Json::UInt64>(extra);
+        d["retained_bytes"] = static_cast<Json::UInt64>(budget_.used);
+        d["limit"] = static_cast<Json::UInt64>(budget_.bytes);
+        throw OverBudget("Keeping the " + std::string(what) + " of " + noun_ + " " + std::to_string(id) +
+                         " would raise the estimated retained storage of the context from " +
+                         std::to_string(budget_.used) + " by " + bound + " " + std::to_string(extra) +
+                         " bytes, above its limit of " + std::to_string(budget_.bytes) + ". The " + noun_ +
+                         " keeps its earlier data. Release classes or operators or raise the limit with the "
+                         "resources action.", d);
+    }
     [[noreturn]] void over(size_t size) const {
         throw Failure("resource_exhausted", "Keeping this " + std::string(noun_) + " would raise the estimated retained "
                       "storage of the context from " + std::to_string(budget_.used) + " to more than " +
@@ -1655,7 +1778,56 @@ private:
     size_t Retention::*limit_;
     const char* noun_;
     std::unordered_map<size_t, Slot> slots_;
-    size_t issued_ = 0, bytes_ = 0;
+    size_t issued_ = 0, bytes_ = 0, destroyed_ = 0;
+};
+
+// The classes that one action constructs from literal and nested
+// specifications. Each is published with the one reference that publication
+// gives it, and that reference belongs to the action: publish hands it to the
+// reply, and every other one is returned when the action ends, whether it
+// succeeds or fails. So a combination keeps copies of its parts but not the
+// parts, an intersection or a relation keeps none of its literal operands,
+// and a failure at any stage leaves only the classes that existed before.
+// Classes named by {"id": k} are borrowed: their references never change
+// here. Ids are never reissued, so the id of a returned class keeps naming
+// it and a later {"id": k} for it is refused as released.
+class Temporaries {
+public:
+    explicit Temporaries(Retained<ClassData>& classes, size_t& released) : classes_(classes), released_(released) {}
+    Temporaries(const Temporaries&) = delete;
+    Temporaries& operator=(const Temporaries&) = delete;
+    ~Temporaries() {
+        for (auto it = made_.rbegin(); it != made_.rend(); ++it)
+            if (classes_.release(*it) > 0) ++released_;
+    }
+    // reserve before a class is published, so that add cannot fail after it.
+    void reserve() { made_.reserve(made_.size() + 1); }
+    size_t add(size_t id) noexcept {
+        made_.push_back(id);
+        return id;
+    }
+    bool owns(size_t id) const { return std::find(made_.begin(), made_.end(), id) != made_.end(); }
+    // The reply takes this class's reference; nothing can fail after this.
+    void publish(size_t id) { made_.erase(std::find(made_.begin(), made_.end(), id)); }
+
+private:
+    Retained<ClassData>& classes_;
+    size_t& released_;
+    std::vector<size_t> made_;
+};
+
+// The limits and counters of a context's graded-piece cache. A piece is
+// recomputed on demand with the same deterministic basis, so evicting one
+// never changes an operator matrix, a class, a coordinate or a basis listing.
+// An empty piece, as for every negative or out-of-range degree, is never
+// kept. A call may refer to any number of pieces; when it ends nothing refers
+// to them, and the least recently used pieces are evicted until the cache
+// meets both limits again.
+struct PieceCache {
+    size_t count = CACHED_PIECES, bytes = CACHED_PIECE_BYTES;  // limits
+    size_t used = 0;                                           // estimated bytes of the cached pieces
+    size_t evicted = 0, empty = 0;  // pieces evicted; empty pieces computed and not kept
+    unsigned long long clock = 0;
 };
 
 // Contexts alive in this process, open or closed with a call still running.
@@ -1681,10 +1853,16 @@ public:
     std::vector<long> pure_power;
     long singular_dimension = -1;  // projective dimension of the singular locus
     double prepare_seconds = 0;
+    // The deadline of the request that opened this context, for the calls that share its allowance (run_step).
+    std::optional<std::chrono::steady_clock::time_point> deadline;
     std::map<long, Piece> pieces;
+    PieceCache piece_cache;
+    std::map<long, Piece> empty_pieces;  // the empty pieces of the running call
     Retention retention;
     Retained<ClassData> classes{retention, &Retention::classes, "class"};
     Retained<Operator> operators{retention, &Retention::operators, "operator"};
+    size_t temporaries_released = 0;  // classes that actions constructed and did not return
+    size_t rank_refusals = 0;         // rank caches refused at the byte limit
     // Releases queued by atlas_jacobian_release without the context lock and
     // applied under it at the start of the next call. pending_lock is a leaf.
     std::mutex pending_lock;
@@ -1780,9 +1958,16 @@ public:
         return true;
     }
 
+    // The standard monomial basis of degree k. The reference stays valid until
+    // the end of the running call, when trim_pieces may evict the piece.
     Piece& piece(long k) {
         auto found = pieces.find(k);
-        if (found != pieces.end()) return found->second;
+        if (found != pieces.end()) {
+            found->second.used = ++piece_cache.clock;
+            return found->second;
+        }
+        auto empty = empty_pieces.find(k);
+        if (empty != empty_pieces.end()) return empty->second;
         Piece P;
         P.degree = k;
         if (k >= 0) {
@@ -1809,7 +1994,30 @@ public:
         }
         if (std::to_string(P.monomials.size()) != piece_dimension(k))
             internal("The standard monomials of degree " + std::to_string(k) + " disagree with the Hilbert function.");
-        return pieces.emplace(k, std::move(P)).first->second;
+        if (P.monomials.empty()) {
+            ++piece_cache.empty;
+            return empty_pieces.emplace(k, std::move(P)).first->second;
+        }
+        P.bytes = piece_bytes(P);
+        P.used = ++piece_cache.clock;
+        Piece& kept = pieces.emplace(k, std::move(P)).first->second;
+        piece_cache.used += kept.bytes;
+        return kept;
+    }
+
+    // Called when a call ends and nothing refers to a piece: drop the call's
+    // empty pieces and evict the least recently used pieces until the cache
+    // meets its limits.
+    void trim_pieces() noexcept {
+        empty_pieces.clear();
+        while (!pieces.empty() && (pieces.size() > piece_cache.count || piece_cache.used > piece_cache.bytes)) {
+            auto oldest = pieces.begin();
+            for (auto it = pieces.begin(); it != pieces.end(); ++it)
+                if (it->second.used < oldest->second.used) oldest = it;
+            piece_cache.used -= oldest->second.bytes;
+            pieces.erase(oldest);
+            ++piece_cache.evicted;
+        }
     }
 
     // Exact normal form modulo the Jacobian ideal.
@@ -2000,14 +2208,16 @@ public:
 
     QP hessian_determinant() const { return determinant_of(*space, hessian_rows(F)); }
 
-    // Resolve a class specification, creating cycle and combination classes.
-    size_t make_class(const Json::Value& spec) {
+    // Resolve a class specification. {"id": k} borrows a live class; any other
+    // specification creates a class, and its nested parts, owned by made.
+    size_t make_class(const Json::Value& spec, Temporaries& made) {
         const std::string kind = spec_kind(spec, true);
         if (kind == "id") {
             const size_t id = json_size(spec["id"], "A class id");
             if (id >= classes.size()) invalid("Unknown class id.");
             return id;
         }
+        classes.admit();  // refuse before any work when a limit is reached
         require_smooth("A cycle class");
         if (N % 2) unsupported("Classes of middle dimensional cycles need an even dimensional hypersurface.");
         ClassData data{"", QP(*space), Q(), Json::Value(), Json::Value(Json::arrayValue)};
@@ -2039,7 +2249,7 @@ public:
             for (Json::ArrayIndex k = 0; k < terms.size(); ++k) {
                 const Json::Value& term = terms[k];
                 const Q c = json_q(term[0]);
-                const size_t id = make_class(term[1]);
+                const size_t id = make_class(term[1], made);
                 const ClassData& part = classes[id];
                 data.raw = data.raw + scaled(part.raw, c);
                 Q t;
@@ -2057,8 +2267,9 @@ public:
             }
             data.spec["combination"] = written;
         }
+        made.reserve();
         classes.push_back(std::move(data));
-        return classes.size() - 1;
+        return made.add(classes.size() - 1);
     }
 
     void check_complete_intersection(const CycleData& cycle, Json::Value& hypotheses) {
@@ -2126,6 +2337,8 @@ public:
     // bound by a JSON pointer to the definition it concerns, with its field and
     // convention: every cycle's premises below its class, then the smoothness
     // of X at /hypersurface. All were computed when the classes were created.
+    // A pointer resolves against the result that lists the premises, which
+    // holds those definitions (see definitions), as a certificate does.
     Json::Value premises(const std::vector<Operand>& operands) const {
         Json::Value list(Json::arrayValue);
         bool tagged = false;
@@ -2138,13 +2351,23 @@ public:
             }
         }
         Json::Value smoothness = smoothness_evidence();
-        smoothness["subject"] = "/hypersurface";
+        smoothness["subject"] = HYPERSURFACE_SUBJECT;
         smoothness["field"] = FIELD;
         smoothness["convention"] = CONVENTION;
         smoothness["status"] = "computed_at_creation";
         if (tagged) smoothness["applies_to"] = "hypersurface";
         list.append(smoothness);
         return list;
+    }
+
+    // The definitions named by the premises of a class, intersection or
+    // relation result, written at its root with the keys of a certificate: the
+    // field, the number of coordinates and the hypersurface, a row in
+    // x_0, ..., x_{N-1}. The caller adds the class specifications.
+    void definitions(Json::Value& out) const {
+        out["field"] = FIELD;
+        out["variables"] = N;
+        out["hypersurface"] = write_row(F);
     }
 
     Json::Value class_json(size_t id, bool polynomials) {
@@ -2154,6 +2377,8 @@ public:
         out["class"] = static_cast<Json::UInt64>(id);
         out["kind"] = c.kind;
         out["spec"] = c.spec;
+        definitions(out);
+        out["basis_order"] = BASIS_ORDER;  // of the coordinates below
         out["degree"] = c.degree.str();
         Q ambient;
         divide_by(ambient, c.degree, d);
@@ -2209,6 +2434,9 @@ public:
         out["left_degree"] = A.degree.str();
         out["right_degree"] = B.degree.str();
         out["convention"] = CONVENTION;
+        definitions(out);
+        out["left"] = A.spec;
+        out["right"] = B.spec;
         const Json::Value hypotheses = premises({{a, "/left", "left"}, {b, "/right", "right"}});
         out["hypotheses"] = hypotheses;
         out["evidence"] = "exact_computation";
@@ -2271,6 +2499,9 @@ public:
         }
         const Json::Value hypotheses = premises(operands);
         out["hypotheses"] = hypotheses;
+        definitions(out);
+        out["classes"] = specs;
+        out["basis_order"] = BASIS_ORDER;  // of the rows after the first in the kernel certificate's matrix
         Json::Value vectors(Json::arrayValue);
         for (const Sparse& v : kernel) vectors.append(sparse_json(v));
         out["kernel_certificate"] = kernel_certificate(A, data, vectors);
@@ -2452,45 +2683,61 @@ HandleRegistry<Context>& contexts() {
     return *registry;
 }
 
-size_t piece_bytes(const Piece& P) {
-    size_t out = sizeof(Piece) + P.monomials.capacity() * sizeof(Exp) + P.index.bucket_count() * sizeof(void*);
-    for (const Exp& e : P.monomials) out += e.capacity() * sizeof(ulong);
-    for (const auto& entry : P.index)
-        out += 2 * sizeof(void*) + sizeof(entry) + (entry.first.size() > 15 ? entry.first.capacity() + 1 : 0);
-    return out;
-}
-
-// {"action": "resources", "limits"?: {"classes", "operators", "bytes"}}: the
-// retained storage of the context and of the process, after setting any limits.
+// {"action": "resources", "limits"?: {"classes", "operators", "bytes",
+// "piece_count", "piece_bytes"}}: the retained storage of the context and of
+// the process, after setting any limits. Lower piece limits evict at once;
+// lower retention limits refuse new values and growth until enough is released.
 Json::Value resources_json(Context& C, const Json::Value& request) {
     if (request.isMember("limits")) {
         const Json::Value& limits = request["limits"];
-        if (!limits.isObject()) invalid("limits must be an object with classes, operators or bytes.");
+        if (!limits.isObject())
+            invalid("limits must be an object with classes, operators, bytes, piece_count or piece_bytes.");
         Retention changed = C.retention;
+        PieceCache cache = C.piece_cache;
         for (const std::string& name : limits.getMemberNames()) {
             const size_t value = json_size(limits[name], "A retention limit");
             if (name == "classes") changed.classes = value;
             else if (name == "operators") changed.operators = value;
             else if (name == "bytes") changed.bytes = value;
-            else invalid("Unknown retention limit " + name + "; the limits are classes, operators and bytes.");
+            else if (name == "piece_count") cache.count = value;
+            else if (name == "piece_bytes") cache.bytes = value;
+            else invalid("Unknown retention limit " + name +
+                         "; the limits are classes, operators, bytes, piece_count and piece_bytes.");
         }
         C.retention.classes = changed.classes;
         C.retention.operators = changed.operators;
         C.retention.bytes = changed.bytes;
+        C.piece_cache.count = cache.count;
+        C.piece_cache.bytes = cache.bytes;
+        C.trim_pieces();
     }
     Json::Value out;
     out["classes"] = C.classes.report();
+    out["classes"]["temporaries_released"] = static_cast<Json::UInt64>(C.temporaries_released);
     out["operators"] = C.operators.report();
+    size_t ranked = 0, rank_cache_bytes = 0;
+    C.operators.each([&](const Operator& op) {
+        if (!op.rank) return;
+        ++ranked;
+        rank_cache_bytes += rank_bytes(*op.rank);
+    });
+    out["operators"]["rank_caches"]["count"] = static_cast<Json::UInt64>(ranked);
+    out["operators"]["rank_caches"]["bytes"] = static_cast<Json::UInt64>(rank_cache_bytes);
+    out["operators"]["rank_caches"]["refused"] = static_cast<Json::UInt64>(C.rank_refusals);
     out["retained_bytes"] = static_cast<Json::UInt64>(C.retention.used);
     out["byte_limit"] = static_cast<Json::UInt64>(C.retention.bytes);
-    size_t monomials = 0, bytes = 0;
-    for (const auto& entry : C.pieces) {
-        monomials += entry.second.monomials.size();
-        bytes += piece_bytes(entry.second);
-    }
+    size_t monomials = 0;
+    for (const auto& entry : C.pieces) monomials += entry.second.monomials.size();
     out["pieces"]["count"] = static_cast<Json::UInt64>(C.pieces.size());
     out["pieces"]["monomials"] = static_cast<Json::UInt64>(monomials);
-    out["pieces"]["bytes"] = static_cast<Json::UInt64>(bytes);
+    out["pieces"]["bytes"] = static_cast<Json::UInt64>(C.piece_cache.used);
+    out["pieces"]["count_limit"] = static_cast<Json::UInt64>(C.piece_cache.count);
+    out["pieces"]["byte_limit"] = static_cast<Json::UInt64>(C.piece_cache.bytes);
+    out["pieces"]["evicted"] = static_cast<Json::UInt64>(C.piece_cache.evicted);
+    out["pieces"]["empty_not_kept"] = static_cast<Json::UInt64>(C.piece_cache.empty);
+    out["byte_estimate"] = "Estimated bytes of the retained structures and their arrays. Allocator overhead and the "
+                           "transient FLINT and device memory of a running call are not counted, so the byte "
+                           "limits bound retained results, not process memory.";
     out["contexts"]["open"] = static_cast<Json::UInt64>(contexts().open());
     out["contexts"]["live"] = static_cast<Json::UInt64>(live_contexts.load());
     out["contexts"]["calls"] = static_cast<Json::UInt64>(calls_in_flight.load());
@@ -2662,10 +2909,38 @@ Json::Value operator_json(Context& C, size_t id, const Operator& op) {
     return out;
 }
 
-Operator& operator_at(Context& C, const Json::Value& request) {
+size_t operator_id(Context& C, const Json::Value& request) {
     const size_t id = json_size(request["operator"], "operator");
     if (id >= C.operators.size()) invalid("Unknown operator.");
-    return C.operators[id];  // a released operator is refused
+    C.operators[id];  // a released operator is refused
+    return id;
+}
+
+Operator& operator_at(Context& C, const Json::Value& request) { return C.operators[operator_id(C, request)]; }
+
+// Cache a checked rank candidate on operator id. Its estimated growth is
+// admitted against the retained byte limit before it replaces the operator's
+// earlier data; a refusal keeps that data and the accounting unchanged.
+void keep_rank(Context& C, size_t id, std::unique_ptr<RankData>& candidate) {
+    Operator& op = C.operators[id];
+    const size_t size = retained_bytes(op) - (op.rank ? rank_bytes(*op.rank) : 0) + rank_bytes(*candidate);
+    try {
+        C.operators.grow(id, size, "rank cache", [&]() noexcept { op.rank = std::move(candidate); });
+    } catch (const OverBudget&) {
+        ++C.rank_refusals;
+        throw;
+    }
+}
+
+// Refuse before an analysis when even the smallest growth it can cause, extra
+// bytes, could not be cached.
+void reserve_rank(Context& C, size_t id, size_t extra) {
+    try {
+        C.operators.require_room(id, extra, "rank cache");
+    } catch (const OverBudget&) {
+        ++C.rank_refusals;
+        throw;
+    }
 }
 
 // The polynomial sum_i v_i m_i for the standard monomials m_i of a piece.
@@ -2680,20 +2955,24 @@ QP combination(const Space& S, const Piece& P, const Sparse& v) {
 // With kernel, the reply lists the checked kernel vectors and their classes;
 // with elements, each class also comes as an element record that a caller can
 // wrap without another request. limit bounds the nonzero kernel coordinates exported.
-Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate, bool elements = false,
+Json::Value rank_json(Context& C, size_t id, bool kernel, bool certificate, bool elements = false,
                       size_t limit = 1000000) {
+    Operator& op = C.operators[id];
     // A rank is cached only after its certificate checks: a failed or expired
     // verification leaves the previous state, so a later request recomputes it.
+    // The cache is kept only within the retained byte limit (keep_rank).
     if (!op.rank) {
+        reserve_rank(C, id, sizeof(RankData));
         auto candidate = std::make_unique<RankData>(analyze(op.matrix, false));
         if (!verify_rank(op.matrix, *candidate).empty()) internal("A computed rank certificate failed its check.");
-        op.rank = std::move(candidate);
+        keep_rank(C, id, candidate);
     }
     if (kernel && op.rank->coefficients.size() != op.rank->rank) {
-        // The kernel needs the exact echelon form.
+        // The kernel needs the exact echelon form, which adds a row for each pivot to the cache.
+        reserve_rank(C, id, 1);
         auto candidate = std::make_unique<RankData>(analyze(op.matrix, true));
         if (!verify_rank(op.matrix, *candidate).empty()) internal("A computed rank certificate failed its check.");
-        op.rank = std::move(candidate);
+        keep_rank(C, id, candidate);
     }
     Json::Value out;
     out["rank"] = static_cast<Json::UInt64>(op.rank->rank);
@@ -2747,14 +3026,22 @@ Json::Value rank_json(Context& C, Operator& op, bool kernel, bool certificate, b
     return out;
 }
 
+// When an action ends, by a reply or an exception, nothing refers to a graded
+// piece any more, so the piece cache is trimmed to its limits then.
+struct PieceTrim {
+    Context& C;
+    ~PieceTrim() { C.trim_pieces(); }
+};
+
 Json::Value call(Context& C, const Json::Value& request) {
+    const PieceTrim trim{C};
     const std::string action = request.get("action", "").asString();
     if (action == "summary") return C.summary();
     if (action == "resources") return resources_json(C, request);
     if (action == "release") return release_json(C, request);
-    // Refuse a new class or operator before building it when a retention limit is reached.
+    // Refuse a new operator before building it when a retention limit is reached;
+    // make_class refuses a new class the same way.
     if (action == "multiplication") C.operators.admit();
-    if (action == "class" && request["spec"].isObject() && !request["spec"].isMember("id")) C.classes.admit();
     if (action == "piece") return piece_json(C, request);
     if (action == "element") return element_json(C, request);
     if (action == "basis") {
@@ -2780,33 +3067,36 @@ Json::Value call(Context& C, const Json::Value& request) {
         return operator_json(C, C.operators.size() - 1, op);
     }
     if (action == "operator_rank") {
-        Operator& op = operator_at(C, request);
+        const size_t id = operator_id(C, request);
         const size_t limit = request.isMember("limit") ? json_size(request["limit"], "limit") : 1000000;
-        return rank_json(C, op, request.get("kernel", false).asBool(), request.get("certificate", false).asBool(),
+        return rank_json(C, id, request.get("kernel", false).asBool(), request.get("certificate", false).asBool(),
                          request.get("elements", false).asBool(), limit);
     }
     if (action == "operator_matrix") return matrix_export(operator_at(C, request).matrix, request);
+    // Classes named by {"id": k} are borrowed. Every other class that an action
+    // constructs belongs to it (Temporaries): a class reply publishes the class
+    // it returns, and the rest are released when the action ends.
     if (action == "class") {
-        const size_t issued = C.classes.size();
-        const size_t id = C.make_class(request["spec"]);
-        if (id < issued) C.classes.retain(id);  // the reply hands out one more reference
-        try {
-            return C.class_json(id, request.get("polynomials", true).asBool());
-        } catch (...) {
-            C.classes.release(id);  // no reply, no reference
-            throw;
-        }
+        Temporaries made(C.classes, C.temporaries_released);
+        const size_t id = C.make_class(request["spec"], made);
+        Json::Value out = C.class_json(id, request.get("polynomials", true).asBool());
+        // The reply hands out one reference: the new class's own, or one more to a borrowed class.
+        if (made.owns(id)) made.publish(id);
+        else C.classes.retain(id);
+        return out;
     }
     if (action == "intersection") {
-        const size_t a = C.make_class(request["left"]);
-        const size_t b = C.make_class(request["right"]);
+        Temporaries made(C.classes, C.temporaries_released);
+        const size_t a = C.make_class(request["left"], made);
+        const size_t b = C.make_class(request["right"], made);
         return C.intersection(a, b, request.get("certificate", false).asBool());
     }
     if (action == "relations") {
         const Json::Value& list = request["classes"];
         if (!list.isArray() || list.empty()) invalid("relations needs a nonempty list of classes.");
+        Temporaries made(C.classes, C.temporaries_released);
         std::vector<size_t> ids;
-        for (const auto& spec : list) ids.push_back(C.make_class(spec));
+        for (const auto& spec : list) ids.push_back(C.make_class(spec, made));
         return C.relations(ids, request.get("certificate", false).asBool());
     }
     if (action == "hessian") {
@@ -3053,12 +3343,17 @@ void check_premises(const Json::Value& c, const Scope& scope, Json::Value& hypot
     request["variables"] = c["variables"];
     request["polynomial"] = c["hypersurface"];
     Context X(request);
+    // The verification's deadline is checked after preparing X and before the
+    // Gröbner bases of each cycle. Only an unsupported premise is a failed
+    // premise; an expired deadline or a size limit leaves the check without a verdict.
+    checkpoint();
     for (size_t k = 0; k < scope.cycles.size(); ++k) {
         Json::Value& ci = hypotheses[static_cast<Json::ArrayIndex>(3 * k)];
         Json::Value& reduced = hypotheses[static_cast<Json::ArrayIndex>(3 * k + 1)];
         const CycleData cycle = cycle_data(X.F, X.d, *scope.cycles[k].cycle);
         Json::Value found(Json::arrayValue);
         try {
+            checkpoint();
             X.check_complete_intersection(cycle, found);
             settle(ci, true, "");
             settle(reduced, true, "");
@@ -3100,7 +3395,7 @@ Json::Value verify(const Json::Value& c, bool geometric) {
             decomposition["status"] = "checked";
             hypotheses.append(decomposition);
         }
-        hypotheses.append(premise(c, "projective_hypersurface_smooth", "/hypersurface", "hypersurface"));
+        hypotheses.append(premise(c, "projective_hypersurface_smooth", HYPERSURFACE_SUBJECT, "hypersurface"));
         if (geometric) check_premises(c, scope, hypotheses, scope.checks);
     }
     bool failed = false, checked = true;
@@ -3193,16 +3488,40 @@ Json::Value error_json(const std::string& code, const std::string& message) {
     return e;
 }
 
+// The machine-readable cause of an expired time budget: error.details.reason.
+// Batch control and replay read this field, never the message.
+constexpr const char* DEADLINE = "deadline";
+// A longer budget is no limit in practice; it is capped so that the deadline stays representable.
+constexpr double LONGEST_BUDGET = 1e9;
+
+bool deadline_error(const Json::Value& reply) {
+    if (!reply.isObject() || !reply["error"].isObject()) return false;
+    const Json::Value& details = reply["error"]["details"];
+    return details.isObject() && details["reason"].isString() && details["reason"].asString() == DEADLINE;
+}
+
+Json::Value deadline_json(const Expired& e) {
+    std::string message = e.what();
+    {
+        DeadlineFaults& c = deadline_faults();
+        std::lock_guard<std::mutex> hold(c.lock);
+        if (!c.message.empty()) message = c.message;  // set only by the testing hook
+    }
+    Json::Value out = error_json("resource_exhausted", message);
+    out["error"]["details"]["reason"] = DEADLINE;
+    return out;
+}
+
 template<class Work>
 Json::Value answer(const Json::Value& request, Work&& work) {
     try {
         std::unique_ptr<DeadlineScope> scope;
         if (request.isObject() && request.isMember("seconds")) {
-            if (!request["seconds"].isNumeric() || request["seconds"].asDouble() <= 0)
-                invalid("seconds must be a positive number.");
+            const Json::Value& seconds = request["seconds"];
+            if (!seconds.isNumeric() || !(seconds.asDouble() > 0)) invalid("seconds must be a positive number.");
             const auto at = std::chrono::steady_clock::now() +
                             std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                std::chrono::duration<double>(request["seconds"].asDouble()));
+                                std::chrono::duration<double>(std::min(seconds.asDouble(), LONGEST_BUDGET)));
             scope = std::make_unique<DeadlineScope>(at);
         }
         Json::Value out;
@@ -3211,7 +3530,7 @@ Json::Value answer(const Json::Value& request, Work&& work) {
     } catch (const Failure& f) {
         return error_json(f.code, f.what());
     } catch (const Expired& e) {
-        return error_json("resource_exhausted", e.what());
+        return deadline_json(e);
     } catch (const OverBudget& e) {
         Json::Value out = error_json("resource_exhausted", e.what());
         out["error"]["details"] = e.details;
@@ -3245,6 +3564,23 @@ Json::Value guarded(const Json::Value& request, Work&& work) noexcept {
             return Json::Value();
         }
     }
+}
+
+// One step on a prepared context: a call through atlas_jacobian_call or a
+// step of an experiment. A request with "context_deadline": true runs under
+// the deadline of the request that opened the context, so the preparation and
+// the later steps of one experiment share one allowance; a context opened
+// without "seconds" has none. An inner deadline, such as the "seconds" of the
+// call itself, still applies when it is earlier.
+Json::Value run_step(Context& C, const Json::Value& request) {
+    std::optional<DeadlineScope> shared;
+    if (request.isObject() && request.isMember("context_deadline")) {
+        if (!request["context_deadline"].isBool()) invalid("context_deadline must be true or false.");
+        if (request["context_deadline"].asBool() && C.deadline) shared.emplace(*C.deadline);
+    }
+    const StepScope step(request.isObject() && request["action"].isString() ? request["action"].asString() : "");
+    step.start();
+    return call(C, request);
 }
 
 }  // namespace
@@ -3320,7 +3656,10 @@ void* atlas_jacobian_open(const char* input) noexcept {
         }
         void* handle = nullptr;
         const Json::Value made = guarded(request, [&]() -> Json::Value {
-            handle = contexts().add(std::make_shared<Context>(request));
+            auto context = std::make_shared<Context>(request);
+            // The deadline of this request stays with the context for the calls that share its allowance.
+            if (atlas::thread_deadline().active) context->deadline = atlas::thread_deadline().at;
+            handle = contexts().add(std::move(context));
             return Json::Value();
         });
         if (made.isMember("error")) {
@@ -3358,7 +3697,7 @@ const char* atlas_jacobian_call(void* handle, const char* input) noexcept {
                 apply_pending(context);
                 return Json::Value();
             });
-            if (!reply.isMember("error")) reply = guarded(request, [&]() { return call(context, request); });
+            if (!reply.isMember("error")) reply = guarded(request, [&]() { return run_step(context, request); });
         }
         return reply_with(reply);
     } catch (...) {
@@ -3394,7 +3733,9 @@ int atlas_jacobian_release(void* handle, const char* input) noexcept {
 
 // A whole experiment in one call: {"variables", "polynomial", "steps": [actions], "seconds"?}.
 // The context is prepared once and every step reuses it; the reply lists the
-// summary and one result or error per step.
+// summary and one result or error per step. "seconds" covers the preparation
+// and every step together. An expired deadline, error.details.reason
+// "deadline", ends the experiment: the steps after it are neither run nor listed.
 const char* atlas_jacobian_experiment(const char* input) noexcept {
     Json::Value request;
     Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
@@ -3410,10 +3751,10 @@ const char* atlas_jacobian_experiment(const char* input) noexcept {
             const Json::Value& steps = request["steps"];
             if (!steps.isNull() && !steps.isArray()) invalid("steps must be an array of actions.");
             for (const auto& step : steps) {
-                const Json::Value one = guarded(Json::Value(), [&]() { return call(context, step); });
+                const Json::Value one = guarded(Json::Value(), [&]() { return run_step(context, step); });
                 results.append(one);
-                // Only the time budget stops the remaining steps; a size limit ends one step.
-                if (one.isMember("error") && one["error"]["message"].asString() == atlas::Expired().what()) break;
+                // Only an expired time budget stops the remaining steps; a size limit ends one step.
+                if (deadline_error(one)) break;
             }
             out["steps"] = results;
             return out;
@@ -3422,14 +3763,21 @@ const char* atlas_jacobian_experiment(const char* input) noexcept {
     return reply_with(reply);
 }
 
-// Check a certificate without the context that produced it.
+// Check a certificate without the context that produced it:
+// {"certificate", "mode"?, "seconds"?}. An expired budget is a resource_exhausted
+// error with reason "deadline", never a verdict on the certificate.
 const char* atlas_jacobian_verify(const char* input) noexcept {
     Json::Value request;
     Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
         request = parse(input);
         return Json::Value();
     });
-    if (!reply.isMember("error")) reply = guarded(request, [&]() { return verify_request(request); });
+    if (!reply.isMember("error"))
+        reply = guarded(request, [&]() {
+            const StepScope step("verify");
+            step.start();
+            return verify_request(request);
+        });
     return reply_with(reply);
 }
 
@@ -3439,8 +3787,12 @@ const char* atlas_jacobian_verify(const char* input) noexcept {
 //   "limits": {"dense_entries", "dense_bytes", "sparse_nonzeros", "dense_export_entries"};
 //   "expire_after_dense_allocations": n  expire at the checkpoint after the n-th next dense allocation;
 //   "expire_in_lift_after": n            expire at the n-th next step of building a lifting basis;
-//   "guard": {"rows", "columns", "copies"?}  the dense guard's decision, without allocating.
-// The reply lists the budgets, the armed faults and the dense matrices allocated and still live.
+//   "guard": {"rows", "columns", "copies"?}  the dense guard's decision, without allocating;
+//   "pass_deadline": {"after"?: n, "action"?: a}  the controlled clock: the active deadline passes at the
+//                                        n-th next checkpoint under one (default 1), inside steps with action a;
+//   "expiry_message": text               the message of a deadline error ("" restores the default).
+// The reply lists the budgets, the armed faults and the dense matrices allocated and still live,
+// and under "deadline" the controlled clock and the steps that started with and without a deadline.
 const char* atlas_jacobian_testing(const char* input) noexcept {
     const Json::Value reply = guarded(Json::Value(), [&]() -> Json::Value {
         const char* flag = std::getenv("ATLAS_JACOBIAN_TESTING");
@@ -3461,6 +3813,11 @@ const char* atlas_jacobian_testing(const char* input) noexcept {
             f.expire_after_dense = 0;
             f.expire_in_lift = 0;
             f.pending = false;
+            DeadlineFaults& c = deadline_faults();
+            c.pass_after = 0;
+            std::lock_guard<std::mutex> hold(c.lock);
+            c.action.clear();
+            c.message.clear();
         }
         const Json::Value& given = request["limits"];
         if (!given.isNull()) {
@@ -3476,6 +3833,21 @@ const char* atlas_jacobian_testing(const char* input) noexcept {
             f.expire_after_dense = static_cast<long>(json_size(request["expire_after_dense_allocations"], "A count"));
         if (request.isMember("expire_in_lift_after"))
             f.expire_in_lift = static_cast<long>(json_size(request["expire_in_lift_after"], "A count"));
+        DeadlineFaults& clock = deadline_faults();
+        if (request.isMember("pass_deadline")) {
+            const Json::Value& p = request["pass_deadline"];
+            if (!p.isObject()) invalid("pass_deadline must be an object.");
+            if (p.isMember("action") && !p["action"].isString()) invalid("pass_deadline action must be a string.");
+            const size_t after = p.isMember("after") ? json_size(p["after"], "after") : 1;
+            std::lock_guard<std::mutex> hold(clock.lock);
+            clock.action = p.get("action", "").asString();
+            clock.pass_after = static_cast<long>(after);
+        }
+        if (request.isMember("expiry_message")) {
+            if (!request["expiry_message"].isString()) invalid("expiry_message must be a string.");
+            std::lock_guard<std::mutex> hold(clock.lock);
+            clock.message = request["expiry_message"].asString();
+        }
         Json::Value out;
         if (request.isMember("guard")) {
             const Json::Value& g = request["guard"];
@@ -3492,6 +3864,14 @@ const char* atlas_jacobian_testing(const char* input) noexcept {
         out["armed"]["pending_expiry"] = f.pending.load();
         out["live_dense"] = static_cast<Json::Int64>(f.live_dense.load());
         out["dense_allocations"] = static_cast<Json::UInt64>(f.dense_allocations.load());
+        {
+            std::lock_guard<std::mutex> hold(clock.lock);
+            out["deadline"]["pass_after"] = static_cast<Json::Int64>(clock.pass_after.load());
+            out["deadline"]["action"] = clock.action;
+            out["deadline"]["expiry_message"] = clock.message;
+        }
+        out["deadline"]["steps_with_deadline"] = static_cast<Json::UInt64>(clock.with_deadline.load());
+        out["deadline"]["steps_without_deadline"] = static_cast<Json::UInt64>(clock.without_deadline.load());
         return out;
     });
     return reply_with(reply);

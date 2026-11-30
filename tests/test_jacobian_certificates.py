@@ -12,9 +12,10 @@ import random
 import unittest
 
 from engine.algebra import calculate_algebra
-from engine.jacobian_ring import CertificateCheck, _row_from_text, _spec, verify, verify_certificate
+from engine.jacobian_ring import CertificateCheck, _from_row, _row_from_text, _spec, verify, verify_certificate
 from engine.polynomial import InputError, LimitError
 from engine.session import json_value, new_session
+from engine.session_algebra import polynomial
 from engine.session_help import algebra_value_help
 from tests.cli_support import run_prompt, run_script
 
@@ -347,14 +348,19 @@ class GeometricScopeTests(unittest.TestCase):
                                  for claim in ("complete_intersection", "reduced", "decomposition")]
                                 + [("hypersurface", "projective_hypersurface_smooth")]))
         self.assertEqual({h["claim"] for h in T.hypotheses}, PREMISES)
-        # Every subject resolves inside the self-contained certificate to the definition it concerns.
+        # Every subject resolves, inside the self-contained certificate and inside the ordinary record
+        # of each value, to the definition it concerns; the smoothness subject is no exception.
+        J = values["J"]
         for value in (N, T):
-            certificate = value.certificate
-            self.assertEqual(certificate["hypotheses"], list(value.hypotheses))
-            for h in certificate["hypotheses"]:
-                target = pointer(certificate, h["subject"])
+            self.assertEqual(value.certificate["hypotheses"], list(value.hypotheses))
+        # A certificate writes native rows; a record writes expressions in its ring.
+        rows, expressions = _from_row, lambda text, space: polynomial(text, ring=space)
+        for document, read in ((N.certificate, rows), (T.certificate, rows), (L.record["result"], expressions),
+                               (N.record["result"], expressions), (T.record["result"], expressions)):
+            for h in document["hypotheses"]:
+                target = pointer(document, h["subject"])
                 if h["claim"] == "projective_hypersurface_smooth":
-                    self.assertEqual(target, certificate["hypersurface"])
+                    self.assertEqual(read(target, J._space), J.equation)
                 else:
                     self.assertIn("cycle", target)
         # A combination binds each premise to the summand it concerns.
@@ -366,10 +372,17 @@ class GeometricScopeTests(unittest.TestCase):
         E, N, R = values["E"], values["N"], values["R"]
         self.assertEqual(N.value, 1)
         record = E.record["result"]
-        subjects = {h["subject"] for h in E.hypotheses if h["claim"] != "projective_hypersurface_smooth"}
-        self.assertEqual(len(subjects), 2)
-        for subject in subjects:
-            self.assertIn("cycle", pointer(record, subject))
+        subjects = {h["subject"] for h in E.hypotheses}
+        self.assertEqual(len(subjects), 3)
+        for h in E.hypotheses:
+            target = pointer(record, h["subject"])
+            if h["claim"] == "projective_hypersurface_smooth":
+                self.assertEqual(polynomial(target, ring=values["Q"]._space), values["Q"].equation)
+            else:
+                self.assertIn("cycle", target)
+        for value in (N, R):
+            for h in value.hypotheses:
+                pointer(value.record["result"], h["subject"])  # resolves in the ordinary record too
         self.assertEqual(sum(h["claim"] == "projective_hypersurface_smooth" for h in N.hypotheses), 1)
         for h in N.certificate["hypotheses"]:
             if h["claim"] != "projective_hypersurface_smooth":

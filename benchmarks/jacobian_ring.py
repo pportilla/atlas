@@ -827,8 +827,9 @@ def binary_state(libraries):
             "kernel_up_to_date_check": "make -q -C native -f groebner.mk " + str(_LIBRARY.relative_to(ROOT / "native")),
             "built_files": built, "loaded_libraries": libraries,
             "compile_command": compile_line, "link_command": link_line,
-            "compile_command_source": "make -n -B -C native -f groebner.mk build/kernel/jacobian_ring.o in this "
-                                      "environment (the flags the build uses; compare kernel_up_to_date)",
+            "compile_command_source": "reconstructed when the report is written with make -n -B -C native -f "
+                                      "groebner.mk build/kernel/jacobian_ring.o: the flags the current makefiles "
+                                      "use, not a log of the build; compare kernel_sha256 and kernel_up_to_date",
             "compiler": compiler, "compiler_version": version.stdout.splitlines()[0] if version.stdout else None,
             "environment": {key: os.environ.get(key) for key in ("CXX", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
                                                                   "PKG_CONFIG_PATH")}}

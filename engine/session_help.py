@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from .help_card import usage_card
 from .jacobian_ring import (AlgebraicClass, CertificateCheck, ClassRelations, GradedOperator, GradedPiece, HodgePiece,
-                            IntersectionNumber, JacobianElement, JacobianExperiment, JacobianRing)
+                            IntersectionNumber, JacobianElement, JacobianExperiment, JacobianRing, deadline_expired)
 from .polynomial import integer_text
 from .session_algebra import Ideal, _AbsoluteFactorization, _LinearSolution, _NormalizedComponent, _Result, _ScalarResult
 from .session_function_help import function_documentation, function_help
@@ -267,8 +267,10 @@ def _cohomology_card(name, value, variables, active):
         examples = f"{name}.smoothness\n{name}.hodge_pieces\n{name}.piece({name}.degree).dimension"
         if value.smooth and value.dimension % 2 == 0:
             examples += f"\n{name}.polarization"
+        budget = (f" It was prepared within seconds={value._seconds}, which the records of its values keep."
+                  if value._seconds is not None else "")
         return usage_card(f"{name} is the Jacobian ring of the {kind} degree {value.degree} hypersurface "
-                          f"{hypersurface} in {ring}.", examples, COHOMOLOGY + "prepare-a-jacobian-ring")
+                          f"{hypersurface} in {ring}.{budget}", examples, COHOMOLOGY + "prepare-a-jacobian-ring")
     if isinstance(value, GradedPiece):
         kind = f", type {value.hodge_type}" if value.hodge_type is not None else ""
         return usage_card(f"{name} is the degree {value.degree} piece of the Jacobian ring of {hypersurface}, "
@@ -292,17 +294,21 @@ def _cohomology_card(name, value, variables, active):
                           COHOMOLOGY + "multiply-between-graded-pieces")
     if isinstance(value, JacobianExperiment):
         status = "every step ran and succeeded" if value.complete else "some steps failed or did not run"
+        expired = [index for index, outcome in enumerate(value._outcomes) if deadline_expired(outcome.error)]
+        if expired:
+            status = f"its time budget expired at step {expired[0]}, so the later steps did not run"
         return usage_card(f"{name} lists the step results of a jacobian-ring request on {hypersurface}; {status}.",
                           f"{name}.steps\n{name}.values\n{name}.complete", COHOMOLOGY + "replay-and-the-command-line")
     if isinstance(value, AlgebraicClass):
         label = {"cycle": "a complete intersection cycle", "polarization": "the polarization theta^(n/2)",
                  "combination": "a rational combination of algebraic cycles"}[value.kind]
         return usage_card(f"{name} is the class of {label} on the hypersurface {hypersurface}, owned by {ring}.",
-                          f"{name}.ambient\n{name}.primitive.coordinates\nintersection_number({name}, {name}).value",
-                          COHOMOLOGY + "construct-a-complete-intersection-cycle")
+                          f"{name}.ambient\n{name}.primitive.coordinates\nintersection_number({name}, {name}).value\n"
+                          f'{name}.result["hypersurface"]', COHOMOLOGY + "construct-a-complete-intersection-cycle")
     if isinstance(value, IntersectionNumber):
         return usage_card(f"{name} is the intersection number {value.value} of two classes on {hypersurface}.",
-                          f"{name}.value\n{name}.socle_coefficient\n{name}.evidence\n{name}.hypotheses",
-                          COHOMOLOGY + "compute-intersection-numbers")
+                          f"{name}.value\n{name}.socle_coefficient\n{name}.evidence\n{name}.hypotheses\n"
+                          f'{name}.result["left"]', COHOMOLOGY + "compute-intersection-numbers")
     return usage_card(f"{name} lists the rational relations among {len(value.classes)} classes on {hypersurface}.",
-                      f"{name}.rank\n{name}.relations\n{name}.kernel_certificate", COHOMOLOGY + "find-relations-among-classes")
+                      f"{name}.rank\n{name}.relations\n{name}.kernel_certificate\n{name}.hypotheses\n"
+                      f'{name}.result["classes"]', COHOMOLOGY + "find-relations-among-classes")

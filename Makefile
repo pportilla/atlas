@@ -52,11 +52,14 @@ test-device-parity: all
 # Jacobian rings, cycle classes and certificates: the native module through every public entry point.
 COHOMOLOGY_TESTS = \
 	tests.test_jacobian_ring \
+	tests.test_jacobian_budgets \
 	tests.test_jacobian_resources \
 	tests.test_jacobian_nonlinear \
 	tests.test_jacobian_certificates \
+	tests.test_jacobian_records \
 	tests.test_jacobian_operators \
 	tests.test_jacobian_lifetime \
+	tests.test_jacobian_ownership \
 	tests.test_native_math_boundary.NativeMathBoundaryTests
 test-cohomology: groebner
 	$(PYTHON) -m unittest $(COHOMOLOGY_TESTS)

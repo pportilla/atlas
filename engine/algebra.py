@@ -222,12 +222,13 @@ def _request(data):
     if "degrees" in operands:
         operands = dict(operands, degrees=_degrees(operands["degrees"]))
     if operation == "jacobian-ring":
-        from .jacobian_ring import check_steps
+        from .jacobian_ring import budget, check_steps
         check_steps(operands["steps"])
         if "seconds" in operands:
-            seconds = operands["seconds"]
-            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0:
+            # One budget for the preparation and every step, on every route; JSON gives a number.
+            if type(operands["seconds"]) not in (int, float):
                 raise InputError("seconds must be a positive number.")
+            budget(operands["seconds"])
         if names and len(names) < 2:
             raise InputError("A projective hypersurface needs at least two coordinates.")
         schema = operands.get("schema", 1)

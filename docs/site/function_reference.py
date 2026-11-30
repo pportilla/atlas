@@ -359,7 +359,9 @@ FUNCTIONS = {
                                 certificate='A certificate record such as `N.certificate`, `M.rank_certificate` or '
                                             '`R.kernel_certificate`, or its JSON text.',
                                 geometric='With `True`, also recheck natively the smoothness of the hypersurface and, '
-                                          'for each cycle, the complete intersection and reducedness premises.'),
+                                          'for each cycle, the complete intersection and reducedness premises.',
+                                seconds='Optional positive time budget for the native check, in seconds. When it '
+                                        'expires the call fails with a resource limit and gives no verdict.'),
     'print': entry('Writes text and returns `None`.',
                    args='Zero or more values in display order.', sep='Text placed between values.',
                    end='Text written after the final value, normally a newline.',

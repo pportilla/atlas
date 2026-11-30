@@ -13,6 +13,7 @@ from copy import deepcopy
 from fractions import Fraction
 from functools import cache, cached_property
 import json
+from math import isfinite
 from time import perf_counter_ns
 from typing import NamedTuple
 import weakref
@@ -87,11 +88,12 @@ class _Context:
     returns its native reference when it is finalized (see own).
     """
 
-    __slots__ = ("_handle", "_library", "compute", "stages", "reasons")
+    __slots__ = ("_handle", "_library", "compute", "stages", "reasons", "_shared")
 
     def __init__(self, request, compute="cpu"):
         library = _library()
         self._library, self.compute, self.stages, self.reasons = library, compute, [], []
+        self._shared = False
         with self._scope():
             handle = library.atlas_jacobian_open(_encode(request))
         if not handle:
@@ -107,7 +109,22 @@ class _Context:
         self.stages = report.get("device_stages", [])
         self.reasons = report.get("fallback_reasons", [])
 
+    @contextmanager
+    def within_budget(self):
+        """Run the calls of this block under the deadline of the request that opened the context.
+
+        The kernel keeps that deadline with the context, so preparation and these
+        calls share one allowance; a context opened without seconds has none.
+        """
+        previous, self._shared = self._shared, True
+        try:
+            yield
+        finally:
+            self._shared = previous
+
     def __call__(self, **request):
+        if self._shared:
+            request["context_deadline"] = True
         with self._scope():
             text = self._library.atlas_jacobian_call(self._handle, _encode(request))
         return _reply(text)
@@ -117,12 +134,15 @@ class _Context:
 
         kind is "class_ids" or "operator_ids". The release is queued natively
         without waiting for a running call and applied by the next call on
-        this context; after close it does nothing.
+        this context; after close it does nothing. Returns the finalizer, which
+        returns the reference at once when called, or None when nothing is owned.
         """
         handle = getattr(self, "_handle", None)
         if handle and identifier is not None:
             release = weakref.finalize(value, self._library.atlas_jacobian_release, handle, _encode({kind: [identifier]}))
             release.atexit = False
+            return release
+        return None
 
     def close(self):
         """Close the native context. Admitted calls finish first; later calls fail."""
@@ -141,14 +161,50 @@ class _Context:
         return self
 
 
+def budget(seconds):
+    """A time budget in seconds as the kernel reads it: a positive finite number; a fraction becomes a float.
+
+    Raises InputError, a ValueError, for anything else, including booleans.
+    """
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float, Fraction)) or not seconds > 0:
+        raise InputError("seconds must be a positive number.")
+    try:
+        value = float(seconds)
+    except OverflowError:
+        value = None
+    if value is None or not isfinite(value):
+        raise InputError("seconds must be a positive finite number.")
+    # An integer budget stays an integer in the request and in its records.
+    return seconds if type(seconds) is int else value
+
+
+# The machine-readable cause of an expired time budget, error.details.reason.
+DEADLINE = "deadline"
+
+
+def deadline_expired(error):
+    """Whether a protocol error record is an expired time budget; a size refusal and a failure are not."""
+    details = error.get("details") if isinstance(error, dict) else None
+    return isinstance(details, dict) and details.get("reason") == DEADLINE
+
+
 def experiment(request):
-    """Run a native experiment record {"variables", "polynomial", "steps", "seconds"?} in one call."""
+    """Run a native experiment record {"variables", "polynomial", "steps", "seconds"?} in one call.
+
+    seconds covers the preparation and every step; an expired deadline ends the remaining steps.
+    """
     return _reply(_library().atlas_jacobian_experiment(_encode(request)))
 
 
-def verify(certificate, mode="conditional"):
-    """The native verdict on a certificate; mode "geometric" also rechecks the premises of its claim."""
-    return _reply(_library().atlas_jacobian_verify(_encode({"certificate": certificate, "mode": mode})))
+def verify(certificate, mode="conditional", *, seconds=None):
+    """The native verdict on a certificate; mode "geometric" also rechecks the premises of its claim.
+
+    With seconds, the check stops at that deadline and raises LimitError with details reason "deadline".
+    """
+    request = {"certificate": certificate, "mode": mode}
+    if seconds is not None:
+        request["seconds"] = budget(seconds)
+    return _reply(_library().atlas_jacobian_verify(_encode(request)))
 
 
 # ---------------------------------------------------------------------------
@@ -283,6 +339,9 @@ class _CohomologyValue(_Result):
         from .algebra_replay import make_replay
         ring = self.jacobian_ring
         operands = {"polynomial": str(ring.equation), "steps": self._steps(), "schema": SCHEMA}
+        if ring._seconds is not None:
+            # The ring's budget, which a replay applies to its preparation and these steps together.
+            operands["seconds"] = ring._seconds
         request = {"operation": OPERATION, "ring": dict(ring.ring), "operands": operands,
                    "compute": ring._context.compute}
         result = dict(self._result(), ring=dict(ring.ring))
@@ -319,12 +378,13 @@ class JacobianRing(_CohomologyValue):
         if not isinstance(space, _CoordinateSpace) or space is QQ or space.coeffs is not QQ or space.has_relations:
             raise ValueError("A Jacobian ring needs a homogeneous polynomial over QQ in a polynomial ring.")
         request = {"variables": len(space.generators), "polynomial": _row(equation, space)}
-        if seconds is not None:
-            if isinstance(seconds, bool) or not isinstance(seconds, (int, float, Fraction)) or not seconds > 0:
-                raise ValueError("seconds must be a positive number.")
-            request["seconds"] = float(seconds)
+        # The budget of the request that prepares this ring; its records keep it.
+        self._seconds = None if seconds is None else budget(seconds)
+        if self._seconds is not None:
+            request["seconds"] = self._seconds
         self._context, elapsed = _timed(_Context, request=request, compute=compute)
-        self._summary = self._context(action="summary")
+        with self._context.within_budget():
+            self._summary = self._context(action="summary")
         self._timing = (elapsed, "prepare")
         self._ring_space = space
         self.equation = equation
@@ -810,7 +870,7 @@ class AlgebraicClass(_CohomologyValue):
     def __init__(self, ring, data):
         self.jacobian_ring = ring
         self._data = data
-        ring._context.own(self, "class_ids", data.get("class"))
+        self._reference = ring._context.own(self, "class_ids", data.get("class"))
 
     @classmethod
     def _make(cls, ring, spec):
@@ -822,6 +882,21 @@ class AlgebraicClass(_CohomologyValue):
     @property
     def _id(self):
         return self._data["class"]
+
+    def _operand(self):
+        """The specification that names this class in a native request.
+
+        While this value holds its native reference it is {"id": k}; after _release
+        it is the class's own definition, which the kernel rebuilds as a temporary.
+        """
+        if self._reference is not None and self._reference.alive:
+            return {"id": self._id}
+        return self._data["spec"]
+
+    def _release(self):
+        """Return this value's native reference now; the value keeps its data and its definition."""
+        if self._reference is not None:
+            self._reference()
 
     @property
     def kind(self):
@@ -888,7 +963,7 @@ class AlgebraicClass(_CohomologyValue):
     def _result(self):
         names = self.variables
         data = dict(self._data, spec=self._spec_text(), type="algebraic-class")
-        for key in ("determinant", "determinant_normal_form", "primitive_representative"):
+        for key in ("hypersurface", "determinant", "determinant_normal_form", "primitive_representative"):
             data[key] = _text(data[key], names)
         data.pop("class")
         return data
@@ -899,7 +974,7 @@ class AlgebraicClass(_CohomologyValue):
     def _term(self, other, sign):
         if isinstance(other, AlgebraicClass):
             self.jacobian_ring._require(other, AlgebraicClass)
-            return [["1", {"id": self._id}], [str(sign), {"id": other._id}]]
+            return [["1", self._operand()], [str(sign), other._operand()]]
         return None
 
     def __add__(self, other):
@@ -911,7 +986,7 @@ class AlgebraicClass(_CohomologyValue):
         return NotImplemented if terms is None else self._combination(terms)
 
     def __neg__(self):
-        return self._combination([["-1", {"id": self._id}]])
+        return self._combination([["-1", self._operand()]])
 
     def __pos__(self):
         return self
@@ -919,7 +994,7 @@ class AlgebraicClass(_CohomologyValue):
     def __mul__(self, scalar):
         if isinstance(scalar, bool) or not (type(scalar) is int or isinstance(scalar, Fraction)):
             return NotImplemented
-        return self._combination([[str(scalar), {"id": self._id}]])
+        return self._combination([[str(scalar), self._operand()]])
 
     __rmul__ = __mul__
 
@@ -973,10 +1048,8 @@ class IntersectionNumber(_CohomologyValue):
                  "certificate": "certificate" in self._data}]
 
     def _result(self):
-        data = dict(self._data, type="intersection-number")
-        if "certificate" in data:
-            data["certificate"] = deepcopy(data["certificate"])
-        return data
+        # The hypersurface and the operands become expressions; the certificate keeps its rows.
+        return dict(_present(deepcopy(self._data), self.variables), type="intersection-number")
 
     def __eq__(self, other):
         if type(other) is int or isinstance(other, Fraction):
@@ -1032,7 +1105,7 @@ class ClassRelations(_CohomologyValue):
                  "certificate": "relation_certificates" in self._data}]
 
     def _result(self):
-        return dict(deepcopy(self._data), type="class-relations")
+        return dict(_present(deepcopy(self._data), self.variables), type="class-relations")
 
     def __repr__(self):
         count = len(self.relations)
@@ -1081,6 +1154,8 @@ def jacobian_ring(polynomial, *, seconds=None, compute="auto"):
     """
     if not isinstance(polynomial, Polynomial):
         raise TypeError("Pass a homogeneous polynomial, for example jacobian_ring(x^4 + y^4 + z^4 + w^4).")
+    if seconds is not None:
+        budget(seconds)  # checked even when the ring is already prepared
     cached = polynomial.__dict__.get("_jacobian_ring")
     if cached is not None:
         return cached
@@ -1166,7 +1241,7 @@ def intersection_number(left, right, *, certificate=False):
     ring = _classes((left, right))
     if type(certificate) is not bool:
         raise ValueError("certificate must be True or False.")
-    data, elapsed = _timed(ring._context, action="intersection", left={"id": left._id}, right={"id": right._id},
+    data, elapsed = _timed(ring._context, action="intersection", left=left._operand(), right=right._operand(),
                            certificate=certificate)
     value = IntersectionNumber(ring, left, right, data)
     value._timing = (elapsed, "intersection")
@@ -1191,14 +1266,14 @@ def class_relations(classes, *, certificate=False):
     ring = _classes(classes)
     if type(certificate) is not bool:
         raise ValueError("certificate must be True or False.")
-    data, elapsed = _timed(ring._context, action="relations", classes=[{"id": c._id} for c in classes],
+    data, elapsed = _timed(ring._context, action="relations", classes=[c._operand() for c in classes],
                            certificate=certificate)
     value = ClassRelations(ring, classes, data)
     value._timing = (elapsed, "relations")
     return value
 
 
-def verify_certificate(certificate, *, geometric=False):
+def verify_certificate(certificate, *, geometric=False, seconds=None):
     """Return the exact check of a certificate: whether its identity holds and which premises of its claim were checked.
 
     >>> x, y, z, w = coordinates("x", "y", "z", "w")
@@ -1207,7 +1282,7 @@ def verify_certificate(certificate, *, geometric=False):
     >>> N = intersection_number(L, J.polarization, certificate=True)
     >>> C = verify_certificate(N.certificate)
     >>> print(N.value, C.valid, C.status, C.established)  # 1 True conditional False
-    >>> print(verify_certificate(N.certificate, geometric=True).status)  # established
+    >>> print(verify_certificate(N.certificate, geometric=True, seconds=60).status)  # established
 
     Docs: docs/reference/cohomology.md#check-a-certificate
     """
@@ -1220,7 +1295,8 @@ def verify_certificate(certificate, *, geometric=False):
         raise TypeError("Pass a certificate record, such as N.certificate or M.rank_certificate.")
     if type(geometric) is not bool:
         raise ValueError("geometric must be True or False.")
-    data = verify(certificate, "geometric" if geometric else "conditional")
+    # An expired budget raises LimitError: it is not a verdict on the certificate.
+    data = verify(certificate, "geometric" if geometric else "conditional", seconds=seconds)
     return CertificateCheck(data["valid"], data["kind"], data.get("reason"), data["status"], data["established"],
                             data["scope"], tuple(data["hypotheses"]))
 
@@ -1261,8 +1337,6 @@ _ACTIONS = {
 # Steps that build one session value, and the evidence steps that act on an operator.
 _VALUE_ACTIONS = ("summary", "piece", "element", "multiplication", "class", "intersection", "relations")
 _EVIDENCE_ACTIONS = ("operator_rank", "operator_matrix")
-# The native reply when a time budget ends; as in a native experiment, it stops the later steps.
-_EXPIRED = "The time allowed for the computation is over."
 
 
 def _coefficient(value):
@@ -1337,8 +1411,9 @@ def _present(value, names):
             if "certificate" in key:
                 # Certificates keep the native rows that verify_certificate reads.
                 out[key] = item
-            elif key in ("polynomial", "representative", "multiplier", "determinant", "determinant_normal_form",
-                       "primitive_representative", "target", "socle_monomial") and isinstance(item, str):
+            elif key in ("polynomial", "hypersurface", "representative", "multiplier", "determinant",
+                         "determinant_normal_form", "primitive_representative", "target",
+                         "socle_monomial") and isinstance(item, str):
                 out[key] = _text(item, names)
             elif key in ("gradient", "basis", "kernel_representatives", "equations", "cofactors") and isinstance(item, list):
                 out[key] = [_text(row, names) if isinstance(row, str) else row for row in item]
@@ -1354,7 +1429,12 @@ def _present_step(action, outcome, names):
     """Present one step outcome, {"result": ...} or {"error": ...}."""
     if action == "basis" and "result" in outcome:
         return {"result": [_text(row, names) for row in outcome["result"]]}
-    return _present(outcome, names)
+    presented = _present(outcome, names)
+    if action in ("class", "intersection", "relations") and "result" in presented:
+        # The premise subjects resolve in this result, as in the record of a value: it
+        # names the ordered coordinates of its expressions, as that record's ring does.
+        presented["result"]["ring"] = {"field": "QQ", "variables": list(names), "order": _CohomologyValue.order}
+    return presented
 
 
 def check_steps(steps):
@@ -1395,7 +1475,7 @@ def check_steps(steps):
 
 
 def handle(operation, ring, operands):
-    """Prepare the hypersurface once and run the requested steps in one native call."""
+    """Prepare the hypersurface once and run the requested steps in one native call, all within seconds."""
     names = ring["variables"]
     native = _native()
     variables = tuple(map(native.Symbol, names))
@@ -1448,8 +1528,10 @@ class _Replay:
             try:
                 value, result = getattr(self, f"_{step['action']}")(step, native)
             except (ValueError, RuntimeError) as exc:
-                outcomes.append(_Outcome(step["action"], error=_error(exc)))
-                if str(exc) == _EXPIRED:
+                error = _error(exc)
+                outcomes.append(_Outcome(step["action"], error=error))
+                # As in a native experiment, an expired budget ends the request; a size refusal ends one step.
+                if deadline_expired(error):
                     break
                 continue
             outcomes.append(_Outcome(step["action"], result, value))
@@ -1496,15 +1578,43 @@ class _Replay:
         value._timing = (elapsed, "class")
         return value, data
 
+    @contextmanager
+    def _operands(self):
+        """Build the class values of one step's operands as the native action resolves them.
+
+        Operands are built in order, so the kernel numbers the new classes as it numbers
+        the temporaries of the same native action. As there, a class built from a
+        definition is released when the step ends, whether it succeeds or fails: its
+        value keeps its data and later sends its definition. A class named by
+        {"id": k} is borrowed; on a failure its extra reference is returned at once.
+        """
+        built, borrowed = [], []
+
+        def build(spec):
+            value = AlgebraicClass._make(self.ring, spec)
+            (borrowed if "id" in spec else built).append(value)
+            return value
+
+        try:
+            yield build
+        except BaseException:
+            for value in borrowed:
+                value._release()
+            raise
+        finally:
+            for value in built:
+                value._release()
+
     def _intersection(self, step, native):
-        left = AlgebraicClass._make(self.ring, native["left"])
-        right = AlgebraicClass._make(self.ring, native["right"])
-        value = intersection_number(left, right, certificate=step.get("certificate", False))
+        with self._operands() as build:
+            left, right = build(native["left"]), build(native["right"])
+            value = intersection_number(left, right, certificate=step.get("certificate", False))
         return value, value._data
 
     def _relations(self, step, native):
-        classes = [AlgebraicClass._make(self.ring, spec) for spec in native["classes"]]
-        value = class_relations(classes, certificate=step.get("certificate", False))
+        with self._operands() as build:
+            classes = [build(spec) for spec in native["classes"]]
+            value = class_relations(classes, certificate=step.get("certificate", False))
         return value, value._data
 
 
@@ -1531,6 +1641,12 @@ def replay(request):
     operator_matrix steps on operator 0 the operator with that evidence. Any other
     request, or one with a failed step, returns a JacobianExperiment with one
     result or error per step, as the command line reports them.
+
+    The request's seconds covers the preparation and every step together, as
+    in a native experiment: the kernel keeps the deadline of the preparation
+    with the new context and runs each step under it. A fresh replay starts
+    the recorded allowance anew. Values used after the replay returns run
+    without that deadline.
     """
     from .algebra import _request
     from .session_algebra import polynomial
@@ -1541,7 +1657,8 @@ def replay(request):
     space = _CoordinateSpace.named(names)
     ring = jacobian_ring(polynomial(operands["polynomial"], ring=space), seconds=operands.get("seconds"),
                          compute=checked.get("compute", "auto"))
-    outcomes, elapsed = _timed(_Replay(ring).run, steps=steps, rows=rows)
+    with ring._context.within_budget():
+        outcomes, elapsed = _timed(_Replay(ring).run, steps=steps, rows=rows)
     value = _single_value(ring, steps, outcomes)
     if value is not None:
         return value
