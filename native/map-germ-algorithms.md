@@ -10,14 +10,18 @@ $\mathcal A_e$-codimension. Constant vector fields on both spaces take part.
 
 For the cusp, substitution from the target produces the constants and all powers of $t$ of degree at least two. Thus only $(t,0)$ and $(0,t)$ survive the target vector fields. The derivative $(2t,3t^2)$ kills the first direction modulo those fields. Its multiples by $t$ have order at least two in both entries, so the second direction survives. The quotient has dimension one. [David Mond, *Some Open Problems in the Theory of Singularities of Mappings* (2015), §1.1](https://www.journalofsingularities.com/volume12/mond.pdf)
 
-For more complicated germs, the sections below describe how Atlas certifies that the tangent quotient has the reported dimension. [Native dispatcher and filtered jets](ae_codimension.cpp#L395) · [Public interface cases](../tests/test_ae_codimension_interface.py) · [Timing reports](../benchmarks/map-germ-timings.md)
+For more complicated germs, the sections below describe how Atlas certifies that the tangent quotient has the reported dimension. [Native dispatcher and filtered jets](ae_codimension.cpp#L577) · [Public interface cases](../tests/test_ae_codimension_interface.py) · [Timing reports](../benchmarks/map-germ-timings.md)
 
 ## Filtered jets
 
 Set $M=R^p/df\,R^n$ and $I=(f)R$. At jet degree $D$,
-sparse rational echelon bases compute the source Jacobian module and the
-target-vector span separately. Independent target rows generate successive
-products by $f_j$ modulo the Jacobian module. The finite-jet quotient dimension
+sparse rational echelon bases compute the source Jacobian module and,
+modulo it, the span of the target products $f^be_k$. Each product is kept as
+its normal form modulo the Jacobian module, and an independent product
+$f^be_k$ gives $f^{b+e_j}e_k$ as $f_j$ times that normal form. The Jacobian
+module is an $R$-module and each $f_j$ vanishes at the origin, so these
+products span the same jet space as all $f^be_k$. Their coefficients avoid the
+growth of repeated reduction by earlier target rows. The finite-jet quotient dimension
 is always a lower bound. Full contact layers from degree $k\le D$ imply
 $\mathfrak m^k M\subset IM$ by Nakayama over $R$ applied modulo $IM$.
 Thus $M$ is finite over $B$ by completeness. For $L_d$ the image of
@@ -29,6 +33,25 @@ temporarily stopped growing. A positive-dimensional support for
 $M/IM$, detected locally using $f$ and the maximal minors of $df$, certifies
 infinity because target fields contribute at most $p$ constants modulo $I$.
 [Filtered computation](ae_codimension.cpp)
+
+Without positive weights, exact coefficients near the full tail can exceed a
+thousand bits. Once the target rows exceed 32 bits, Atlas first computes
+the same jets modulo the first prime above $2^{61}$ that divides no numerator
+or denominator of $f$. Let $A$ be the generator matrix at degree $D$, and
+suppose the screen finds every column of degree at least $d$ among its pivots,
+spanning $E$. For $A'$ the generators at degree $d-1$,
+$\operatorname{rank}_{\mathbb Q}A\ge\operatorname{rank}_pA=\operatorname{rank}_pA'+\dim E$.
+If one exact computation at degree $d-1$ gives the screen's count, then
+$\operatorname{rank}_{\mathbb Q}A'=\operatorname{rank}_pA'$. Since
+$\operatorname{rank}_{\mathbb Q}A\le\operatorname{rank}_{\mathbb Q}A'+\dim E$,
+the rational row space contains $E$. The exact count at $d-1$ is then the
+count at $D$, with full layers from $d$ through $D$, and the certificate above
+applies when $d+k\le D+1$. An unlucky prime only lowers ranks modulo $p$, so
+it can delay or prevent a certificate but never changes a reported value.
+After a screen finds a tail from $d$, the next jet degree is $d+k-1$, the
+first that can certify. Otherwise the degree grows by a quarter. Screens have
+their own work allowance. When it runs out, the result is a lower bound from
+the last exact jets. [Screen and exact check](ae_codimension.cpp#L528)
 
 ## Weighted tangent ranks
 

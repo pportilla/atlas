@@ -16,6 +16,8 @@ algorithm notes. [Tangent quotient algorithms](../../native/map-germ-algorithms.
   1. `4f051e8`: incremental Hilbert numerator.
   2. `d322667`: graded surface ranks.
   3. `e7ae909`: jet rows.
+  4. Filtered-jet residue screens, measured against the build before them,
+     with its own workload.
 * Machine: 13th Gen Intel Core i7-1355U (2 performance cores with 2 threads
   each, 8 efficiency cores), Manjaro Linux 6.18, FLINT 3.6.0, GMP 6.3,
   OpenBLAS 0.3.34.
@@ -307,6 +309,71 @@ process, 5 runs. "Before" is the build with changes 1 and 2:
 byte-identical with the baseline, comparing the final build that holds all
 three changes. The AE test modules (41 tests) pass.
 
+## 4. Filtered-jet residue screens (`native/ae_codimension.cpp`)
+
+**Workload.** The last component of $(x^2,y^3,(x+y)^{11}+(x+y)^{13})$ and
+similar maps mixes two degrees of $x+y$. No positive weights make these maps
+homogeneous, so only the filtered jets apply.
+
+**Hot spot.** The target closure multiplied rows already reduced by earlier
+target rows, so every product inherited the growth of those reductions. Even
+without that compounding, exact rows grow with the jet degree. With the new
+products below, an instrumented build on $(x^2,y^5,(x+y)^7+(x+y)^{10})$ found
+target coefficients of up to 24 bits at jet degree 16, 131 bits at degree 32
+and 1,065 bits at degree 53. The work allowance counts term operations, not
+their size, so one jet degree past 32 could run for minutes without
+exhausting it.
+
+**Change.**
+
+* Target products are kept as normal forms modulo the Jacobian module only.
+  An independent product $f^be_k$ gives $f^{b+e_j}e_k$ as $f_j$ times its
+  normal form.
+* Once the exact target rows exceed 32 bits, the jets are first computed
+  modulo the first prime above $2^{61}$ that divides no numerator or
+  denominator of $f$. If this screen finds full layers from $d$ that would
+  certify, one exact computation at degree $d-1$ must reproduce its count.
+  A rank argument then proves the count at the screened degree.
+  [Tangent quotient algorithms](../../native/map-germ-algorithms.md#filtered-jets)
+* In this regime the next jet degree is $d+k-1$ after a screen finds a tail
+  from $d$, the first degree that can certify. Otherwise the degree grows by
+  a quarter instead of doubling.
+* A residue step takes constant time, about 0.1 µs. Screens get 16 times the
+  ordinary work allowance, and the exact check at $d-1$ gets twice it.
+
+**Why it is generic.** Every map without a shortcut reaches the filtered
+jets. A map whose target coefficients stay within 32 bits never screens, and
+its exact jets reach the same counts at the same degrees.
+
+**Timings.** Fresh `local_algebra` CLI processes pinned to logical CPU 5,
+with a 30 s cap. The builds alternated after one warm-up each. Each cell gives
+the median and range of 5 runs. A build that reached the cap was not run
+again. The load average was 11–19.
+
+| Map | Codimension | Before | After | Jet degree after |
+| --- | ---: | ---: | ---: | ---: |
+| $(x^2,y^3,(x+y)^5+(x+y)^7)$ | 78 | 1,703 ms (1,544–1,998) | 45.5 ms (42.8–49.2) | 23 |
+| $(x^2,y^3,(x+y)^7+(x+y)^9)$ | 158 | over 30 s | 303 ms (182–369) | 35 |
+| $(x^2,y^3,(x+y)^7+(x+y)^{10})$ | 164 | over 30 s | 232 ms (168–242) | 35 |
+| $(x^2,y^5,(x+y)^5+(x+y)^7)$ | 234 | lower bound 228 in 15.6 s (13.7–17.0) | 404 ms (345–688) | 41 |
+| $(x^2,y^5,(x+y)^7+(x+y)^{10})$ | 445 | over 30 s | 1.75 s (1.61–1.98) | 59 |
+| $(x^2,y^3,(x+y)^{11}+(x+y)^{13})$ | 402 | over 30 s | 7.26 s (7.14–7.45) | 62 |
+| Dense plane map after a coordinate change | 10 | 35.2 ms (31.7–45.3) | 33.0 ms (29.1–45.7) | 32 |
+
+Before the change, 78 was certified at jet degree 32 and the lower bound 228
+came from the same degree. The dense plane map never screens, and its two
+builds return the same record.
+
+**Verification.**
+
+* `benchmarks/ae_compare_builds.py`: all 220 recorded inputs gave identical
+  records in both builds, proof fields included, with no timeouts.
+* The 41 AE tests pass. `tests/test_ae_filtered_jets.py` checks the five
+  mixed-degree maps above, source and target coordinate changes of the first
+  four, and coefficients divisible by the first two screening primes.
+* An exact build without the screen reached the same counts and full tails at
+  the reported jet degrees of all five maps.
+
 ## Test suites
 
 All of these were run on the final build:
@@ -319,8 +386,21 @@ An intermediate build without the second prime failed the four subtests of
 `test_mixed_forms_with_bad_modular_rank`. Those failures led to the lazy
 second prime.
 
+Entry 4 changes only `native/ae_codimension.cpp`. For it, the AE test
+modules, `tests/test_ae_filtered_jets.py`, `tests/test_docs_site.py` and
+`tests/test_session_function_help.py` pass. The full suite and `test-verify`
+were not rerun.
+
 ## Remaining slow cases and ideas not implemented
 
+* **Exact counts below a screened tail** (`screened` in
+  `native/ae_codimension.cpp`). The exact jets at degree $d-1$ still carry
+  large coefficients: 1,065 bits at degree 53 for
+  $(x^2,y^5,(x+y)^7+(x+y)^{10})$. The slowest map measured,
+  $(x^2,y^3,(x+y)^{11}+(x+y)^{13})$, takes 7.3 s. Ideas:
+  * Fraction-free integer target rows with content removal.
+  * A work allowance charged by coefficient size, so that a hopeless exact
+    computation ends in a lower bound sooner.
 * **Infinite codimension in the surface family.** The rank method cannot
   prove infinity, so graph elimination decides. That still takes minutes to
   hours for larger degrees. Ideas:

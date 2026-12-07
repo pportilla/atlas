@@ -140,4 +140,5 @@ These operations have no device form. The CPU computes them under every policy:
 - Hilbert numerators and monomial staircases.
 - Polynomial gcd and factorization, apart from the linear-factor screen.
 - Small fan and lattice determinants (n ≤ 8).
+- The filtered jets of [ae_codimension.cpp](ae_codimension.cpp), over Q and modulo the screening prime above 2^61. Their sparse echelon forms grow one row at a time, and each new pivot generates the next target products, so they do not fit the dense matrices of `modular::` and `rational::`.
 - The subprocess resolvers.
