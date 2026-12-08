@@ -17,6 +17,7 @@
 #include "finite_locus.hpp"
 #include "point_jet.hpp"
 #include "groebner.hpp"
+#include "device_rational.hpp"
 #include "centre_record.hpp"
 
 #include <chrono>
@@ -325,19 +326,6 @@ bool radical_subset(const Variables& variables, const Ideal& smaller, const Idea
     return record_predicate("radical_subset", variables, smaller, larger, [&] {
         return radical_subset_impl(variables, smaller, larger);
     });
-}
-
-// engine/blowup_ideal.py `saturate` (engine/kernel.py `saturate`).
-Ideal saturate(const Variables& variables, const Ideal& ideal, const Expr& by) {
-    require(variables);
-    if (variables.size() + 1 > MAX_VARIABLES) throw Declined{"The saturation exceeds the packed variable range."};
-    try {
-        auto lines = rows(variables, joined(ideal, {by}));
-        return decode_all(variables, measured_ideal("saturate " + std::to_string(variables.size()) + " " +
-                                                   std::to_string(lines.size() - 1), lines));
-    } catch (const Unavailable& error) {
-        throw Declined{error.message};
-    }
 }
 
 // The reduced grevlex basis of ideal : by^infinity, for decisions that depend
@@ -2320,6 +2308,711 @@ void record_dimensions(Frame& frame, const Ideal& locus, const std::vector<Ideal
     settings->dimensions.append(std::move(data));
 }
 
+// The largest monomial dividing f, by its exponents over `variables`, and the cofactor.
+std::pair<Powers, Expr> monomial_content(const Variables& variables, const Expr& f) {
+    const auto terms = spread(f, variables);
+    Powers least(variables.size(), 0);
+    bool first = true;
+    for (const auto& [e, c] : terms) {
+        if (first) {
+            least = e;
+            first = false;
+            continue;
+        }
+        for (size_t i = 0; i < e.size(); ++i)
+            if (e[i] < least[i]) least[i] = e[i];
+    }
+    std::map<Powers, Q> rest;
+    for (const auto& [e, c] : terms) {
+        Powers p = e;
+        for (size_t i = 0; i < p.size(); ++i) p[i] -= least[i];
+        rest.emplace(std::move(p), c);
+    }
+    return {least, normal(variables, rest)};
+}
+
+// f on the coordinate hyperplane axis = 0: its terms free of the coordinate.
+Expr on_hyperplane(const Expr& f, const Coord& axis) {
+    const auto at = std::find(f.coords().begin(), f.coords().end(), axis);
+    if (at == f.coords().end()) return f;
+    const size_t i = static_cast<size_t>(at - f.coords().begin());
+    std::map<Powers, Q> kept;
+    for (const auto& [e, c] : f.terms())
+        if (e[i] == 0) kept.emplace(e, c);
+    return normal(f.coords(), kept);
+}
+
+// The components of V(gens, fixed) through the points of a set, found on
+// coordinate hyperplanes. `fixed` lists the coordinates already set to zero
+// in `gens`, and `working` the pieces of the set.
+//
+// Let m*h be a generator, with m a monomial and h without zeros at the
+// points of the set on the locus. Near such a point h is a unit, so the
+// locus lies in V(m) there, and an irreducible component through the point
+// lies in one hyperplane x = 0 with x in m. Inside it the component is a
+// component of V(gens at x = 0, x), whose generators have lost every term
+// divisible by x. The union over the coordinates of m of these smaller loci
+// is appended to `out`, each found in the same way. It lies in V(gens) and
+// contains every component through the set. A component of the union that
+// is not one of V(gens) lies in a component of V(gens) off the hyperplane
+// and misses the set: otherwise the larger one passes through the set and
+// was itself confined to a hyperplane of m, where the union contains it.
+//
+// With no such generator the locus itself is appended. Returns whether some
+// generator confined the locus.
+bool confine_locus(const Variables& variables, const Ideal& gens, const Ideal& fixed,
+                   const std::vector<Ideal>& working, std::vector<Ideal>& out) {
+    check_time();
+    Ideal live;
+    for (const auto& g : distinct(gens)) {
+        if (g.number()) return true;  // a nonzero constant: the locus is empty here
+        live.push_back(g);
+    }
+    std::vector<Ideal> here;
+    for (const auto& w : working) {
+        Ideal on = joined(w, fixed);
+        if (!empty_locus(variables, on)) here.push_back(std::move(on));
+    }
+    // No point of the set on these hyperplanes: no component through it lies here.
+    if (here.empty()) return true;
+    std::optional<Powers> pivot;
+    size_t width = 0;
+    for (const auto& g : live) {
+        const auto [powers, rest] = monomial_content(variables, g);
+        const size_t support = static_cast<size_t>(std::count_if(powers.begin(), powers.end(),
+                                                                 [](const Z& e) { return e != 0; }));
+        if (!support || (pivot && support >= width)) continue;
+        const bool unit = rest.number() || std::all_of(here.begin(), here.end(), [&](const Ideal& w) {
+            return empty_locus(variables, joined(w, {rest})) || empty_locus(variables, joined(joined(w, live), {rest}));
+        });
+        if (unit) {
+            pivot = powers;
+            width = support;
+        }
+    }
+    if (!pivot) {
+        out.push_back(joined(live, fixed));
+        return false;
+    }
+    for (size_t i = 0; i < variables.size(); ++i) {
+        if ((*pivot)[i] == 0) continue;
+        Ideal next;
+        for (const auto& g : live) next.push_back(on_hyperplane(g, variables[i]));
+        confine_locus(variables, next, joined(fixed, {symbol(variables[i])}), working, out);
+    }
+    return true;
+}
+
+// The partial derivative of f in a coordinate.
+Expr partial(const Expr& f, const Coord& axis) {
+    const auto at = std::find(f.coords().begin(), f.coords().end(), axis);
+    if (at == f.coords().end()) return constant(0);
+    const size_t i = static_cast<size_t>(at - f.coords().begin());
+    std::map<Powers, Q> out;
+    for (const auto& [e, c] : f.terms()) {
+        if (e[i] == 0) continue;
+        Powers p = e;
+        p[i] -= 1;
+        out.emplace(std::move(p), c * Q(e[i]));
+    }
+    return normal(f.coords(), out);
+}
+
+// f and its partial derivatives of order below `order`: their common zeros
+// are the points where f has order at least `order`.
+Ideal jets_below(const Variables& variables, const Expr& f, unsigned order) {
+    Ideal all{f}, level{f};
+    for (unsigned k = 1; k < order; ++k) {
+        Ideal next;
+        for (const auto& h : level)
+            for (const auto& v : variables) {
+                Expr d = partial(h, v);
+                if (!d.zero() && std::find(next.begin(), next.end(), d) == next.end()) next.push_back(std::move(d));
+            }
+        all.insert(all.end(), next.begin(), next.end());
+        level = std::move(next);
+    }
+    return distinct(all);
+}
+
+// The part of f of least weight, for nonnegative weights of the coordinates.
+Expr initial_form(const Variables& variables, const Expr& f, const std::vector<Z>& weights) {
+    const auto terms = spread(f, variables);
+    auto weight = [&](const Powers& e) {
+        Z total = 0;
+        for (size_t i = 0; i < e.size(); ++i) total += weights[i] * e[i];
+        return total;
+    };
+    std::optional<Z> least;
+    for (const auto& [e, c] : terms) {
+        const Z value = weight(e);
+        if (!least || value < *least) least = value;
+    }
+    std::map<Powers, Q> kept;
+    for (const auto& [e, c] : terms)
+        if (weight(e) == *least) kept.emplace(e, c);
+    return normal(variables, kept);
+}
+
+// The weights of two coordinates on the compact edges of the Newton polygon
+// of f in them, the other coordinates being coefficients: both positive.
+std::vector<std::pair<Z, Z>> edge_weights(const Variables& variables, const Expr& f, size_t a, size_t b) {
+    std::set<std::pair<Z, Z>> points;
+    for (const auto& [e, c] : spread(f, variables)) points.emplace(e[a], e[b]);
+    // The points with no other below and to the left, then their lower hull.
+    std::vector<std::pair<Z, Z>> hull;
+    for (const auto& p : points) {
+        if (!hull.empty() && p.second >= hull.back().second) continue;
+        while (hull.size() >= 2) {
+            const auto& o = hull[hull.size() - 2];
+            const auto& q = hull.back();
+            const Z cross = (q.first - o.first) * (p.second - o.second) - (q.second - o.second) * (p.first - o.first);
+            if (cross > 0) break;
+            hull.pop_back();
+        }
+        hull.push_back(p);
+    }
+    std::vector<std::pair<Z, Z>> out;
+    for (size_t i = 0; i + 1 < hull.size(); ++i)
+        out.emplace_back(hull[i].second - hull[i + 1].second, hull[i + 1].first - hull[i].first);
+    return out;
+}
+
+// Whether the components through a set of the locus where f has order at
+// least `order` lie in the coordinate subspace L of `axes`. The set lies in
+// L, and `weights` are positive on `axes` and zero on the other coordinates.
+//
+// Let G be the part of f of least weight, and suppose that over the points
+// of the set G has order below `order` off L. Take a component through a
+// point p of the set that is not inside L, and an arc on it through p that
+// leaves L: its coordinates x_i on `axes` are a_i t^(e_i) + ..., not all
+// zero. Put r = min e_i / w_i and b_i = a_i when e_i = r w_i, zero
+// otherwise. A polynomial of weight d takes on the arc the value
+// t^(r d) (its value at the point q with coordinates b on `axes` and those of p elsewhere) + higher
+// powers, so each derivative of G of order below `order`, which is the part
+// of least weight of that derivative of f and vanishes on the arc with it,
+// vanishes at q. Then G has order at least `order` at q, which is over p and
+// off L: a contradiction.
+bool initial_form_confines(const Variables& variables, const Expr& f, unsigned order,
+                           const std::vector<size_t>& axes, const std::vector<Z>& weights,
+                           const std::vector<Ideal>& working) {
+    const Ideal jets = jets_below(variables, initial_form(variables, f, weights), order);
+    Ideal normals;
+    for (size_t i : axes) normals.push_back(symbol(variables[i]));
+    for (const auto& w : working) {
+        // The set lies in L: its points are those of its equations on L.
+        Ideal base;
+        for (auto h : w) {
+            for (size_t i : axes) h = on_hyperplane(h, variables[i]);
+            if (!h.zero()) base.push_back(std::move(h));
+        }
+        if (!radical_subset(variables, normals, joined(jets, base))) return false;
+    }
+    return true;
+}
+
+// A coordinate subspace through the set, by its coordinates, that contains
+// the components through the set of the locus where f has order at least
+// `order`: `initial_form_confines` for a pair of coordinates and an edge of
+// the Newton polygon in them, or for one coordinate.
+std::optional<std::vector<size_t>> confining_subspace(const Variables& variables, const Expr& f, unsigned order,
+                                                      const std::vector<Ideal>& working) {
+    std::vector<size_t> through;
+    for (size_t i = 0; i < variables.size(); ++i)
+        if (std::all_of(working.begin(), working.end(), [&](const Ideal& w) {
+                return radical_subset(variables, {symbol(variables[i])}, w);
+            }))
+            through.push_back(i);
+    // Pairs first: the smaller subspace leaves less to compute.
+    for (size_t a : through)
+        for (size_t b : through) {
+            if (a >= b) continue;
+            for (const auto& [first, second] : edge_weights(variables, f, a, b)) {
+                check_time();
+                std::vector<Z> weights(variables.size(), 0);
+                weights[a] = first;
+                weights[b] = second;
+                if (initial_form_confines(variables, f, order, {a, b}, weights, working))
+                    return std::vector<size_t>{a, b};
+            }
+        }
+    for (size_t a : through) {
+        std::vector<Z> weights(variables.size(), 0);
+        weights[a] = 1;
+        if (initial_form_confines(variables, f, order, {a}, weights, working)) return std::vector<size_t>{a};
+    }
+    return std::nullopt;
+}
+
+// The union of loci as one reduced basis, or nothing when all are empty.
+std::optional<Ideal> union_basis(const Variables& variables, const std::vector<Ideal>& parts) {
+    std::optional<Ideal> all;
+    for (const auto& part : parts) {
+        const Ideal basis = ideal_basis(variables, part);
+        if (basis.size() == 1 && basis[0] == constant(1)) continue;
+        all = !all || *all == basis ? basis : intersection(variables, *all, basis);
+    }
+    return all;
+}
+
+// An ideal with the components through the set `working` of V(gens), the
+// locus where the hypersurface `strict` has order at least `order`, inside
+// V(gens) and with no further component meeting the set. The locus is
+// confined to coordinate hyperplanes by its generators (`confine_locus`) or
+// to a coordinate subspace by an initial form of the equation
+// (`confining_subspace`), and only its part there is computed. Nothing when
+// neither confines it.
+std::optional<Ideal> confined_locus(const Variables& variables, const Ideal& gens, const Ideal& strict, unsigned order,
+                                    const std::vector<Ideal>& working) {
+    std::vector<Ideal> parts;
+    if (!confine_locus(variables, gens, {}, working, parts)) {
+        parts.clear();
+        if (strict.size() != 1) return std::nullopt;
+        const auto axes = confining_subspace(variables, strict[0], order, working);
+        if (!axes) return std::nullopt;
+        Ideal on = gens, fixed;
+        for (size_t i : *axes) {
+            for (auto& g : on) g = on_hyperplane(g, variables[i]);
+            fixed.push_back(symbol(variables[i]));
+        }
+        confine_locus(variables, on, fixed, working, parts);
+    }
+    return union_basis(variables, parts);
+}
+
+// The minimal primes of an ideal, by reduced grevlex bases.
+std::vector<Ideal> minimal_primes(const Variables& variables, const Ideal& ideal) {
+    Strings lines{"minimal_primes", header(variables), "grevlex"};
+    for (auto& line : rows(variables, ideal)) lines.push_back(std::move(line));
+    const Strings reply = measured_affine(lines);
+    std::vector<Ideal> out;
+    size_t at = 1;
+    for (size_t k = 0, count = std::stoul(reply.at(0)); k < count; ++k) {
+        std::istringstream sizes(reply.at(at++));
+        size_t primary = 0, prime = 0;
+        sizes >> primary >> prime;
+        at += primary;
+        out.push_back(decode_all(variables, reply, at, prime));
+        at += prime;
+    }
+    return out;
+}
+
+bool vanishes_at_origin(const Expr& f) {
+    for (const auto& [e, c] : f.terms())
+        if (std::all_of(e.begin(), e.end(), [](const Z& x) { return x == 0; })) return false;
+    return true;
+}
+
+// The coordinates of the rational point with this reduced basis, or nothing.
+std::optional<std::vector<Q>> rational_point(const Variables& variables, const Ideal& prime) {
+    if (prime.size() != variables.size()) return std::nullopt;
+    std::vector<std::optional<Q>> at(variables.size());
+    for (const auto& f : prime) {
+        std::optional<size_t> axis;
+        Q lead = 0, rest = 0;
+        for (const auto& [e, c] : spread(f, variables)) {
+            Z degree = 0;
+            size_t where = 0;
+            for (size_t i = 0; i < e.size(); ++i) {
+                degree += e[i];
+                if (e[i] != 0) where = i;
+            }
+            if (degree == 0) {
+                rest = c;
+            } else if (degree == 1 && !axis) {
+                axis = where;
+                lead = c;
+            } else {
+                return std::nullopt;
+            }
+        }
+        if (!axis || at[*axis]) return std::nullopt;
+        at[*axis] = -rest / lead;
+    }
+    std::vector<Q> point;
+    for (const auto& c : at) {
+        if (!c) return std::nullopt;
+        point.push_back(*c);
+    }
+    return point;
+}
+
+// f(x + sign * point).
+Expr translated(const Variables& variables, const Expr& f, const std::vector<Q>& point, int sign) {
+    std::vector<std::pair<Coord, Expr>> images;
+    for (size_t i = 0; i < variables.size(); ++i)
+        if (point[i] != 0) images.emplace_back(variables[i], symbol(variables[i]) + constant(Q(sign) * point[i]));
+    return images.empty() ? f : substitute(f, images);
+}
+
+// Power series in one parameter t by their coefficients below a precision.
+using Series = std::vector<Q>;
+
+Series series_product(const Series& a, const Series& b, size_t precision) {
+    Series out(precision, 0);
+    for (size_t i = 0; i < a.size() && i < precision; ++i) {
+        if (a[i] == 0) continue;
+        for (size_t j = 0; j < b.size() && i + j < precision; ++j)
+            if (b[j] != 0) out[i + j] += a[i] * b[j];
+    }
+    return out;
+}
+
+// The inverse of a series with nonzero constant term.
+Series series_inverse(const Series& a, size_t precision) {
+    Series out(precision, 0);
+    out[0] = 1 / a[0];
+    for (size_t k = 1; k < precision; ++k) {
+        Q sum = 0;
+        for (size_t i = 1; i <= k && i < a.size(); ++i) sum += a[i] * out[k - i];
+        out[k] = -sum * out[0];
+    }
+    return out;
+}
+
+// f at x_parameter = t and x_i = images[i](t) for the other coordinates,
+// below the precision. The images have no constant term, so a term of f
+// contributes from the power of t of its degree on.
+Series series_value(const Variables& variables, const Expr& f, size_t parameter, const std::vector<Series>& images,
+                    size_t precision) {
+    std::vector<std::vector<Series>> powers(variables.size());
+    Series out(precision, 0);
+    for (const auto& [e, c] : spread(f, variables)) {
+        Z degree = 0;
+        for (const auto& x : e) degree += x;
+        if (degree >= Z(static_cast<unsigned long>(precision))) continue;
+        Series value(precision, 0);
+        value[e[parameter].get_ui()] = c;
+        for (size_t i = 0; i < e.size(); ++i) {
+            if (i == parameter || e[i] == 0) continue;
+            auto& table = powers[i];
+            if (table.empty()) table.push_back(Series{Q(1)});
+            while (table.size() <= e[i].get_ui()) table.push_back(series_product(table.back(), images[i], precision));
+            value = series_product(value, table[e[i].get_ui()], precision);
+        }
+        for (size_t j = 0; j < precision; ++j) out[j] += value[j];
+    }
+    return out;
+}
+
+// The solution of a square linear system over the series, whose matrix is
+// invertible at t = 0: elimination with pivots that are units.
+std::vector<Series> series_solve(std::vector<std::vector<Series>> a, std::vector<Series> b, size_t precision) {
+    const size_t m = b.size();
+    auto subtract = [&](Series& from, const Series& what) {
+        for (size_t j = 0; j < precision; ++j) from[j] -= what[j];
+    };
+    for (size_t col = 0; col < m; ++col) {
+        size_t pivot = col;
+        while (pivot < m && a[pivot][col][0] == 0) ++pivot;
+        if (pivot == m) throw Declined{"The linear system over the series is singular."};
+        std::swap(a[pivot], a[col]);
+        std::swap(b[pivot], b[col]);
+        const Series inverse = series_inverse(a[col][col], precision);
+        for (size_t j = col; j < m; ++j) a[col][j] = series_product(a[col][j], inverse, precision);
+        b[col] = series_product(b[col], inverse, precision);
+        for (size_t row = 0; row < m; ++row) {
+            if (row == col) continue;
+            const Series factor = a[row][col];
+            for (size_t j = col; j < m; ++j) subtract(a[row][j], series_product(factor, a[col][j], precision));
+            subtract(b[row], series_product(factor, b[col], precision));
+        }
+    }
+    return b;
+}
+
+// The branch through the origin of the common zeros of as many equations as
+// there are coordinates other than the parameter, whose Jacobian matrix in
+// those coordinates is invertible at the origin: the coordinates as series
+// in the parameter below the precision, by Newton's iteration.
+std::vector<Series> lifted_branch(const Variables& variables, const Ideal& equations, size_t parameter,
+                                  size_t precision) {
+    std::vector<size_t> dependent;
+    for (size_t i = 0; i < variables.size(); ++i)
+        if (i != parameter) dependent.push_back(i);
+    const size_t m = dependent.size();
+    std::vector<Ideal> jacobian(m);
+    for (size_t k = 0; k < m; ++k)
+        for (size_t l = 0; l < m; ++l) jacobian[k].push_back(partial(equations[k], variables[dependent[l]]));
+    std::vector<Series> images(variables.size(), Series(1, 0));
+    for (size_t known = 1; known < precision;) {
+        check_time();
+        const size_t next = std::min(2 * known, precision);
+        std::vector<Series> value;
+        std::vector<std::vector<Series>> matrix(m);
+        for (size_t k = 0; k < m; ++k) {
+            value.push_back(series_value(variables, equations[k], parameter, images, next));
+            for (size_t l = 0; l < m; ++l)
+                matrix[k].push_back(series_value(variables, jacobian[k][l], parameter, images, next));
+        }
+        const auto step = series_solve(std::move(matrix), std::move(value), next);
+        for (size_t l = 0; l < m; ++l) {
+            Series& y = images[dependent[l]];
+            y.resize(next, 0);
+            for (size_t j = 0; j < next; ++j) y[j] -= step[l][j];
+        }
+        known = next;
+    }
+    return images;
+}
+
+// The reduced echelon form of a rational matrix: its pivot columns, and the
+// rows of pivots over a common denominator.
+struct RationalEchelon {
+    std::vector<size_t> pivots;
+    std::vector<std::vector<Z>> rows;
+    Z denominator;
+};
+
+RationalEchelon rational_echelon(const std::vector<std::vector<Q>>& matrix, size_t width) {
+    RationalEchelon out;
+    if (matrix.empty() || !width) return out;
+    fmpz_mat_t integers, echelon;
+    fmpz_t denominator;
+    fmpz_mat_init(integers, static_cast<slong>(matrix.size()), static_cast<slong>(width));
+    fmpz_mat_init(echelon, static_cast<slong>(matrix.size()), static_cast<slong>(width));
+    fmpz_init(denominator);
+    for (size_t i = 0; i < matrix.size(); ++i) {
+        Z scale = 1;
+        for (const auto& c : matrix[i]) mpz_lcm(scale.get_mpz_t(), scale.get_mpz_t(), c.get_den_mpz_t());
+        for (size_t j = 0; j < width; ++j) {
+            const Z entry = matrix[i][j].get_num() * (scale / matrix[i][j].get_den());
+            fmpz_set_mpz(fmpz_mat_entry(integers, static_cast<slong>(i), static_cast<slong>(j)), entry.get_mpz_t());
+        }
+    }
+    const slong rank = atlas::rational::rref(echelon, denominator, integers);
+    fmpz_get_mpz(out.denominator.get_mpz_t(), denominator);
+    for (slong i = 0, j = 0; i < rank; ++i, ++j) {
+        while (fmpz_is_zero(fmpz_mat_entry(echelon, i, j))) ++j;
+        out.pivots.push_back(static_cast<size_t>(j));
+        std::vector<Z> row(width);
+        for (size_t k = 0; k < width; ++k)
+            fmpz_get_mpz(row[k].get_mpz_t(), fmpz_mat_entry(echelon, i, static_cast<slong>(k)));
+        out.rows.push_back(std::move(row));
+    }
+    fmpz_clear(denominator);
+    fmpz_mat_clear(echelon);
+    fmpz_mat_clear(integers);
+    return out;
+}
+
+std::vector<size_t> pivot_columns(const std::vector<std::vector<Q>>& matrix, size_t width) {
+    return rational_echelon(matrix, width).pivots;
+}
+
+// The polynomials of degree at most `degree` in the coordinates a and b
+// whose value on a branch vanishes below the precision: `images` gives
+// every coordinate as a series in the parameter. The monomials are taken by
+// increasing degree, so each relation is a monomial minus a combination of
+// earlier ones; a monomial divisible by that of an earlier relation adds
+// nothing to the ideal.
+Ideal branch_relations(const Variables& variables, const std::vector<Series>& images, size_t a, size_t b,
+                       size_t degree, size_t precision) {
+    std::vector<std::pair<size_t, size_t>> monomials;
+    for (size_t d = 0; d <= degree; ++d)
+        for (size_t i = 0; i <= d; ++i) monomials.emplace_back(i, d - i);
+    std::vector<Series> first{Series{Q(1)}}, second{Series{Q(1)}};
+    while (first.size() <= degree) first.push_back(series_product(first.back(), images[a], precision));
+    while (second.size() <= degree) second.push_back(series_product(second.back(), images[b], precision));
+    std::vector<std::vector<Q>> matrix(precision, std::vector<Q>(monomials.size(), 0));
+    for (size_t col = 0; col < monomials.size(); ++col) {
+        const Series value = series_product(first[monomials[col].first], second[monomials[col].second], precision);
+        for (size_t row = 0; row < precision; ++row) matrix[row][col] = value[row];
+    }
+    const auto echelon = rational_echelon(matrix, monomials.size());
+    Ideal out;
+    std::vector<std::pair<size_t, size_t>> heads;
+    for (size_t col = 0; col < monomials.size(); ++col) {
+        if (std::find(echelon.pivots.begin(), echelon.pivots.end(), col) != echelon.pivots.end()) continue;
+        const auto [i, j] = monomials[col];
+        if (std::any_of(heads.begin(), heads.end(), [&](const auto& h) { return h.first <= i && h.second <= j; }))
+            continue;
+        heads.emplace_back(i, j);
+        std::map<Powers, Q> terms;
+        auto add = [&](size_t which, const Z& coefficient) {
+            if (coefficient == 0) return;
+            Powers e(variables.size(), 0);
+            e[a] = static_cast<unsigned long>(monomials[which].first);
+            e[b] = static_cast<unsigned long>(monomials[which].second);
+            terms[e] += Q(coefficient);
+        };
+        add(col, echelon.denominator);
+        for (size_t k = 0; k < echelon.pivots.size(); ++k) add(echelon.pivots[k], -echelon.rows[k][col]);
+        out.push_back(normal(variables, terms));
+    }
+    return out;
+}
+
+// The locus V(gens) near the origin, a point of it, when the differentials
+// of the generators there have rank r at least one less than the number n
+// of coordinates.
+//
+// With r = n the origin is an isolated point of the locus. With r = n - 1
+// take n - 1 generators with independent differentials: by the implicit
+// function theorem their common zeros near the origin are one smooth curve
+// germ C, which contains the locus there. The branch is lifted as series in
+// the remaining coordinate t, and the polynomials of bounded degree in two
+// coordinates that vanish on the series to a high order are candidates for
+// equations of the plane projections of its closure. They are only
+// candidates: the answer is a minimal prime P of theirs of dimension one,
+// through the origin, that contains every generator. Then V(P) is an irreducible curve
+// through the origin inside the locus, so its germ lies in C and is C, and
+// every component of the locus through the origin is V(P).
+std::optional<Ideal> smooth_germ(const Variables& variables, const Ideal& gens) {
+    const size_t n = variables.size();
+    std::vector<std::vector<Q>> linear;
+    Ideal through;
+    for (const auto& g : gens) {
+        std::vector<Q> row(n, 0);
+        bool any = false;
+        for (const auto& [e, c] : spread(g, variables)) {
+            Z degree = 0;
+            size_t where = 0;
+            for (size_t i = 0; i < e.size(); ++i) {
+                degree += e[i];
+                if (e[i] != 0) where = i;
+            }
+            if (degree == 0) return std::nullopt;
+            if (degree == 1) {
+                row[where] = c;
+                any = true;
+            }
+        }
+        if (any) {
+            linear.push_back(std::move(row));
+            through.push_back(g);
+        }
+    }
+    if (linear.empty()) return std::nullopt;
+    std::vector<std::vector<Q>> transposed(n, std::vector<Q>(linear.size()));
+    for (size_t i = 0; i < linear.size(); ++i)
+        for (size_t j = 0; j < n; ++j) transposed[j][i] = linear[i][j];
+    const auto chosen = pivot_columns(transposed, linear.size());
+    if (chosen.size() == n) {
+        Ideal point;
+        for (const auto& v : variables) point.push_back(symbol(v));
+        return point;
+    }
+    if (chosen.size() + 1 != n) return std::nullopt;
+    Ideal equations;
+    std::vector<std::vector<Q>> rows_chosen;
+    for (size_t k : chosen) {
+        equations.push_back(through[k]);
+        rows_chosen.push_back(linear[k]);
+    }
+    const auto pivots = pivot_columns(rows_chosen, n);
+    size_t parameter = 0;
+    while (std::find(pivots.begin(), pivots.end(), parameter) != pivots.end()) ++parameter;
+    for (const size_t degree : {2u, 4u, 6u, 8u, 12u}) {
+        check_time();
+        // Twice as many conditions as unknown coefficients.
+        const size_t precision = (degree + 1) * (degree + 2);
+        std::vector<Series> images;
+        {
+            MeasuredCall lift("germ_lift");
+            images = lifted_branch(variables, equations, parameter, precision);
+        }
+        images[parameter] = Series{Q(0), Q(1)};
+        Ideal candidates;
+        {
+            MeasuredCall solve("germ_relations");
+            for (size_t a = 0; a < n; ++a)
+                for (size_t b = a + 1; b < n; ++b)
+                    for (auto& f : branch_relations(variables, images, a, b, degree, precision))
+                        if (std::find(candidates.begin(), candidates.end(), f) == candidates.end())
+                            candidates.push_back(std::move(f));
+        }
+        if (candidates.empty()) continue;
+        MeasuredCall verify("germ_verify");
+        for (const auto& prime : minimal_primes(variables, candidates)) {
+            if (!std::all_of(prime.begin(), prime.end(), vanishes_at_origin)) continue;
+            if (std::stoi(atlas::chart::ideal_request("dimension " + std::to_string(n), rows(variables, prime)).at(0)) != 1)
+                continue;
+            const auto basis = held(variables, prime);
+            if (std::all_of(gens.begin(), gens.end(), [&](const Expr& g) { return basis->contains(g); })) return prime;
+        }
+    }
+    return std::nullopt;
+}
+
+// The reduced basis of an ideal with the components through the set
+// `working` of V(gens), the locus where the hypersurface `strict` has order
+// at least `order`. It lies inside V(gens) and no further component meets
+// the set. First on the whole set (`confined_locus`). Otherwise, when the
+// part of the set on the locus is a finite set of rational points, point by
+// point with the point moved to the origin: `confined_locus` there, or the
+// curve germ of `smooth_germ`. Nothing when a point is left undecided.
+std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, const Ideal& strict, unsigned order,
+                                const std::vector<Ideal>& working) {
+    MeasuredCall measure("locus_near");
+    std::vector<Ideal> live;
+    for (const auto& w : working)
+        if (!empty_locus(variables, joined(w, gens))) live.push_back(w);
+    if (live.empty()) return std::nullopt;
+    {
+        MeasuredCall whole_set("near_whole");
+        if (auto whole = confined_locus(variables, gens, strict, order, live)) return whole;
+    }
+    std::vector<std::vector<Q>> points;
+    for (const auto& w : live)
+        for (const auto& prime : minimal_primes(variables, w)) {
+            if (empty_locus(variables, joined(prime, gens))) continue;
+            const auto point = rational_point(variables, prime);
+            if (!point) return std::nullopt;
+            if (std::find(points.begin(), points.end(), *point) == points.end()) points.push_back(*point);
+        }
+    Ideal origin;
+    for (const auto& v : variables) origin.push_back(symbol(v));
+    std::vector<Ideal> parts;
+    for (const auto& point : points) {
+        check_time();
+        Ideal moved, equation;
+        for (const auto& g : gens) moved.push_back(translated(variables, g, point, 1));
+        for (const auto& g : strict) equation.push_back(translated(variables, g, point, 1));
+        std::optional<Ideal> near;
+        {
+            MeasuredCall at_point("near_point");
+            near = confined_locus(variables, moved, equation, order, {origin});
+        }
+        if (!near) {
+            MeasuredCall germ("near_germ");
+            near = smooth_germ(variables, distinct(moved));
+        }
+        if (!near) return std::nullopt;
+        Ideal back;
+        for (const auto& g : *near) back.push_back(translated(variables, g, point, -1));
+        parts.push_back(std::move(back));
+    }
+    return union_basis(variables, parts);
+}
+
+// engine/centres.py `isolated_points`: whether no curve of singular points of
+// the hypersurface passes through the given points. Each of them is then a
+// smooth point of it or an isolated singular point. The singular locus is
+// taken near the points when a certificate of `locus_near` applies.
+V isolated_points(const V& request) {
+    Variables variables;
+    for (Json::ArrayIndex i = 0; i < request["names"].size(); ++i)
+        variables.push_back({request["names"][i].asString(), request["identities"][i].asInt64()});
+    const Expr f = decode(variables, request["strict"].asString());
+    Ideal points;
+    for (const auto& line : request["points"]) points.push_back(decode(variables, line.asString()));
+    const Ideal gens = jets_below(variables, f, 2);
+    if (empty_locus(variables, joined(points, gens))) return true;
+    Ideal locus;
+    if (auto near = locus_near(variables, gens, {f}, 2, {points})) locus = *near;
+    else locus = ideal_basis(variables, gens);
+    // A curve through one of the points leaves the zero set of some
+    // generator of their ideal, and its closure off that set contains the point.
+    for (const auto& g : points) {
+        check_time();
+        if (!empty_locus(variables, joined(saturate_grevlex(variables, locus, g, "isolated_points"), points)))
+            return false;
+    }
+    return true;
+}
+
 // engine/centres.py `maximum`.
 V maximum(const V& request) {
     Variables original;
@@ -2473,6 +3166,17 @@ V maximum(const V& request) {
     for (const auto& item : found) ranked.emplace_back(std::make_pair(item.value, item.key));
     const V indices = maximum_indices(ranked);
     const Found& best = found.at(indices[0].asUInt());
+    if (request["order_only"].asBool() && !best.value.at(0).infinite && best.value.at(0).q == 1) {
+        // Order one over the whole set: the locus is the hypersurface, which
+        // its equations on the chart define. A basis of them would cost a
+        // Groebner computation that no caller uses, since the rule of
+        // maximal order has no centre to take from a smooth hypersurface.
+        V out;
+        out["value"] = invariant_row(best.value);
+        out["key"] = best.key;
+        out["centre"] = json_rows(original, distinct(joined(chart, strict)));
+        return out;
+    }
     std::optional<Ideal> centre;
     for (const auto& position : indices) {
         const Found& item = found.at(position.asUInt());
@@ -2491,14 +3195,33 @@ V maximum(const V& request) {
         // of the locus generate its image. The basis in the frame, where the
         // centre is simplest, keeps the generators carried back small.
         Ideal locus = joined(joined(item.centre, frame.rows), frame.solved);
-        if (variables.size() <= MAX_VARIABLES) {
-            try {
-                locus = ideal_basis(variables, locus);
-            } catch (const Declined&) {
+        // The maximal order rule keeps the components through the points
+        // over the fibre where the strict transform is singular. They are
+        // all in the working set, so the locus near it is enough: after
+        // many blowups its basis in the whole chart costs far more.
+        // On a chart with equations they are among the generators, and the
+        // certificate by initial forms, which is one for a hypersurface of
+        // affine space, is left out.
+        std::optional<Ideal> near;
+        if (request["order_only"].asBool() && !item.value.at(0).infinite && item.value.at(0).q > 1)
+            near = locus_near(original, joined(chart, back(locus)), chart.empty() ? strict : Ideal{},
+                              static_cast<unsigned>(item.value.at(0).q.get_num().get_ui()), working);
+        Ideal gens;
+        if (near) {
+            gens = *near;
+        } else {
+            if (variables.size() <= MAX_VARIABLES) {
+                try {
+                    locus = ideal_basis(variables, locus);
+                } catch (const Declined&) {
+                }
             }
+            gens = ideal_basis(original, joined(chart, back(locus)));
         }
-        Ideal gens = ideal_basis(original, joined(chart, back(locus)));
-        for (const auto& unit : back(frame.units)) gens = saturate(original, gens, unit);
+        // Only the ideal matters: its reduced basis is taken next, so the
+        // grevlex saturation replaces the far costlier lexicographic one.
+        for (const auto& unit : back(frame.units))
+            gens = saturate_grevlex(original, gens, unit, "frame_unit_saturation");
         gens = ideal_basis(original, gens);
         centre = !centre || *centre == gens ? gens : intersection(original, *centre, gens);
     }
@@ -2768,7 +3491,7 @@ std::optional<SurfaceStep> surface_steps(const Variables& variables, const Ideal
         for (auto& step : on_model(model)) {
             Ideal centre = ideal_basis(variables, joined(joined(ambient, strict), step.centre));
             for (const auto& unit : model.units)
-                if (!unit.number()) centre = saturate(variables, centre, unit);
+                if (!unit.number()) centre = saturate_grevlex(variables, centre, unit, "surface_unit_saturation");
             centre = ideal_basis(variables, centre);
             if (centre.size() == 1 && centre[0] == constant(1)) continue;
             step.centre = centre;
@@ -2899,6 +3622,8 @@ V execute(const V& request) {
                 out = replay_inner(request);
             else if (request["operation"].asString() == "surface_step")
                 out["step"] = surface(request);
+            else if (request["operation"].asString() == "isolated_points")
+                out["isolated"] = isolated_points(request);
             else
                 throw std::invalid_argument("Unknown centre maximum operation.");
         } catch (const atlas::Expired&) {

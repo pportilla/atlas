@@ -30,6 +30,8 @@ resolutions (Comment. Math. Helv. 72 (1997)) for the monodromy zeta function;
 for the topological zeta function the blown-up space is an embedded
 resolution over a neighbourhood of the origin and the formula is applied to it.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 
 from .chart_expressions import chart_expressions
@@ -106,6 +108,29 @@ def _rational(coords, free, points, count):
         if selected is not None:
             return (*coords, theta), tuple(basis[i] for i in selected)
     raise GiveUp("No separating linear form was found for the finite reduced Newton centre.")
+
+
+# Whether `strata` may blow up over the whole toric atlas when a degenerate
+# orbit carries a curve of singular points (see `blowups_over_the_atlas`).
+_OVER_THE_ATLAS = ContextVar("newton_blowups_over_the_atlas", default=False)
+
+
+@contextmanager
+def blowups_over_the_atlas():
+    """Let the Newton repairs handle a curve of singular points on a degenerate orbit.
+
+    `strata` declines such a fan and leaves the germ to the smooth-centre
+    rules started at the origin, whose models are smaller when they answer.
+    Inside this context it continues instead with the same rules over the
+    whole toric atlas (`atlas_blowups`), where the modification has already
+    simplified the singular locus. engine/origin_backend.py asks for this
+    once the rules started at the origin have had their first turns.
+    """
+    token = _OVER_THE_ATLAS.set(True)
+    try:
+        yield
+    finally:
+        _OVER_THE_ATLAS.reset(token)
 
 
 def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count_strata=True,
@@ -224,7 +249,7 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
         degenerate = [i for i, face in enumerate(all_faces) if face and not nondegenerate(face)]
         plans = repair_operation("orbit_plan", orbits=classified["orbits"], faces=all_faces, degenerate=degenerate,
                                  count_strata=count_strata, all_subfaces=refines or certify_subfaces)
-        point_orbits = []
+        point_orbits, curves = [], False
         for source, orbit, plan in zip(orbit_rows, classified["orbits"], plans):
             ci = source["chart"]
             cone = cones[ci]
@@ -267,8 +292,11 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
                     alternative = nonisolated_face({exponents[j]: poly[exponents[j]] for j in face})
                     if alternative is not None:
                         return {"alternative": alternative}
-                raise GiveUp("The strict transform fails normal crossings on a positive-dimensional locus "
-                             f"in chart N{ci+1}. Its dimension on this orbit is {result['dimension']}.")
+                if count_strata or deadline is None or not _OVER_THE_ATLAS.get():
+                    raise GiveUp("The strict transform fails normal crossings on a positive-dimensional locus "
+                                 f"in chart N{ci+1}. Its dimension on this orbit is {result['dimension']}.")
+                curves = True
+                continue
             singular = kernel.exprs(free, result["ideal"])
             isolated = result["kind"] == "points"
             if count_strata:
@@ -287,51 +315,162 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
 
         # A later orbit can have a whole curve of defects, which isolated
         # point blowups cannot repair. Classify the complete fan first.
-        if point_orbits and before_points is not None:
+        if (point_orbits or curves) and before_points is not None:
             alternative = before_points()
             if alternative is not None:
                 return {"alternative": alternative}
-        for source, orbit, free, singular in point_orbits:
-            ci = source["chart"]
-            cone, index = cones[ci], ci + 1
-            components = [(label(cone[i]), *data[label(cone[i])], (coords[i],)) for i in orbit["exceptional_axes"]]
-            components.extend((part.label, part.weight, 1, (part.strict(cone),)) for part in parts)
-            # Each component over Q of the set of singular points is a problem of
-            # its own: the blowups made over one do not touch the others.
-            for points in _point_components(free, _radical_points(free, singular)):
-                orbit_ideal = tuple(coords[i] for i in orbit["fixed"])
-                parent_ideal = (*orbit_ideal, *points)
-                count = _point_count(free, points)
-                space, relation = _rational(coords, free, points, count)
-                fibre = (*orbit_ideal, *relation[1:]) if relation else parent_ideal
-                local_data, local_strata, charts, centres = acampo_over(
-                    space, components, fibre, ambient=relation[:1], dimension=n, deadline=deadline,
-                    count_strata=count_strata)
-                name = f"P{len(repairs) + 1}"
+        if curves:
+            # A curve of singular points lies in the fibre itself: no blowup
+            # over a point of an orbit repairs it.
+            return {"data": data, "strata": strata_totals(contributions),
+                    "repairs": _atlas_repairs(coords, rays, cones, parts, data, label, deadline)}
+        # A curve of singular points of the strict transform can cross the
+        # fibre at one of these points. The blowups over the point alone are
+        # still tried first, as at an isolated point, but with half of the
+        # time: when they give up, the blowups start again from the whole
+        # atlas, where the curve itself is a centre. Whether a curve
+        # crosses is asked with a tenth of the time, and an answer that
+        # takes longer leaves the point blowups all of it, as before.
+        from time import monotonic
+        crossed, limit = False, deadline
+        if not count_strata and point_orbits and deadline is not None:
+            from .centres import isolated_points
+            try:
+                crossed = not all(
+                    isolated_points(coords, support.strict(cones[source["chart"]]),
+                                    (*(coords[i] for i in orbit["fixed"]), *singular),
+                                    monotonic() + (deadline - monotonic()) / 10)
+                    for source, orbit, free, singular in point_orbits)
+            except GiveUp:
+                pass
+            if crossed:
+                limit = monotonic() + (deadline - monotonic()) / 2
+        try:
+            for source, orbit, free, singular in point_orbits:
+                ci = source["chart"]
+                cone, index = cones[ci], ci + 1
+                components = [(label(cone[i]), *data[label(cone[i])], (coords[i],))
+                              for i in orbit["exceptional_axes"]]
+                components.extend((part.label, part.weight, 1, (part.strict(cone),)) for part in parts)
+                # Each component over Q of the set of singular points is a problem of
+                # its own: the blowups made over one do not touch the others.
+                for points in _point_components(free, _radical_points(free, singular)):
+                    orbit_ideal = tuple(coords[i] for i in orbit["fixed"])
+                    parent_ideal = (*orbit_ideal, *points)
+                    count = _point_count(free, points)
+                    space, relation = _rational(coords, free, points, count)
+                    fibre = (*orbit_ideal, *relation[1:]) if relation else parent_ideal
+                    local_data, local_strata, charts, centres = acampo_over(
+                        space, components, fibre, ambient=relation[:1], dimension=n, deadline=limit,
+                        count_strata=count_strata)
+                    name = f"P{len(repairs) + 1}"
 
-                def rename(text, name=name):
-                    return f"{name}.{text}" if text.startswith("B") else text
+                    def rename(text, name=name):
+                        return f"{name}.{text}" if text.startswith("B") else text
 
-                for text, numbers in local_data.items():
-                    if data.setdefault(rename(text), numbers) != numbers:
-                        raise GiveUp("A component has two sets of numerical data.")
-                for key, chi in local_strata.items():
-                    add(frozenset(map(rename, key)), chi)
-                repairs.append({
-                    "id": name, "chart": f"N{index}", "orbit_rays": [rays[r] for r in source["rays"]],
-                    "points": count,
-                    "ideal": [_text(e) for e in parent_ideal],
-                    "blowups": [{**centre, "id": rename(centre["id"]),
-                                 "components": [rename(c) for c in centre["components"]]} for centre in centres],
-                    "charts": [replace(c, components=tuple((rename(label), m, nu, ideal)
-                                                          for label, m, nu, ideal in c.components))
-                               for c in charts],
-                })
+                    for text, numbers in local_data.items():
+                        if data.setdefault(rename(text), numbers) != numbers:
+                            raise GiveUp("A component has two sets of numerical data.")
+                    for key, chi in local_strata.items():
+                        add(frozenset(map(rename, key)), chi)
+                    repairs.append({
+                        "id": name, "chart": f"N{index}", "orbit_rays": [rays[r] for r in source["rays"]],
+                        "points": count,
+                        "ideal": [_text(e) for e in parent_ideal],
+                        "blowups": [{**centre, "id": rename(centre["id"]),
+                                     "components": [rename(c) for c in centre["components"]]} for centre in centres],
+                        "charts": [replace(c, components=tuple((rename(label), m, nu, ideal)
+                                                              for label, m, nu, ideal in c.components))
+                                   for c in charts],
+                    })
+        except GiveUp:
+            if not crossed or monotonic() > deadline:
+                raise
+            # Without strata the point blowups have added nothing to the data.
+            repairs = _atlas_repairs(coords, rays, cones, parts, data, label, deadline)
     except GiveUp as error:
         if diagnostics is not None:
             diagnostics.setdefault("point_repair", str(error))
         return None
     return {"data": data, "strata": strata_totals(contributions), "repairs": repairs}
+
+
+def atlas_blowups(charts, dimension, deadline=None):
+    """Blow up over a whole atlas until the divisor has normal crossings over the fibre.
+
+    `charts` are the charts of a toric modification, each with the region
+    that it owns and the fibre over the origin. Where normal crossings fail
+    along a curve the centres are curves, and a curve can cross several of
+    the charts: the blowups of local_blowups.acampo_over therefore start
+    from all of them, with the centres of maximal order first. A chart that
+    is blown up stays for its points off the centres, which are removed
+    from it, and the charts of the blowups own the points over them.
+
+    Returns the centres removed from each chart and the charts over them,
+    both by the position of the chart, and the centres blown up. The
+    coordinates of a chart over the k-th one are those that it had there.
+    """
+    union = {}
+    for chart in charts:
+        for row in chart.components:
+            union.setdefault(row[0], row)
+    start = [replace(chart, history=((0, k),)) for k, chart in enumerate(charts)]
+    _, _, final, centres = acampo_over(charts[0].variables, list(union.values()), (), dimension=dimension,
+                                       deadline=deadline, rules=("order", "complete"), count_strata=False,
+                                       charts=start)
+    roots, patches = {}, {}
+    for chart in final:
+        k = chart.history[0][1]
+        if len(chart.history) == 1:
+            roots[k] = chart
+        else:
+            # Its fibre is the one over the origin, which the map to the
+            # original coordinates defines: only its region is its own.
+            patches.setdefault(k, []).append(replace(chart, fibre=()))
+    # A chart that left the run owns no point over the origin off its
+    # centres: all that it owned there is removed from it.
+    removed = {k: roots[k].removed if k in roots else ((*charts[k].fibre, *charts[k].region),)
+               for k in sorted({*patches, *(k for k, chart in roots.items() if chart.removed)})}
+    return removed, patches, centres
+
+
+def _atlas_repairs(coords, rays, cones, parts, data, label, deadline):
+    """The blowups over the whole toric atlas, as repairs of its charts.
+
+    Every centre removed from a chart of the fan is a repair of that chart,
+    and the first one carries the charts over it.
+    """
+    from .atlas import _fan_region
+    from .local_blowups import Chart
+    n = len(coords)
+    charts, earlier = [], []
+    for cone in cones:
+        components = [(label(ray), *data[label(ray)], (coords[i],)) for i, ray in enumerate(cone) if ray >= n]
+        for part in parts:
+            strict = part.strict(cone)
+            if not strict.is_number:
+                components.append((part.label, part.weight, 1, (strict,)))
+        fibre = tuple(_polynomial({tuple(rays[r][j] for r in cone): 1}, coords) for j in range(n))
+        charts.append(Chart(coords, (), tuple(components), fibre, _fan_region(coords, cone, earlier),
+                            tuple((u.name, u) for u in coords), ()))
+        earlier.append(frozenset(cone))
+    removed, patches, centres = atlas_blowups(charts, n, deadline)
+
+    def rename(text):
+        return f"P1.{text}" if text.startswith("B") else text
+
+    blowups = [{**centre, "id": rename(centre["id"]), "components": [rename(c) for c in centre["components"]]}
+               for centre in centres]
+    repairs = []
+    for ci, holes in removed.items():
+        for k, centre in enumerate(holes):
+            own = [] if k else [replace(chart, components=tuple((rename(name), m, nu, ideal)
+                                                                 for name, m, nu, ideal in chart.components))
+                                for chart in patches.get(ci, ())]
+            repairs.append({"id": f"P{len(repairs) + 1}", "chart": f"N{ci + 1}", "orbit_rays": [], "points": 0,
+                            "ideal": [_text(g) for g in centre], "blowups": [] if repairs else blowups,
+                            "charts": own})
+    return repairs
 
 
 def _chart_polynomial(text, variables):

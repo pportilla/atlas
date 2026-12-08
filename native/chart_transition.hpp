@@ -33,7 +33,9 @@ bool open_immersion(const Basis &map, size_t width, const Basis &pivots);
 
 // The coordinates G(F(u)) of the composition of a polynomial map F in
 // `width` variables with the fractions G on its target, each reduced to
-// lowest terms with a lex-monic denominator. nullopt when a composed
-// denominator vanishes identically or FLINT declines the composition.
+// lowest terms with a lex-monic denominator. G may have any number of
+// fractions, each in the map.size() target coordinates. nullopt when a
+// composed denominator vanishes identically or FLINT declines the
+// composition.
 std::optional<Fractions> compose(const Fractions &inverse, const Basis &map, size_t width);
 } // namespace atlas::transition

@@ -115,7 +115,11 @@ class DualComplexAfterBlowups(unittest.TestCase):
 
     def test_incident_edges_and_faces_follow_each_conjugate_component(self):
         from itertools import combinations
-        for text, degree in (("(x+y)^2+z^3+x^3", 3), ("(x*y-z^2)^2+x^5+y^5", 10)):
+        # The sextic glues charts with ambient equations to ordinary charts over
+        # a field extension: composite maps, cancellation and pole certificates.
+        sextic = ("x^6-2*x^3*y^3+y^6-2*x^4*y-2*x*y^4-8*x^2*y^2*z-2*x^3*z^2-2*y^3*z^2+x^2*y^2"
+                  "-2*x*y*z^2+z^4")
+        for text, degree in (("(x+y)^2+z^3+x^3", 3), ("(x*y-z^2)^2+x^5+y^5", 10), (sextic, 5)):
             with self.subTest(text=text):
                 result = resolve({"polynomial": text, "variables": NAMES, "mode": "embedded"})
                 dual = result["dual_complex"]

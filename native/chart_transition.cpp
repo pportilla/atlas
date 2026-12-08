@@ -78,15 +78,35 @@ void compose_into(fmpq_mpoly_t out, const fmpq_mpoly_t f, fmpq_mpoly_struct *con
     fmpq_mpoly_degrees_fmpz(entries.data(), f, from);
     std::vector<mpz_class> exponents(n), image_degrees(n);
     std::vector<slong> lengths(n);
+    // The target variables that occur in the images used, and a bound for
+    // the total degree of every term of the composition.
+    const slong targets = fmpq_mpoly_ctx_nvars(to);
+    std::vector<bool> occurs(targets);
+    std::vector<Z> image_powers(targets);
+    std::vector<fmpz *> image_entries;
+    for (auto &d : image_powers)
+        image_entries.push_back(&d.v);
+    mpz_class whole = 0;
     for (slong j = 0; j < n; ++j) {
         fmpz_get_mpz(exponents[j].get_mpz_t(), &degrees[j].v);
         lengths[j] = fmpq_mpoly_length(images[j], to);
         if (lengths[j] > 1)
             image_degrees[j] = total_degree(images[j], to);
+        if (exponents[j] == 0)
+            continue;
+        whole += exponents[j] * total_degree(images[j], to);
+        fmpq_mpoly_degrees_fmpz(image_entries.data(), images[j], to);
+        for (slong k = 0; k < targets; ++k)
+            occurs[k] = occurs[k] || fmpz_sgn(image_entries[k]) > 0;
     }
-    // Each term of f contributes at most one such product.
-    const double growth = log_terms(exponents, lengths, image_degrees, fmpq_mpoly_ctx_nvars(to));
-    if (growth > 0 && growth + std::log(double(std::max<slong>(1, fmpq_mpoly_length(f, from)))) > TERM_LIMIT)
+    // Each term of f contributes at most one such product, and all terms of
+    // the result are monomials of degree at most `whole` in the variables
+    // that occur.
+    const double growth = log_terms(exponents, lengths, image_degrees, targets);
+    const double used = double(std::count(occurs.begin(), occurs.end(), true));
+    const double union_bound = whole.get_d() < 1e15 ? log_binomial(whole.get_d() + used, used) : INFINITY;
+    if (growth > 0 &&
+        std::min(growth + std::log(double(std::max<slong>(1, fmpq_mpoly_length(f, from)))), union_bound) > TERM_LIMIT)
         throw Limit("A chart composition would have too many terms.");
     if (!fmpq_mpoly_compose_fmpq_mpoly(out, f, images, from, to))
         throw Limit("A chart composition exceeds FLINT's limits.");
@@ -272,7 +292,7 @@ bool open_immersion(const Basis &map, size_t width, const Basis &pivots) {
 }
 
 std::optional<Fractions> compose(const Fractions &inverse, const Basis &map, size_t width) {
-    if (!width || inverse.size() != map.size())
+    if (!width || map.empty())
         return std::nullopt;
     SparseFlintRing chart(width), base(map.size());
     const Values images(map, chart);

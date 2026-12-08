@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <tuple>
 
 namespace {
 using namespace atlas::local;
@@ -164,11 +165,63 @@ bool explicit_chart(const Chart &c) {
     return pivots && transition::open_immersion(c.projections, c.width, *pivots);
 }
 
+// The map of a chart on its own coordinates when, over its coefficient field,
+// it is an ordinary chart (explicit_chart). A chart with a parameter theta
+// qualifies when it is the base change of an ordinary chart over QQ: theta
+// occurs in no projection and in no exceptional pivot, and the ambient ideal
+// is the irreducible relation of theta alone. Its coordinate ring is then the
+// polynomial ring over QQ(theta) in the other coordinates, and base change
+// keeps an open immersion, its inverse and reduced fractions: a gcd over QQ
+// is the gcd over any extension field.
+std::optional<Basis> rational_projections(const Chart &c) {
+    if (c.theta < 0)
+        return explicit_chart(c) ? std::optional<Basis>(c.projections) : std::nullopt;
+    const size_t t = c.theta;
+    auto only_theta = [&](const Polynomial &f) {
+        return std::all_of(f.begin(), f.end(), [&](const auto &term) {
+            for (size_t k = 0; k < term.first.size(); ++k)
+                if (k != t && term.first[k] != 0)
+                    return false;
+            return true;
+        });
+    };
+    auto free = [&](const Polynomial &f) {
+        return std::all_of(f.begin(), f.end(), [&](const auto &term) { return term.first[t] == 0; });
+    };
+    if (c.width < 2 || c.ambient.size() != 1 || !only_theta(c.ambient.front()) || c.projections.size() + 1 != c.width ||
+        !std::all_of(c.projections.begin(), c.projections.end(), free))
+        return std::nullopt;
+    const auto pivots = exceptional_pivots(c);
+    if (!pivots || !std::all_of(pivots->begin(), pivots->end(), free))
+        return std::nullopt;
+    auto drop = [&](const Polynomial &f) {
+        Polynomial out;
+        for (const auto &[p, coefficient] : f) {
+            Powers q;
+            for (size_t k = 0; k < p.size(); ++k)
+                if (k != t)
+                    q.push_back(p[k]);
+            out.emplace(std::move(q), coefficient);
+        }
+        return out;
+    };
+    Basis projections, own;
+    for (const auto &f : c.projections)
+        projections.push_back(drop(f));
+    for (const auto &f : *pivots)
+        own.push_back(drop(f));
+    if (!transition::open_immersion(projections, c.width - 1, own))
+        return std::nullopt;
+    return projections;
+}
+
 // The coordinates of chart b as reduced fractions on chart a, given the
-// inverse of the map of b. Both charts name the same base coordinates.
+// inverse of the map of b on its own coordinates (rational_projections). Both
+// charts name the same base coordinates; chart a may have ambient equations.
+// The parameter of b is the common coefficient parameter, that of a.
 std::optional<transition::Fractions> explicit_transition(const Chart &a, const Chart &b,
                                                          const transition::Fractions &inverse) {
-    if (a.names.size() != a.width || b.names.size() != a.names.size())
+    if (a.projections.size() != a.names.size() || b.names.size() != a.names.size() || (b.theta >= 0 && a.theta < 0))
         return std::nullopt;
     Basis images;
     for (const auto &name : b.names) {
@@ -178,12 +231,101 @@ std::optional<transition::Fractions> explicit_transition(const Chart &a, const C
         images.push_back(a.projections[at - a.names.begin()]);
     }
     try {
-        return transition::compose(inverse, images, a.width);
+        auto composed = transition::compose(inverse, images, a.width);
+        if (composed && b.theta >= 0)
+            composed->insert(composed->begin() + b.theta, {axis(a.theta, a.width), unit(a.width)});
+        return composed;
     } catch (const atlas::Expired &) {
         throw;
     } catch (const std::exception &) {
         return std::nullopt;
     }
+}
+
+// The coordinates of a chart with ambient equations as fractions in the base
+// coordinates, when its map to the base is birational. A row d(X) u_k - n(X)
+// of the graph ideal I + (X - F(u)), in an order that eliminates the other
+// coordinates and then compares the degree in u_k, gives u_k = n/d on the
+// chart. When no nonzero relation among the base coordinates alone remains
+// (the map is dominant), d is nonzero on the chart, which is irreducible.
+// A parameter theta may occur only in its minimal polynomial, as for
+// rational_projections: the fractions then lie over QQ, and theta is left
+// out of them. nullopt otherwise.
+std::optional<transition::Fractions> birational_inverse(const Chart &c) {
+    const size_t base = c.projections.size();
+    if (c.ambient.empty() || !base || base != c.names.size())
+        return std::nullopt;
+    const bool parameter = c.theta >= 0;
+    auto degree_in = [](const Polynomial &f, size_t k) {
+        mpz_class out = 0;
+        for (const auto &term : f)
+            out = std::max(out, mpz_class(term.first[k]));
+        return out;
+    };
+    auto only_theta = [&](const Polynomial &f) {
+        return std::all_of(f.begin(), f.end(), [&](const auto &term) {
+            for (size_t k = 0; k < term.first.size(); ++k)
+                if (static_cast<int>(k) != c.theta && term.first[k] != 0)
+                    return false;
+            return true;
+        });
+    };
+    auto free = [&](const Polynomial &f) { return !parameter || degree_in(f, c.theta) == 0; };
+    Basis ambient;
+    size_t minimal = 0;
+    for (const auto &f : c.ambient) {
+        if (parameter && !f.empty() && only_theta(f)) {
+            ++minimal;
+            continue;
+        }
+        if (!free(f))
+            return std::nullopt;
+        ambient.push_back(f);
+    }
+    if ((parameter && minimal != 1) || !std::all_of(c.projections.begin(), c.projections.end(), free))
+        return std::nullopt;
+    Axes own;
+    for (size_t k = 0; k < c.width; ++k)
+        if (static_cast<int>(k) != c.theta)
+            own.push_back(k);
+    const size_t m = own.size(), width = m + base;
+    transition::Fractions result;
+    for (size_t k = 0; k < m; ++k) {
+        // The other coordinates first, then u_k, then the base coordinates.
+        Axes into(c.width, 0);
+        size_t next = 0;
+        for (size_t j = 0; j < m; ++j)
+            if (j != k)
+                into[own[j]] = next++;
+        into[own[k]] = m - 1;
+        Basis graph;
+        for (const auto &f : ambient)
+            graph.push_back(mapped(f, into, width));
+        for (size_t i = 0; i < base; ++i)
+            graph.push_back(difference(axis(m + i, width), mapped(c.projections[i], into, width)));
+        std::optional<std::pair<Polynomial, Polynomial>> best;
+        for (const auto &f : primary::eliminate_block(graph, width, m - 1)) {
+            const auto degree = degree_in(f, m - 1);
+            if (degree == 0)
+                return std::nullopt;
+            if (degree != 1)
+                continue;
+            Polynomial n, d;
+            for (const auto &[p, coefficient] : f) {
+                Powers x(p.begin() + m, p.end());
+                if (p[m - 1] == 1)
+                    d.emplace(std::move(x), coefficient);
+                else
+                    n.emplace(std::move(x), -coefficient);
+            }
+            if (!best || n.size() + d.size() < best->first.size() + best->second.size())
+                best.emplace(std::move(n), std::move(d));
+        }
+        if (!best)
+            return std::nullopt;
+        result.push_back(std::move(*best));
+    }
+    return result;
 }
 
 template <class Visit> void subsets(const Names &keys, size_t size, Visit visit) {
@@ -232,6 +374,15 @@ struct Driver {
     // as reduced fractions on chart i.
     std::map<unsigned, std::optional<transition::Fractions>> inverses;
     std::map<Pair, std::optional<transition::Fractions>> explicit_maps;
+    // Charts with ambient equations: their birational inverse and, for an
+    // ordered pair (i, j) with chart i factorial, the coordinates of chart j
+    // as reduced fractions on chart i (composite_map).
+    std::map<unsigned, std::optional<transition::Fractions>> birational_inverses;
+    std::map<Pair, std::optional<transition::Fractions>> composite_maps;
+    // For (from, to, k, s, d): the overlap map of coordinate k of chart `to`
+    // alone over chart `from`, from its fraction with denominator d, the
+    // closed graph saturated by s (coordinate_at).
+    std::map<std::tuple<unsigned, unsigned, size_t, Polynomial, Polynomial>, V> coordinate_maps;
     // For one piece: whether the transition to a chart is regular there.
     using Regular = std::map<unsigned, bool>;
     Driver(const V &q, Callback cb)
@@ -433,22 +584,45 @@ struct Driver {
         if (it == inverses.end()) {
             std::optional<transition::Fractions> value;
             const auto &c = charts[i];
-            if (c.parent < 0 && c.names.size() == c.width && explicit_chart(c))
-                value = transition::inverse(c.projections, c.width);
+            if (c.parent < 0) {
+                const auto projections = rational_projections(c);
+                if (projections && c.names.size() == projections->size())
+                    value = transition::inverse(*projections, projections->size());
+            }
             it = inverses.emplace(i, std::move(value)).first;
         }
         return it->second ? &*it->second : nullptr;
     }
-    // G_j(F_i(u)) for birational chart maps F_i, F_j of the same base.
+    // G_j(F_i(u)) for birational chart maps F_i, F_j of the same base: it
+    // needs the inverse of chart j only, and chart i may have ambient equations.
     const transition::Fractions *explicit_map(unsigned i, unsigned j) {
         const Pair key{i, j};
         auto it = explicit_maps.find(key);
         if (it == explicit_maps.end()) {
             std::optional<transition::Fractions> value;
             const auto *target = inverse(j);
-            if (target && inverse(i))
+            if (target && charts[i].parent < 0)
                 value = explicit_transition(charts[i], charts[j], *target);
             it = explicit_maps.emplace(key, std::move(value)).first;
+        }
+        return it->second ? &*it->second : nullptr;
+    }
+    // The coordinates of chart j, which has ambient equations, as reduced
+    // fractions on chart i, which has an inverse and so is factorial: the
+    // birational inverse of chart j composed with the map of chart i.
+    const transition::Fractions *composite_map(unsigned i, unsigned j) {
+        const Pair key{i, j};
+        auto it = composite_maps.find(key);
+        if (it == composite_maps.end()) {
+            std::optional<transition::Fractions> value;
+            if (inverse(i) && charts[j].parent < 0) {
+                auto found = birational_inverses.find(j);
+                if (found == birational_inverses.end())
+                    found = birational_inverses.emplace(j, birational_inverse(charts[j])).first;
+                if (found->second)
+                    value = explicit_transition(charts[i], charts[j], *found->second);
+            }
+            it = composite_maps.emplace(key, std::move(value)).first;
         }
         return it->second ? &*it->second : nullptr;
     }
@@ -534,22 +708,263 @@ struct Driver {
                 return vanishes(i, j, p.second, r.second) ? 1 : 0;
             }
         }
+        // The decisions of primary::generic_overlap, with each direction of
+        // the transition taken from fractions_at: the coordinates of chart i
+        // at the generic point of r, and those of chart j at that of p.
         const Pair key{j, i};
+        auto onto_i = fractions_at(j, i, r.second, key, 0);
+        if (!onto_i)
+            return 0;
+        auto onto_j = fractions_at(i, j, p.second, key, 1);
+        if (!onto_j)
+            return 0;
+        // Both maps exist on ambient neighbourhoods of the respective generic
+        // points. Mutual ideal containment identifies those points.
+        const auto &left = b.quotient(r.second);
+        const auto &right = a.quotient(p.second);
+        for (const auto &f : p.second)
+            if (!primary::vanishes_under_map(f, *onto_i, left, b.width))
+                return -1;
+        for (const auto &f : r.second)
+            if (!primary::vanishes_under_map(f, *onto_j, right, a.width))
+                return -1;
+        for (const auto &hole : b.holes)
+            if (b.contains(r.second, hole))
+                return 0;
+        for (const auto &hole : a.holes)
+            if (std::all_of(hole.begin(), hole.end(), [&](const auto &f) {
+                    return primary::vanishes_under_map(f, *onto_i, left, b.width);
+                }))
+                return 0;
+        return 1;
+    }
+    // A fraction n/d on chart `from` with common coordinate factors removed,
+    // for the generic point of `prime`, on a chart whose ambient ideal is one
+    // equation f free of theta (with the minimal polynomial of theta), for n
+    // and d free of theta. For a coordinate x with n and d in (f, x), the
+    // restrictions to x = 0 are multiples a*f|x=0 and b*f|x=0, and
+    // n = x*n' + a*f, d = x*d' + b*f give n/d = n'/d' on the chart, a domain.
+    // By Krull's intersection theorem x divides d only finitely often; a cap
+    // on the steps bounds the work. Division stops once the numerator or the
+    // denominator lies outside the prime; nullopt when the chart or the
+    // fraction has another form.
+    std::optional<std::pair<Polynomial, Polynomial>> cancelled(unsigned from, Polynomial n, Polynomial d,
+                                                               const Basis &prime) {
+        auto &c = charts[from];
+        auto free = [&](const Polynomial &f) {
+            return c.theta < 0 ||
+                   std::all_of(f.begin(), f.end(), [&](const auto &term) { return term.first[c.theta] == 0; });
+        };
+        const Polynomial *equation = nullptr;
+        for (const auto &f : c.ambient) {
+            if (free(f)) {
+                if (equation)
+                    return std::nullopt;
+                equation = &f;
+            } else if (std::any_of(f.begin(), f.end(), [&](const auto &term) {
+                           for (size_t k = 0; k < term.first.size(); ++k)
+                               if (static_cast<int>(k) != c.theta && term.first[k] != 0)
+                                   return true;
+                           return false;
+                       })) {
+                return std::nullopt;
+            }
+        }
+        if (!equation || !free(n) || !free(d))
+            return std::nullopt;
+        auto at_zero = [](const Polynomial &f, size_t x) {
+            Polynomial out;
+            for (const auto &[p, coefficient] : f)
+                if (p[x] == 0)
+                    out.emplace(p, coefficient);
+            return out;
+        };
+        auto lowered = [](const Polynomial &f, size_t x) {
+            Polynomial out;
+            for (const auto &[p, coefficient] : f) {
+                if (p[x] == 0)
+                    throw std::logic_error("An inexact coordinate quotient.");
+                Powers q = p;
+                q[x] -= 1;
+                out.emplace(std::move(q), coefficient);
+            }
+            return out;
+        };
+        // Coordinates in the prime first: they decide regularity. The others
+        // only shorten the fraction, and are units at the point.
+        std::vector<size_t> parameters, others;
+        for (size_t x = 0; x < c.width; ++x)
+            if (static_cast<int>(x) != c.theta && !at_zero(*equation, x).empty())
+                (c.contains(prime, {axis(x, c.width)}) ? parameters : others).push_back(x);
+        parameters.insert(parameters.end(), others.begin(), others.end());
+        for (int step = 0; step < 64; ++step) {
+            if (!c.contains(prime, {d}) || !c.contains(prime, {n}))
+                break;
+            bool divided = false;
+            for (auto x : parameters) {
+                const auto base = at_zero(*equation, x);
+                auto a = primary::divides(at_zero(n, x), base, c.width);
+                if (!a)
+                    continue;
+                auto b = primary::divides(at_zero(d, x), base, c.width);
+                if (!b)
+                    continue;
+                n = lowered(difference(n, primary::multiply(*a, *equation)), x);
+                d = lowered(difference(d, primary::multiply(*b, *equation)), x);
+                divided = true;
+                break;
+            }
+            if (!divided)
+                break;
+        }
+        return std::make_pair(std::move(n), std::move(d));
+    }
+    // Whether a fraction n/d on chart `from`, a domain, has a pole at the
+    // generic point of `prime`, shown by n lying outside the radical of d in
+    // the local ring there: then n is not d times a regular function. Factors
+    // outside the prime are units there, so with d_P and n_P the products of
+    // the factors of d and n in the prime, that is (I + (d_P)) : n_P^infinity
+    // lying in the prime. false when it does not.
+    bool pole(unsigned from, const Polynomial &n, const Polynomial &d, const Basis &prime) {
+        auto &c = charts[from];
+        auto inside = [&](const Polynomial &f) {
+            Polynomial out = unit(c.width);
+            for (const auto &[g, multiplicity] : primary::factors(f, c.width))
+                if (!(g.size() == 1 && g.begin()->first == Powers(c.width)) && c.contains(prime, {g}))
+                    out = primary::multiply(out, g);
+            return out;
+        };
+        const auto rows = primary::saturate_grevlex(append(c.ambient, {inside(d)}), inside(n), c.width);
+        return c.contains(prime, rows);
+    }
+    // The polynomial s by which the closed graph of a coordinate with
+    // denominator d (coordinate_at) is saturated at the generic point of
+    // `prime`. Saturating by any s nonzero on the chart keeps only
+    // true relations g*t - h (g*n = h*d). If g*n = h*d with g outside the
+    // prime, the row e*g*t - e*h remains, with e outside the prime, as soon
+    // as e*s^k lies in I + (d): when (I + (d)) : s^infinity is not contained
+    // in the prime. The coordinates lying in the prime give such an s far
+    // more often than d itself, at a fraction of the cost, since exceptional
+    // divisors are coordinate hyperplanes of most charts. Otherwise s = d.
+    Polynomial saturator(unsigned from, const Polynomial &d, const Basis &prime) {
+        auto &c = charts[from];
+        Polynomial s = unit(c.width);
+        for (size_t k = 0; k < c.width; ++k) {
+            const auto x = axis(k, c.width);
+            if (static_cast<int>(k) != c.theta && c.contains(prime, {x}))
+                s = primary::multiply(s, x);
+        }
+        if (s == unit(c.width) || c.contains(c.ambient, {s}))
+            return d;
+        const auto colon = primary::saturate_grevlex(append(c.ambient, {d}), s, c.width);
+        if (std::all_of(colon.begin(), colon.end(), [&](const auto &f) { return c.contains(prime, {f}); }))
+            return d;
+        return s;
+    }
+    // Coordinate k of chart `to` at the generic point of `prime` on chart
+    // `from`, which has ambient equations I, given a fraction n/d for it. The
+    // closed graph (I + (d*t - n)) : s^infty of that coordinate over the
+    // chart (saturator) lies in width+1 variables, and its rows of t-degree at
+    // most one give every denominator possible at the point
+    // (primary::overlap_map), as the closed overlap of the two charts would,
+    // in far fewer variables. With s = d it is the kernel of t -> n/d, the
+    // same for every fraction of the coordinate.
+    std::optional<primary::FractionMap> coordinate_at(unsigned from, unsigned to, size_t k, const Polynomial &n,
+                                                      const Polynomial &d, const Basis &prime) {
+        const auto s = saturator(from, d, prime);
+        const auto key = std::make_tuple(from, to, k, s, d);
+        auto found = coordinate_maps.find(key);
+        const auto &c = charts[from];
+        if (found == coordinate_maps.end()) {
+            const auto own = interval(0, c.width);
+            const size_t width = c.width + 1;
+            Basis graph;
+            for (const auto &f : c.ambient)
+                graph.push_back(mapped(f, own, width));
+            graph.push_back(difference(primary::multiply(mapped(d, own, width), axis(c.width, width)),
+                                       mapped(n, own, width)));
+            const auto closed = primary::saturate_grevlex(graph, mapped(s, own, width), width);
+            found = coordinate_maps.emplace(key, primary::overlap_map(closed, c.width, 1, false)).first;
+        }
+        return primary::regular_overlap_map(found->second, charts[from].quotient(prime).basis(), c.width, 1);
+    }
+    // The coordinates of chart `to` as fractions at the generic point of
+    // `prime` on chart `from`, or nullopt where the transition is not regular
+    // there. The explicit transition, or on a factorial chart the composite
+    // with the birational inverse of `to`, is used where it applies. On a
+    // chart with an inverse the coordinate ring is factorial and the reduced
+    // denominator generates the ideal of denominators, so there its answer is
+    // final. On a chart with ambient equations a coordinate whose denominator
+    // vanishes at the point is decided by cancellation, a pole, or else its
+    // own closed graph. Otherwise this direction of the closed overlap of the
+    // two charts gives the whole ideal of denominators. The overlap and each
+    // of its directions are prepared once, when first needed: one direction
+    // can be far harder to prepare than the other.
+    std::optional<primary::FractionMap> fractions_at(unsigned from, unsigned to, const Basis &prime, const Pair &key,
+                                                     int direction) {
+        if (const auto *map = explicit_map(from, to)) {
+            if (regular(from, prime, *map))
+                return *map;
+            if (inverse(from))
+                return std::nullopt;
+            // A chart with ambient equations: each coordinate whose reduced
+            // denominator vanishes at the point has its whole ideal of
+            // denominators from its own closed graph.
+            auto result = *map;
+            for (size_t k = 0; k < result.size(); ++k) {
+                const auto &d = result[k].second;
+                if (d.size() == 1 && d.begin()->first == Powers(charts[from].width))
+                    continue;
+                if (!charts[from].contains(prime, {d}))
+                    continue;
+                // In the local ring at the prime, a domain, n = d*g would put
+                // n in the prime: a numerator outside it over a denominator
+                // inside it is a pole.
+                if (!charts[from].contains(prime, {result[k].first}))
+                    return std::nullopt;
+                auto fraction_k = result[k];
+                if (auto simpler = cancelled(from, result[k].first, d, prime)) {
+                    if (!charts[from].contains(prime, {simpler->second})) {
+                        result[k] = std::move(*simpler);
+                        continue;
+                    }
+                    if (!charts[from].contains(prime, {simpler->first}))
+                        return std::nullopt;
+                    fraction_k = std::move(*simpler);
+                }
+                if (pole(from, result[k].first, d, prime))
+                    return std::nullopt;
+                auto fraction = coordinate_at(from, to, k, fraction_k.first, fraction_k.second, prime);
+                if (!fraction)
+                    return std::nullopt;
+                result[k] = std::move(fraction->front());
+            }
+            return result;
+        }
+        // On a factorial chart the reduced fractions of the composite map
+        // decide regularity at the point, as the closed overlap would.
+        if (const auto *map = composite_map(from, to)) {
+            if (regular(from, prime, *map))
+                return *map;
+            return std::nullopt;
+        }
         auto found = diagonals.find(key);
         if (found == diagonals.end()) {
             V q;
-            q["j"] = i;
-            auto diagonal = call("overlap", j, q);
-            diagonal["left_width"] = b.width;
-            diagonal["right_width"] = a.width;
-            diagonal["maps"] = primary::prepare_overlap(diagonal);
-            diagonal.removeMember("graph");
+            q["j"] = key.second;
+            auto diagonal = call("overlap", key.first, q);
+            diagonal["maps"] = array();
+            diagonal["maps"].append(V());
+            diagonal["maps"].append(V());
             found = diagonals.emplace(key, std::move(diagonal)).first;
         }
-        auto &request = found->second;
-        request["left_prime"] = rows(r.second);
-        request["right_prime"] = rows(p.second);
-        return primary::generic_overlap(request);
+        auto &overlap = found->second;
+        const size_t left = charts[key.first].width, right = charts[key.second].width;
+        auto &map = overlap["maps"][direction];
+        if (map.isNull())
+            map = primary::overlap_map(parse(overlap["graph"], left + right), left, right, direction != 0);
+        return primary::regular_overlap_map(map, charts[from].quotient(prime).basis(), charts[from].width,
+                                            charts[to].width);
     }
     // Keep input/first-representative order even when union roots change.
     std::vector<std::vector<size_t>> group_indices(const std::vector<Piece> &pieces) {

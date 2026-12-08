@@ -18,6 +18,14 @@ origin when all charts pass over the origin fibre.
 
 This engine needs no hypothesis on the Newton polyhedron. It is used when
 the engines that read a resolution off the polyhedron give no answer.
+
+Along a curve of singular points the rules started at the origin can meet
+loci that cost far more than the germ deserves. For a surface, when each
+rule has had its first turn without an answer, the same rules are tried
+once over the whole atlas of a regular Newton modification of the germ
+(engine/newton_repair.py, `blowups_over_the_atlas`), where the modification
+has already simplified the singular locus. The record is then the one of
+the Newton method, and is verified as its proposals are.
 """
 import json
 import subprocess
@@ -66,29 +74,52 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
     """
     from .polynomial import rational_text
     deadline = None if seconds is None else monotonic() + seconds
-    request = json.dumps({"terms": [[list(exponents), rational_text(c)] for exponents, c in poly.items()],
-                          "variables": list(variables), "mode": mode, "seconds": seconds,
-                          "defer_outputs": defer_outputs, "tangent_only": tangent_only,
-                          "skip_tangent": skip_tangent, "safe": safe, "turn": turn})
 
     def declined(reason):
         if diagnostics is not None:
             diagnostics["reason"] = reason
         return None
 
-    try:
-        from . import fork_server
-        done = fork_server.run([sys.executable, "-m", "engine.origin_backend"], input=request, text=True,
-                              capture_output=True, cwd=Path(__file__).resolve().parents[1],
-                              timeout=None if seconds is None else seconds + 2)
-    except subprocess.TimeoutExpired:
-        return declined("The time allowed for the blowups is over.")
-    if done.returncode != 0 or not done.stdout.strip():
-        lines = (done.stderr or "").strip().splitlines()
-        return declined("The process of the smooth-centre rules stopped: " + (lines[-1] if lines else "no output."))
-    record = json.loads(done.stdout)
-    if isinstance(record, dict) and "gave_up" in record:
-        return declined(record["gave_up"])
+    def asked(after_newton):
+        """The answer of the process: a record, or None with the reason recorded."""
+        left = None if deadline is None else max(0.0, deadline - monotonic())
+        request = json.dumps({"terms": [[list(exponents), rational_text(c)] for exponents, c in poly.items()],
+                              "variables": list(variables), "mode": mode, "seconds": left,
+                              "defer_outputs": defer_outputs, "tangent_only": tangent_only,
+                              "skip_tangent": skip_tangent, "safe": safe, "turn": turn,
+                              "after_newton": after_newton})
+        try:
+            from . import fork_server
+            done = fork_server.run([sys.executable, "-m", "engine.origin_backend"], input=request, text=True,
+                                  capture_output=True, cwd=Path(__file__).resolve().parents[1],
+                                  timeout=None if left is None else left + 2)
+        except subprocess.TimeoutExpired:
+            return declined("The time allowed for the blowups is over.")
+        if done.returncode != 0 or not done.stdout.strip():
+            lines = (done.stderr or "").strip().splitlines()
+            return declined("The process of the smooth-centre rules stopped: " + (lines[-1] if lines else "no output."))
+        record = json.loads(done.stdout)
+        if isinstance(record, dict) and "gave_up" in record:
+            return declined(record["gave_up"])
+        return record
+
+    record = asked(True)
+    if record is not None and record.get("engine") != CANONICAL_ENGINE:
+        # The rules over the atlas of a Newton modification answered (see
+        # `_resolve`). Their record is a proposal of the Newton method,
+        # verified as such. A rejected one is dropped: the rules started at
+        # the origin are the safe method, and they run again without it.
+        from .resolution_errors import rejected_proposals
+        from .strata import proposal_chart_outputs
+        record.update(variables=list(variables), mode=mode)
+        try:
+            checked = proposal_chart_outputs(record, poly, integrals=integrals)
+        except rejected_proposals():
+            record = asked(False)
+        else:
+            if verified is not None:
+                verified.append((record, checked))
+            return record
     if record is not None and (verified is not None or mode == "intrinsic" and not defer_outputs):
         checked = (certified_outputs(record, variables, mode, integrals) if verified is not None else
                    (record["atlas"], {"dual_complex": record["dual_complex"]}))
@@ -103,6 +134,7 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
     return record
 
 
+CANONICAL_ENGINE = "canonical-blowups"
 RATIONAL_FACTORS = "rational factors"
 
 
@@ -125,7 +157,8 @@ def strict_components(symbols, equation, factors, *, separate):
 
 
 def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_only=False, skip_tangent=False,
-             full_boundary=False, order_only=False, safe=False, reasons=None, turn=None, live_charts=None):
+             full_boundary=False, order_only=False, safe=False, reasons=None, turn=None, live_charts=None,
+             after_newton=False):
     """The computation of `resolve_origin`, in this process.
 
     With `order_only`, only the maximal order rule runs, and only at an
@@ -135,6 +168,12 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
 
     With `safe` the rules take turns without a budget of charts (see
     `resolve_origin`). `reasons` receives why no record is returned.
+
+    With `after_newton`, when the rules of a surface germ take turns and
+    each has had its first turn without an answer, they are tried once over
+    the atlas of a Newton modification, for as long as their second round
+    would last. A record found there is the one of the Newton method
+    (`newton_backend.resolve_newton`), returned as it is.
     """
     names = list(variables)
     from .local_blowups import GiveUp, acampo_over
@@ -172,13 +211,36 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
     parts = strict_components(symbols, equation, factors, separate=not intrinsic)
     deadline = None if seconds is None else monotonic() + seconds
 
+    over_atlas = []
+
     def blowups(components, rules):
         # The repeated-tangent rule has five prescribed centres: it needs no turns.
         turns = (turn or SAFE_TURN_SECONDS) if safe and rules[0] != "tangent" else None
+
+        def newton_atlas():
+            from .newton_backend import resolve_newton
+            from .newton_repair import blowups_over_the_atlas
+            from .resolution_errors import rejected_proposals
+            left = 2 * len(rules) * turns
+            if deadline is not None:
+                left = min(left, deadline - monotonic())
+            if left <= 0:
+                return False
+            try:
+                with blowups_over_the_atlas():
+                    record = resolve_newton(poly, names, mode, seconds=left, defer_outputs=True, frames="linear")
+            except rejected_proposals():
+                return False
+            if record is not None:
+                over_atlas.append(record)
+            return record is not None
+
+        use = after_newton and turns is not None and len(symbols) == 3 and not order_only
         return acampo_over(symbols, components, symbols, dimension=len(symbols), rules=rules, deadline=deadline,
                            budget=None if seconds is None or safe else 400,
                            count_strata=not (defer_outputs or intrinsic),
-                           intrinsic=intrinsic and not full_boundary, rounds=turns)
+                           intrinsic=intrinsic and not full_boundary, rounds=turns,
+                           interlude=newton_atlas if use else None)
 
     try:
         if rules[0] == "tangent" and (len(parts) > 1 or safe and len(rules) > 1):
@@ -193,6 +255,8 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
         else:
             data, strata, charts, centres = blowups(parts, rules)
     except GiveUp as error:
+        if over_atlas:
+            return over_atlas[0]
         if reasons is not None:
             reasons.append(str(error))
         return None
@@ -269,7 +333,7 @@ def _record(names, charts, centres, data, strata, *, defer_outputs, intrinsic=Fa
                                         if len(centres) > points + curves else "") if text)
     conclusion = ("the strict transform is smooth" if intrinsic else "the total transform has normal crossings")
     return {
-        "status": "resolved", "engine": "canonical-blowups",
+        "status": "resolved", "engine": CANONICAL_ENGINE,
         "summary": f"{len(centres)} blowup{'s' if len(centres) != 1 else ''} with smooth centres ({kinds}); "
                    f"{len(final)} final charts.",
         "steps": steps, "charts": final, "atlas": to_json(charts),
@@ -301,5 +365,6 @@ if __name__ == "__main__":
     answer = _resolve({tuple(exponents): kernel_fraction(c) for exponents, c in asked["terms"]}, asked["variables"],
                       asked["mode"], asked["seconds"], defer_outputs=asked.get("defer_outputs", False),
                       tangent_only=asked.get("tangent_only", False), skip_tangent=asked.get("skip_tangent", False),
-                      safe=asked.get("safe", False), reasons=why, turn=asked.get("turn"))
+                      safe=asked.get("safe", False), reasons=why, turn=asked.get("turn"),
+                      after_newton=asked.get("after_newton", False))
     print(json.dumps({"gave_up": why[0]} if answer is None and why else answer))

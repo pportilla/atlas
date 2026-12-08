@@ -1665,7 +1665,8 @@ std::string affine(std::istream& in) {
         return ideal_arithmetic_request(in, operation == "ideal_product");
     if (operation == "localization") return localization::operation(in);
     if (operation == "normalization") return normalization::operation(in);
-    if (operation == "primary_decomposition" || operation == "ideal_radical" || operation == "ideal_radical_gpu")
+    if (operation == "primary_decomposition" || operation == "minimal_primes" || operation == "ideal_radical" ||
+        operation == "ideal_radical_gpu")
         return primary::operation(in, operation);
     if (operation.rfind("local_", 0) == 0) return local::operations(in, operation);
     if (operation.rfind("monomial_", 0) == 0) return monomial_quotient(in, operation);

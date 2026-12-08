@@ -1,0 +1,179 @@
+"""The components of an exceptional intersection that leaves the fibre, from its trace on the fibre.
+
+The dual complex has a cell for each component of an intersection E_J in
+the germ along the fibre F over the origin. Normal crossings make E_J
+smooth near F, so those components are the connected components of the
+trace of E_J on F. The charts count the components of the intersections
+that lie inside F; an E_J that leaves F is cut there by divisors k with
+E_(J+k) inside F, and native/atlas_incidence.cpp reads the components of
+E_J from the pieces of those cuts: two pieces of one k are disjoint, and
+pieces of k and k' meet in E_(J+k+k'). A divisor with several components
+then has a vertex for each, and the cells are attached to the component
+that contains them.
+
+The count follows the germ, not the charts: a divisor that returns to the
+fibre along two disjoint curves has two components there, although one
+polynomial equation defines it on a chart.
+
+The general gluing of engine/atlas_gluing.py finds the same complex by
+comparing the local primes across charts. The two are compared here on
+covers where both answer.
+"""
+from collections import Counter
+import unittest
+from unittest.mock import patch
+
+from engine import atlas, atlas_gluing, local_blowups as lb
+from engine import native_polynomial as npoly
+from engine.atlas import from_json
+from engine.incidence import counted_boundary
+from engine.native_library import _kernel
+from engine.origin_backend import resolve_origin
+from engine.polynomial import parse, parse_expression
+
+NAMES = ("x", "y", "z")
+SYMBOLS = tuple(map(npoly.Symbol, NAMES))
+
+
+def ideal(texts):
+    return tuple(npoly.from_terms(SYMBOLS, parse_expression(text, NAMES)) for text in texts)
+
+
+def chart(fibre, divisors):
+    """Affine space, owning its points over the fibre, with the divisors {name: equations}."""
+    return lb.Chart(SYMBOLS, (), tuple((name, 1, 1, ideal(gens)) for name, gens in divisors.items()), ideal(fibre),
+                    (), tuple((v.name, v) for v in SYMBOLS), ())
+
+
+def boundary(counts, *charts):
+    return counted_boundary({frozenset(key): n for key, n in counts.items()}, {}, 3, False, False, charts=charts)
+
+
+def cells(found):
+    return sorted((cell["id"], cell["vertices"], cell["faces"]) for cell in found["edges"])
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class ComponentsFromTheTrace(unittest.TestCase):
+    def test_pieces_of_one_cut_that_meet_no_other_are_components(self):
+        # H is the two planes x = 0 and x = 1, and the fibre the plane V: z = 0.
+        found = boundary({("V",): 1, ("H",): None, ("H", "V"): 2},
+                         chart(["z"], {"V": ["z"], "H": ["x*(x-1)"]}))
+        self.assertIsNone(found["reason"])
+        self.assertEqual([v["id"] for v in found["vertices"]], ["V", "H.1", "H.2"])
+        self.assertEqual(cells(found), [("CV-H.1", ["V", "H.1"], ["H.1", "V"]), ("CV-H.2", ["V", "H.2"], ["H.2", "V"])])
+
+    def test_cuts_with_one_piece_that_meet_are_in_one_component(self):
+        # The plane H: x = 0 crosses the fibre y*z = 0 in two lines through a point.
+        found = boundary({("V1",): 1, ("V2",): 1, ("H",): None, ("H", "V1"): 1, ("H", "V2"): 1, ("V1", "V2"): 1,
+                          ("H", "V1", "V2"): 1},
+                         chart(["y*z"], {"V1": ["z"], "V2": ["y"], "H": ["x"]}))
+        self.assertIsNone(found["reason"])
+        self.assertEqual([v["id"] for v in found["vertices"]], ["V1", "V2", "H"])
+        self.assertEqual(Counter(len(cell["vertices"]) for cell in found["edges"]), {2: 3, 3: 1})
+
+    def test_a_divisor_that_returns_to_the_fibre_has_a_component_for_each_return(self):
+        # The plane H: x = 0 meets the fibre z*(z-1) = 0 in two disjoint lines.
+        found = boundary({("V1",): 1, ("V2",): 1, ("H",): None, ("H", "V1"): 1, ("H", "V2"): 1},
+                         chart(["z*(z-1)"], {"V1": ["z"], "V2": ["z-1"], "H": ["x"]}))
+        self.assertIsNone(found["reason"])
+        self.assertEqual([v["id"] for v in found["vertices"]], ["V1", "V2", "H.1", "H.2"])
+        self.assertEqual(cells(found), [("CV1-H.1", ["V1", "H.1"], ["H.1", "V1"]),
+                                        ("CV2-H.1", ["V2", "H.2"], ["H.2", "V2"])])
+
+    def test_cells_follow_the_components_through_their_faces(self):
+        # H: x^2 = z meets the fibre z*(z-1) = 0 in the line x = 0 of V1 and in
+        # the lines x = 1, x = -1 of V2. K: (1-z)*y = 1 misses V2, and H ∩ K
+        # is a curve that leaves the fibre from its point on V1.
+        found = boundary({("V1",): 1, ("V2",): 1, ("H",): None, ("K",): None, ("H", "V1"): 1, ("H", "V2"): 2,
+                          ("K", "V1"): 1, ("H", "K"): None, ("H", "K", "V1"): 1},
+                         chart(["z*(z-1)"], {"V1": ["z"], "V2": ["z-1"], "H": ["x^2-z"], "K": ["(1-z)*y-1"]}))
+        self.assertIsNone(found["reason"])
+        self.assertEqual([v["id"] for v in found["vertices"]], ["V1", "V2", "H.1", "H.2", "H.3", "K"])
+        self.assertEqual(cells(found), [
+            ("CH-K.1", ["H.1", "K"], ["K", "H.1"]),
+            ("CV1-H-K.1", ["V1", "H.1", "K"], ["CH-K.1", "CV1-K.1", "CV1-H.1"]),
+            ("CV1-H.1", ["V1", "H.1"], ["H.1", "V1"]),
+            ("CV1-K.1", ["V1", "K"], ["K", "V1"]),
+            ("CV2-H.1", ["V2", "H.2"], ["H.2", "V2"]),
+            ("CV2-H.2", ["V2", "H.3"], ["H.3", "V2"]),
+        ])
+
+    def test_the_counts_do_not_say_which_pieces_meet(self):
+        # Two cuts with two pieces each that meet in two points: the points may
+        # join the pieces in pairs or all four of them.
+        found = boundary({("V1",): 1, ("V2",): 1, ("H",): None, ("H", "V1"): 2, ("H", "V2"): 2, ("V1", "V2"): 1,
+                          ("H", "V1", "V2"): 2},
+                         chart(["y*z"], {"V1": ["z"], "V2": ["y"], "H": ["x*(x-1)"]}))
+        self.assertEqual(found["reason"], "The number of components of H was not determined.")
+        self.assertIsNone(found["edges"])
+
+    def test_a_point_of_the_trace_on_no_counted_cut_leaves_the_number_open(self):
+        # V: y = 0 does not cover the trace of H: x = 0 on the fibre z = 0.
+        found = boundary({("V",): 1, ("H",): None, ("H", "V"): 1},
+                         chart(["z"], {"V": ["y"], "H": ["x"]}))
+        self.assertEqual(found["reason"], "The number of components of H was not determined.")
+
+    def test_without_charts_nothing_is_certified(self):
+        found = boundary({("V",): 1, ("H",): None, ("H", "V"): 2})
+        self.assertEqual(found["reason"], "The number of components of H was not determined.")
+
+
+def shape(found):
+    """The vertices and the cells with their faces, whose order differs between the two routes."""
+    return (sorted(v["id"] for v in found["vertices"]),
+            Counter((cell["id"], tuple(cell["vertices"]), tuple(sorted(cell["faces"]))) for cell in found["cells"]))
+
+
+# Germs with curves of singular points through the origin, and the vertices of
+# the complex of their smooth-centre resolution where a divisor has several components.
+GERMS = (
+    ("x^2*y^2+y^2*z^2+z^2*x^2", ["B1", "B2.1", "B2.2", "B2.3"]),  # three double lines
+    ("x^2*z-y^3-y^2*z", ["B1", "B2"]),                           # one double line
+    ("x^2*y^2+z^4+y^5*x", ["B1", "B2", "B3", "B4", "B5"]),
+    ("x^2*y^2+z^3", None),
+    ("(x^2-y^3)*(x^2-z^3)+y^7", None),
+)
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class AgreementWithTheGluing(unittest.TestCase):
+    def complexes(self, text):
+        record = resolve_origin(parse(text, list(NAMES)), list(NAMES), "embedded", seconds=60, defer_outputs=True)
+        self.assertIsNotNone(record)
+        charts = from_json(record["atlas"], native=True)
+        options = dict(canonical_cover=True, verified_embedded=True, canonical_steps=record["steps"])
+        glued, general = [], atlas_gluing.glued_complex
+
+        def gluing(*args, **more):
+            glued.append(1)
+            return general(*args, **more)
+
+        with patch.object(atlas_gluing, "glued_complex", gluing):
+            certified = atlas.boundary_complex(charts, 3, False, **options)
+        counted = atlas.counted_boundary
+
+        def uncertified(counts, orbits, *args, charts=(), **more):
+            return counted(counts, orbits, *args, charts=(), **more)
+
+        with patch.object(atlas, "counted_boundary", uncertified):
+            compared = atlas.boundary_complex(charts, 3, False, **options)
+        return certified, compared, len(glued)
+
+    def test_the_trace_and_the_gluing_give_the_same_complex(self):
+        for text, vertices in GERMS:
+            with self.subTest(germ=text):
+                certified, compared, glued = self.complexes(text)
+                self.assertEqual(certified["status"], "complete")
+                self.assertEqual(compared["status"], "complete")
+                self.assertEqual(shape(certified), shape(compared))
+                dimensions = Counter(cell["dimension"] for cell in certified["cells"])
+                self.assertEqual(len(certified["vertices"]) - dimensions[1] + dimensions[2], 1)
+                if vertices is not None:
+                    # The counts and the trace decide these without the gluing.
+                    self.assertEqual(glued, 0)
+                    self.assertEqual(sorted(v["id"] for v in certified["vertices"]), vertices)
+
+
+if __name__ == "__main__":
+    unittest.main()

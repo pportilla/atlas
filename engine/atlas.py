@@ -639,7 +639,11 @@ def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=Fals
             return first_pair
     orbits = {}
     counts = cells(charts, dimension, rational_counts=orbits)
-    certify_relative = (canonical_cover and verified_embedded and not marked and
+    # The certificate of the intersections that leave the fibre rests on the
+    # crossings verified on the points that the charts own and on those
+    # points covering the fibre: it holds for the cover of the canonical
+    # blowups and for every atlas whose repairs were verified.
+    certify_relative = (verified_embedded and not marked and
                         not incomplete_repair and None in counts.values())
     incidence_data = counted_boundary(counts, orbits, ambient_dimension, intrinsic, marked,
                                       charts=charts if certify_relative else ())

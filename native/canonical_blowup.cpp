@@ -3,7 +3,8 @@
 // "stage": for every chart that meets the chosen centre, the blowup of the
 // centre. A centre x_i = phi_i(parameters) is blown up by its explicit
 // charts (op "blowup" of native/ideal.cpp). Any other centre is first given
-// few generators modulo the chart and blown up in graph form (op "charts"):
+// few generators modulo the chart and blown up in graph form (op
+// "graph_charts", the ideals of the charts by grevlex bases):
 // on each chart of the blowup every pulled-back divisor is divided by the
 // largest power of the new divisor (one parent identity from
 // "centre_power_transforms", certified by "certify_exceptional_orders", or
@@ -11,10 +12,14 @@
 // dimension test), the components still meeting the chart are kept, the new
 // divisor gets its numerical data ("exceptional_data"), every ideal gets few
 // generators, and the coordinates that a linear chart equation with a
-// scalar coefficient determines are eliminated ("pullbacks"). With
+// scalar coefficient determines are eliminated ("pullbacks"): an ambient
+// generator or a defining relation f_j - f_i*r_j of the chart. With
 // `retains` the blown-up chart stays for its points off the centre, and a
 // chart may list the prime "parts" of its centre to be blown up one by one
-// when they meet only inside the centres already removed from it.
+// when they meet only inside the centres already removed from it. With
+// "split": "simpler" the parts are an offer, taken when they do not meet,
+// each has fewer equations than the centre, and the centre has at least two
+// more equations than its codimension.
 //
 // "failures": for every chart, whether it still owns a point over the fibre
 // and, when asked, the loci over the fibre where the divisors fail normal
@@ -29,6 +34,9 @@
 #include "chart_expr.hpp"
 #include "membership_certificate.hpp"
 #include "monomial_square.hpp"
+
+#include <flint/fmpq.h>
+#include <flint/fmpq_poly.h>
 
 #include <algorithm>
 #include <cctype>
@@ -657,24 +665,69 @@ public:
     Elimination(Call& call) : call_(call) {}
 
     // An equation a*v + b with a nonzero scalar a exhibits the chart as a
-    // polynomial graph; substituting v = -b/a is an isomorphism.
-    void run(Chart& chart) {
+    // polynomial graph; substituting v = -b/a is an isomorphism. The
+    // equations are the generators of the ambient ideal, then `relations`:
+    // further elements of that ideal, such as the defining equations
+    // f_j - f_i*r_j of a chart of a blowup. A reduced basis of the ambient
+    // ideal shows such an equation only when v leads it in the term order,
+    // so without them the coordinates eliminated would depend on the order
+    // of the variables. The relations are carried through each substitution.
+    void run(Chart& chart, Ideal relations = {}) {
         while (true) {
             std::optional<std::pair<size_t, Polynomial>> found;
-            for (const auto& g : chart.ambient) {
-                for (size_t v = 0; v < chart.ring.size() && !found; ++v) {
-                    if (chart.ring.theta >= 0 && static_cast<long>(v) == chart.ring.theta) continue;
-                    if (auto value = solved(chart.ring, g, v)) found.emplace(v, std::move(*value));
+            for (const Ideal* equations : {&chart.ambient, &relations}) {
+                for (const auto& g : *equations) {
+                    for (size_t v = 0; v < chart.ring.size() && !found; ++v) {
+                        if (chart.ring.theta >= 0 && static_cast<long>(v) == chart.ring.theta) continue;
+                        auto value = solved(chart.ring, g, v);
+                        if (value && !swells(chart, v, *value, relations)) found.emplace(v, std::move(*value));
+                    }
+                    if (found) break;
                 }
                 if (found) break;
             }
             if (!found) return;
-            substitute(chart, found->first, found->second);
+            substitute(chart, found->first, found->second, relations);
         }
     }
 
 private:
     Call& call_;
+
+    // Substituting a polynomial with t terms for v turns a term with v^e
+    // into as many as binomial(t+e-1, e) terms. A chart whose functions
+    // would grow beyond the bound below keeps the coordinate and its
+    // relation instead: the graph of a curve of high degree, blown up in a
+    // chart where v has a high power, is far smaller than its expansion.
+    static bool swells(const Chart& chart, size_t v, const Polynomial& value, const Ideal& relations) {
+        const size_t t = value.size();
+        if (t <= 1) return false;
+        const double limit = 1e9;
+        double before = 0, after = 0;
+        auto count = [&](const Ideal& ideal) {
+            for (const auto& f : ideal) {
+                before += static_cast<double>(f.size());
+                for (const auto& [e, c] : f) {
+                    double terms = 1;
+                    if (e[v] > 0) {
+                        if (!e[v].fits_ulong_p()) return void(after = limit);
+                        const unsigned long power = e[v].get_ui();
+                        for (unsigned long k = 1; k <= power && terms < limit; ++k)
+                            terms = terms * static_cast<double>(t + k - 1) / static_cast<double>(k);
+                    }
+                    after = std::min(limit, after + terms);
+                }
+            }
+        };
+        count(chart.ambient);
+        for (const auto& component : chart.components) count(component.ideal);
+        count(chart.fibre);
+        count(chart.region);
+        for (const auto& hole : chart.removed) count(hole);
+        count(relations);
+        count(chart.coordinates);
+        return after > 50000 && after > 20 * before;
+    }
 
     static std::optional<Polynomial> solved(const Ring& R, const Polynomial& g, size_t v) {
         if (g == coordinate(R.size(), v)) return Polynomial{};
@@ -694,7 +747,7 @@ private:
         return b;
     }
 
-    void substitute(Chart& chart, size_t v, const Polynomial& value) {
+    void substitute(Chart& chart, size_t v, const Polynomial& value, Ideal& relations) {
         const Ring& source = chart.ring;
         Ring target;
         for (size_t i = 0; i < source.size(); ++i) {
@@ -721,6 +774,7 @@ private:
         add(chart.fibre);
         add(chart.region);
         for (const auto& hole : chart.removed) add(hole);
+        add(relations);
         add(chart.coordinates);
         Ideal moved;
         if (target.size()) {
@@ -757,6 +811,7 @@ private:
         chart.fibre = take(chart.fibre.size());
         chart.region = take(chart.region.size());
         for (auto& hole : chart.removed) hole = take(hole.size());
+        relations = take(relations.size());
         chart.coordinates.assign(moved.begin() + at, moved.end());
         chart.ring = std::move(target);
     }
@@ -913,12 +968,15 @@ private:
                 }
             }
         }
-        // engine/blowup_ideal.py `blowup_charts` with the kernel's op "charts".
+        // engine/blowup_ideal.py `blowup_charts` with lex=False: the kernel's
+        // op "graph_charts", whose grevlex bases cost far less than the
+        // lexicographic ones of "charts". Elimination finds the graph
+        // coordinates from the relations f_j - f_i*r_j, whatever the basis.
         const size_t k = gens.size();
         if (n + k < 1 || n + k > MAX_VARIABLES) throw Declined{"The blowup exceeds the packed variable range."};
         Strings answer;
         try {
-            answer = ideal_request("charts " + std::to_string(n) + " " + std::to_string(chart.ambient.size()) +
+            answer = ideal_request("graph_charts " + std::to_string(n) + " " + std::to_string(chart.ambient.size()) +
                                    " -1 0", rows(R, joined(chart.ambient, gens)));
         } catch (const Unavailable& error) {
             throw Declined{error.message};
@@ -1037,10 +1095,128 @@ private:
             child.coordinates = widen(chart.coordinates, k - 1);
             for (const auto& hole : chart.removed) child.removed.push_back(widen(hole, k - 1));
             child.pivot = static_cast<long>(open.index);
-            Elimination(call_).run(child);
+            Elimination(call_).run(child, relations(open, gens));
+            // A reduced basis, pulled back, has redundant generators (multiples
+            // of one equation on a hypersurface chart): few generators keep the
+            // later Groebner computations on the chart small.
+            if (!child.ambient.empty()) child.ambient = call_.generators(child.ring, {}, child.ambient);
             children.push_back(std::move(child));
         }
         return children;
+    }
+
+    // A point of the chart where h vanishes and g does not, sought on lines
+    // parallel to the axes through points with small integer coordinates. On
+    // affine space the restriction of h to such a line has a root that is
+    // not a root of g when what is left of it after removing its common
+    // factors with g is not constant. A chart with one equation a*y + b = 0,
+    // where a and b do not involve the variable y, is over a != 0 the graph
+    // of y = -b/a on the affine space of the other variables: the lines are
+    // taken there, with the numerators of h and g on the graph in their
+    // place and the roots of a discarded with those of g.
+    static bool zero_off(const Polynomial& h, const Polynomial& g, size_t n, const Ideal& ambient = {}) {
+        if (h.empty() || g.empty() || ambient.size() > 1) return false;
+        struct Univariate {
+            fmpq_poly_t p;
+            Univariate() { fmpq_poly_init(p); }
+            ~Univariate() { fmpq_poly_clear(p); }
+            Univariate(const Univariate&) = delete;
+        };
+        // The variable y: one in which the equation has degree one, and h the least degree.
+        size_t y = n;
+        Polynomial a, b;
+        if (!ambient.empty()) {
+            mpz_class least;
+            for (size_t v = 0; v < n; ++v) {
+                mpz_class top, degree;
+                for (const auto& [e, c] : ambient[0]) top = std::max(top, e[v]);
+                if (top != 1) continue;
+                for (const auto& [e, c] : h) degree = std::max(degree, e[v]);
+                if (y == n || degree < least) {
+                    y = v;
+                    least = degree;
+                }
+            }
+            if (y == n) return false;
+            for (const auto& [e, c] : ambient[0]) {
+                if (e[y] == 0) {
+                    b.emplace(e, c);
+                } else {
+                    Powers rest = e;
+                    rest[y] = 0;
+                    a.emplace(std::move(rest), c);
+                }
+            }
+        }
+        using Parts = std::map<unsigned long, std::unique_ptr<Univariate>>;
+        for (long base = 1; base <= 2; ++base)
+            for (size_t axis = 0; axis < n; ++axis) {
+                if (axis == y) continue;
+                // f on the line, by the powers of y.
+                auto restricted = [&](const Polynomial& f, Parts& out) {
+                    std::map<unsigned long, std::map<long, mpq_class>> terms;
+                    for (const auto& [e, c] : f) {
+                        if (!e[axis].fits_slong_p() || (y < n && !e[y].fits_ulong_p())) return false;
+                        mpq_class value = c;
+                        for (size_t i = 0; i < n; ++i) {
+                            if (i == axis || i == y || e[i] == 0) continue;
+                            if (!e[i].fits_ulong_p()) return false;
+                            mpz_class power;
+                            mpz_ui_pow_ui(power.get_mpz_t(), static_cast<unsigned long>(base + i), e[i].get_ui());
+                            value *= power;
+                        }
+                        terms[y < n ? e[y].get_ui() : 0][e[axis].get_si()] += value;
+                    }
+                    fmpq_t q;
+                    fmpq_init(q);
+                    for (const auto& [power, part] : terms) {
+                        auto& poly = out[power];
+                        poly = std::make_unique<Univariate>();
+                        for (const auto& [k, value] : part) {
+                            fmpq_set_mpq(q, value.get_mpq_t());
+                            fmpq_poly_set_coeff_fmpq(poly->p, k, q);
+                        }
+                    }
+                    fmpq_clear(q);
+                    return true;
+                };
+                Univariate rest, other, common, denominator, value;
+                fmpq_poly_one(denominator.p);
+                if (y < n) {
+                    Parts first, second;
+                    if (!restricted(a, first) || !restricted(b, second)) return false;
+                    if (first.empty() || fmpq_poly_is_zero(first[0]->p)) continue;  // a is zero on the line
+                    fmpq_poly_set(denominator.p, first[0]->p);
+                    if (!second.empty()) fmpq_poly_neg(value.p, second[0]->p);
+                }
+                // The numerator on the graph: the sum of f_k * (-b)^k * a^(d-k).
+                auto numerator = [&](const Polynomial& f, Univariate& out) {
+                    Parts parts;
+                    if (!restricted(f, parts)) return false;
+                    fmpq_poly_zero(out.p);
+                    if (parts.empty()) return true;
+                    const unsigned long d = parts.rbegin()->first;
+                    Univariate term, power;
+                    for (const auto& [k, part] : parts) {
+                        fmpq_poly_pow(power.p, value.p, k);
+                        fmpq_poly_mul(term.p, part->p, power.p);
+                        fmpq_poly_pow(power.p, denominator.p, d - k);
+                        fmpq_poly_mul(term.p, term.p, power.p);
+                        fmpq_poly_add(out.p, out.p, term.p);
+                    }
+                    return true;
+                };
+                if (!numerator(h, rest) || !numerator(g, other)) return false;
+                fmpq_poly_mul(other.p, other.p, denominator.p);
+                if (fmpq_poly_degree(rest.p) < 1 || fmpq_poly_is_zero(other.p)) continue;
+                for (;;) {
+                    fmpq_poly_gcd(common.p, rest.p, other.p);
+                    if (fmpq_poly_degree(common.p) < 1) break;
+                    fmpq_poly_div(rest.p, rest.p, common.p);
+                }
+                if (fmpq_poly_degree(rest.p) >= 1) return true;
+            }
+        return false;
     }
 
     template<class Open>
@@ -1048,6 +1224,12 @@ private:
                          const std::vector<Strings>& points) {
         const Ring& ring = open.ring;
         const Ideal equations = joined(open.ambient, after);
+        // Off the centre the chart is the part of the parent where its pivot
+        // does not vanish: a point of the divisor there is a point of its
+        // transform in the chart.
+        if (before.size() == 1 &&
+            zero_off(before[0], parent_pivot(open, parent.ring.size()), parent.ring.size(), parent.ambient))
+            return true;
         if (!points.empty()) {
             // engine/kernel.py `graph_centre_incidence`.
             if (ring.size() >= 1 && ring.size() <= MAX_VARIABLES) {
@@ -1083,6 +1265,26 @@ private:
             }
         }
         return !call_.empty_locus(ring, equations);
+    }
+
+    // The equations f_j - f_i*r_j that define the chart of the i-th
+    // generator: they lie in its ambient ideal (engine/local_blowups.py
+    // `_graph_relations`).
+    template<class Open>
+    static Ideal relations(const Open& open, const Ideal& gens) {
+        const size_t width = open.ring.size(), k = gens.size(), n = width + 1 - k;
+        Ideal out;
+        for (size_t j = 0; j < k; ++j) {
+            if (j == open.index) continue;
+            Polynomial relation = widen(gens[j], k - 1);
+            for (const auto& [e, c] : times(open.pivot, coordinate(width, n + (j < open.index ? j : j - 1)))) {
+                auto& sum = relation[e];
+                sum -= c;
+                if (sum == 0) relation.erase(e);
+            }
+            out.push_back(std::move(relation));
+        }
+        return out;
     }
 
     template<class Open>
@@ -1142,10 +1344,31 @@ V stage(const V& request) {
         if (data.isMember("parts") && data["parts"].isArray())
             for (const auto& rows : data["parts"]) parts.push_back(read_ideal(chart.ring, rows));
         if (parts.size() < 2) parts = {centre};
-        for (size_t a = 0; a < parts.size(); ++a)
-            for (size_t b = a + 1; b < parts.size(); ++b)
-                if (call.present(chart.ring, joined(joined(chart.ambient, parts[a]), parts[b]), chart.removed))
-                    throw Raise{"Uneven", "Parts of a centre meet at a point of a chart outside the centres removed from it."};
+        auto meet = [&] {
+            for (size_t a = 0; a < parts.size(); ++a)
+                for (size_t b = a + 1; b < parts.size(); ++b)
+                    if (call.present(chart.ring, joined(joined(chart.ambient, parts[a]), parts[b]), chart.removed))
+                        return true;
+            return false;
+        };
+        if (data.isMember("split") && data["split"].asString() == "simpler") {
+            // The parts are offered, not required. A centre with g
+            // equations has g charts, each with g - 1 relations before
+            // any is solved. With one equation more than its codimension
+            // the charts keep one relation at most and the centre is blown
+            // up whole: one by one, its parts would give more charts and
+            // centres removed from each of them. With more equations,
+            // disjoint parts that each have fewer are blown up one by one,
+            // which gives charts with smaller relations.
+            const bool simpler = parts.size() >= 2 && codimension >= 0 &&
+                                 centre.size() > static_cast<size_t>(codimension) + 1 &&
+                                 std::all_of(parts.begin(), parts.end(), [&](const Ideal& part) {
+                                     return part.size() < centre.size();
+                                 });
+            if (!simpler || meet()) parts = {centre};
+        } else if (meet()) {
+            throw Raise{"Uneven", "Parts of a centre meet at a point of a chart outside the centres removed from it."};
+        }
         for (size_t k = 0; k < parts.size(); ++k) {
             Chart local = chart;
             for (size_t other = 0; other < parts.size(); ++other)

@@ -1003,7 +1003,8 @@ Chart blowup_chart(const Ring& R, const Ideal& ambient, const Ideal* strict, con
     // the graph is f_j = r_j*f_i. Its quotient is a polynomial ring in
     // f_i, the parameters and the ratios. Thus f_i is a nonzerodivisor.
     // Retain the original chart variables and its reduced basis on the wire.
-    chart.ambient = triangular ? lexicographic(C, polys(graph)) : saturate(C, graph, chart.pivot, lex);
+    chart.ambient = !triangular ? saturate(C, graph, chart.pivot, lex)
+                    : lex ? lexicographic(C, polys(graph)) : monic(Basis(C, polys(graph)).elements());
     auto transform = [&](const Ideal& ideal) {
         Ideal total = chart.ambient;
         const Ideal lifted = up(expressions(ideal));
@@ -1584,8 +1585,12 @@ std::string op_snc(Reader& in) {
 
 // "charts n a s e k_1 ... k_e": those ideals, then the generators of the
 // centre. Answer, for each chart: "a s k_1 ... k_e" and the transformed
-// ideals in the coordinates of the chart.
-std::string op_charts(Reader& in) {
+// ideals in the coordinates of the chart, as reduced lexicographic bases.
+// "graph_charts" gives the same ideals by their reduced grevlex bases. The
+// lexicographic basis of a chart with several ratios can take far longer
+// than the saturation itself, and a caller that only needs the ideals, such
+// as the canonical blowups (native/canonical_blowup.cpp), asks for these.
+std::string op_charts(Reader& in, bool lex) {
     const Ring R = grevlex(in.number(0));
     const Divisors given(in, R, 1);
     const Ideal center = in.rest(R);
@@ -1596,7 +1601,7 @@ std::string op_charts(Reader& in) {
     std::string out;
     for (size_t i = 0; i < center.size(); ++i) {
         const Chart chart = blowup_chart(R, given.ambient, given.has_strict ? &given.strict : nullptr, center,
-                                         given.exceptional, static_cast<int>(i), true, triangular);
+                                         given.exceptional, static_cast<int>(i), lex, triangular);
         out += std::to_string(chart.ambient.size());
         out += ' ';
         out += given.has_strict ? std::to_string(chart.strict.size()) : "-1";
@@ -1854,12 +1859,13 @@ public:
         T_.init(R.n + 1, 0);
         std::vector<bool> taken(R.n, false);
         for (int v : dependent) taken[v] = true;
+        std::vector<int> coords;
         for (int v = 0; v < R.n; ++v)
-            if (!taken[v]) coords_.push_back(v);
+            if (!taken[v]) coords.push_back(v);
         // The vector fields D_k: the signed minors of the Jacobian of the rows
         // in the columns (dependent variables, x_k).
         const size_t c = dependent.size();
-        for (int k : coords_) {
+        for (int k : coords) {
             std::vector<int> columns(dependent);
             columns.push_back(k);
             std::vector<std::pair<int, Poly>> field;
@@ -1878,7 +1884,6 @@ public:
             }
             fields_.push_back(std::move(field));
         }
-        if (!rows_.empty()) reducer_.reset(new Basis(R_, rows_));
     }
 
     // Whether the ideal has no zero on the open set of the surface.
@@ -1912,66 +1917,6 @@ public:
         }
         return false;
     }
-    // Whether f is zero on the surface (on the open set X' where the minor u
-    // is invertible). Three exact answers, the cheap ones first: f lies in
-    // the ideal of the equations; a point of X' where f is not zero exists;
-    // f lies in (equations) : u^infinity, by a basis of equations + (t*u - 1).
-    bool vanishes(const Poly& f) const {
-        if (f.empty()) return true;
-        if (rows_.empty()) return false;
-        const Poly r = reducer_->remainder(f);
-        if (r.empty()) return true;
-        if (witness(r)) return false;
-        if (!local_) {
-            const Timed part("basis of the open set of the surface");
-            std::vector<Poly> input = lifted(rows_);
-            if (!constant(minor_)) input.push_back(inverse_relation(R_, T_, minor_));
-            local_.reset(new Basis(T_, input));
-        }
-        return local_->contains(convert(R_, T_, r, up_.data()));
-    }
-    // A point of X' with f != 0. The coordinates of the frame are given
-    // integer values a; the points of X' over a are the zeros of the ideal
-    // Z = equations + (x_k - a_k) where u != 0, and one of them has f != 0
-    // exactly when Z + (t*u*f - 1) is not the unit ideal, u*f taken modulo Z.
-    bool witness(const Poly& f) const {
-        static const long values[3][4] = {{2, 3, -1, 5}, {-3, 1, 4, -2}, {5, -4, 2, 7}};
-        if (coords_.size() > 4) return false;
-        for (const long* a : values) {
-            std::vector<Poly> input = rows_;
-            for (size_t k = 0; k < coords_.size(); ++k) {
-                u64 x[MAX_STRIDE];
-                variable(R_, x, coords_[k]);
-                Poly linear;
-                linear.m.insert(linear.m.end(), x, x + R_.stride);
-                linear.c.emplace_back();
-                fmpz_set_si(&linear.c.back().v, 1);
-                linear.m.resize(linear.m.size() + R_.stride, 0);
-                linear.c.emplace_back();
-                fmpz_set_si(&linear.c.back().v, -a[k]);
-                input.push_back(std::move(linear));
-            }
-            Basis points(R_, input);
-            if (points.unit()) continue;
-            Poly value = points.remainder(f);
-            if (value.empty()) continue;
-            if (!constant(minor_)) {
-                const Poly unit = points.remainder(minor_);
-                if (unit.empty()) continue;
-                value = points.remainder(multiply(R_, value, unit));
-                if (value.empty()) continue;
-            }
-            if (constant(value)) return true;
-            std::vector<Poly> wide = lifted(points.elements());
-            wide.push_back(inverse_relation(R_, T_, value));
-            if (!Basis(T_, wide).unit()) return true;
-        }
-        return false;
-    }
-    Poly reduced(Poly f) const {
-        if (f.empty() || !reducer_) return f;
-        return reducer_->remainder(std::move(f));
-    }
     // D_k f for the k-th coordinate (0 or 1); exact, not reduced.
     Poly derive(const Poly& f, int which) const {
         Poly sum;
@@ -1982,17 +1927,27 @@ public:
         }
         return sum;
     }
+    // The generators other than the equations of the surface, whose
+    // derivatives D_k are zero. A further function g of the ideal of the
+    // surface may stay among them: D_k maps that ideal into itself on the
+    // open set, so D_k g and what is derived from it lie in every ideal that
+    // contains the equations, and add nothing to it there. No basis of the
+    // equations is therefore taken, to recognise such a g or to shorten the
+    // derivatives: on a chart with relations it can cost far more than the
+    // whole step, and the bases of the curves and points computed from these
+    // functions reduce them as well.
     std::vector<Poly> functions(const std::vector<Poly>& ideal) const {
         std::vector<Poly> out;
         for (const Poly& g : ideal)
-            if (!vanishes(g)) out.push_back(g);
+            if (!g.empty() && std::none_of(rows_.begin(), rows_.end(), [&](const Poly& row) { return same(row, g); }))
+                out.push_back(g);
         return out;
     }
     std::vector<Poly> derived(const std::vector<Poly>& ideal) const {
         std::vector<Poly> out;
         for (const Poly& g : functions(ideal))
             for (int which = 0; which < 2; ++which) {
-                Poly d = reduced(derive(g, which));
+                Poly d = derive(g, which);
                 if (!d.empty()) out.push_back(std::move(d));
             }
         return out;
@@ -2034,10 +1989,8 @@ private:
     Ring R_, T_;
     std::vector<Poly> rows_;
     Poly minor_;
-    std::vector<int> up_, coords_;
+    std::vector<int> up_;
     std::vector<std::vector<std::pair<int, Poly>>> fields_;
-    std::unique_ptr<Basis> reducer_;
-    mutable std::unique_ptr<Basis> local_;
 
     std::vector<Poly> lifted(const std::vector<Poly>& gens) const {
         std::vector<Poly> out;
@@ -2102,16 +2055,15 @@ Step surface_step(const Surface& X, const std::vector<Poly>& equations, const st
     }
     {
         // The Hessians are only needed at the singular points of the union:
-        // modulo their ideal J. A derivation of X maps the ideal of X into
-        // itself, so the first derivatives may be reduced modulo it, and the
-        // second ones are computed as residues modulo J.
+        // modulo their ideal J, which contains the equations of X. The
+        // second derivatives are computed as residues modulo J.
         const Timed timed("Hessians");
         Basis points(R, present(worse));
         if (!points.unit()) {
             const std::vector<std::vector<Fraction>> known = X.coefficients(points);
             std::vector<Poly> hessians;
             for (const Poly& g : X.functions(whole)) {
-                const Poly ga = X.reduced(X.derive(g, 0)), gb = X.reduced(X.derive(g, 1));
+                const Poly ga = X.derive(g, 0), gb = X.derive(g, 1);
                 // The same factor of ga and of gb appears in both products.
                 const Fraction h = plus(R, times(R, X.derive(points, known, ga, 0), X.derive(points, known, gb, 1)),
                                         times(R, X.derive(points, known, ga, 1), X.derive(points, known, gb, 0)), true);
@@ -2947,6 +2899,31 @@ std::string op_owned_crossings(Reader& in) {
     return check.certify() ? "yes\n" : "no\n";
 }
 
+// The generators with each variable that divides one of them taken once in
+// it. The zero set is the same, and the tests over a fibre only ask for its
+// points. Over the origin of a long chain of blowups the fibre is given by
+// monomials of high degree, which every basis would otherwise carry.
+std::vector<Poly> reduced_monomial_factors(const Ring& R, std::vector<Poly> gens) {
+    for (Poly& g : gens) {
+        if (g.empty()) continue;
+        long low[MAX_VARIABLES], e[MAX_VARIABLES];
+        R.unpack(g.m.data(), low);
+        for (size_t i = 1; i < g.size(); ++i) {
+            R.unpack(g.m.data() + i * R.stride, e);
+            for (int v = 0; v < R.n; ++v) low[v] = std::min(low[v], e[v]);
+        }
+        if (std::all_of(low, low + R.n, [](long power) { return power <= 1; })) continue;
+        // Dividing every term by the same monomial keeps their order.
+        for (size_t i = 0; i < g.size(); ++i) {
+            R.unpack(g.m.data() + i * R.stride, e);
+            for (int v = 0; v < R.n; ++v)
+                if (low[v] > 1) e[v] -= low[v] - 1;
+            R.pack(g.m.data() + i * R.stride, e);
+        }
+    }
+    return gens;
+}
+
 // "crossings n d a k s_1 ... s_k f r": a chart W = V(ambient) of dimension d in
 // n variables (a generators), k divisors with s_i generators each, then f
 // generators of the fibre and r of the region. For every set of divisors whose
@@ -2968,7 +2945,7 @@ std::string op_crossings(Reader& in) {
     const std::vector<Poly> ambient = present(polys(in.ideal(R, a)));
     std::vector<std::vector<Poly>> divisors;
     for (size_t i = 0; i < k; ++i) divisors.push_back(present(polys(in.ideal(R, sizes[i]))));
-    const std::vector<Poly> fibre = present(polys(in.ideal(R, f)));
+    const std::vector<Poly> fibre = reduced_monomial_factors(R, present(polys(in.ideal(R, f))));
     const std::vector<Poly> region = present(polys(in.ideal(R, r)));
     const long codimension = R.n - dimension;
     if (in.op == "bounded_crossings") {
@@ -3760,7 +3737,7 @@ char* atlas_ideal(const char* input, size_t length) noexcept {
         else if (in.op == "radical") out = op_radical(in);
         else if (in.op == "smooth") out = op_smooth(in);
         else if (in.op == "snc") out = op_snc(in);
-        else if (in.op == "charts") out = op_charts(in);
+        else if (in.op == "charts" || in.op == "graph_charts") out = op_charts(in, in.op == "charts");
         else if (in.op == "verify") out = op_verify(in);
         else if (in.op == "surface") out = op_surface(in);
         else if (in.op == "strata" || in.op == "monomial_strata") out = op_strata(in);

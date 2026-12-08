@@ -630,6 +630,22 @@ def maximum(variables, ambient, dimension, strict, divisors, working, records, b
 _DECLINED = object()
 
 
+def isolated_points(variables, strict, points, deadline=None):
+    """Whether no curve of singular points of the hypersurface `strict`
+    passes through the points of V(points): each of them is a smooth point
+    of it or an isolated singular point (native/centre_maximum.cpp)."""
+    from .kernel_json import kernel_json
+    from .native_polynomial import row
+    variables = tuple(variables)
+    answer = kernel_json(
+        "atlas_centre_maximum", "isolated_points", names=[v.name for v in variables],
+        identities=[v._coords[0].identity for v in variables], strict=row(variables, strict),
+        points=[row(variables, g) for g in points], seconds=None if deadline is None else deadline - monotonic())
+    if "raise" in answer:
+        raise native_failure(answer)
+    return answer["isolated"]
+
+
 def native_failure(answer, **kinds):
     """The exception that a native composition reports, as the Python steps raise it."""
     from .native_library import Unavailable

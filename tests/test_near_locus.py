@@ -1,0 +1,234 @@
+"""The locus of maximal order near the working set, and the steps of the blowups that depend on it.
+
+The rule of maximal order keeps the components of the locus through the
+points over the fibre where the strict transform is singular, which all lie
+in the working set. native/centre_maximum.cpp therefore describes the locus
+near that set by exact certificates (a monomial times a unit among the
+generators, an initial form that confines the locus to a coordinate
+subspace, the lifting of a smooth curve germ), and takes the basis in the
+whole chart only when none applies. The reference here is the step-by-step
+route of engine/centres.py, which always takes that basis: the two must have
+the same components through the working set.
+
+The same file decides whether a curve of singular points passes through
+given points, and native/canonical_blowup.cpp blows up the parts of a centre
+one by one when that is simpler and keeps the relation of a graph chart
+whose elimination would swell the chart. On such a chart the divisors
+present in each chart of a blowup are those of the step-by-step route, and
+the failures of normal crossings over a fibre do not depend on the powers
+in which its equations are written (native/ideal.cpp).
+"""
+import unittest
+
+from engine import centres, local_blowups as lb
+from engine import native_polynomial as npoly
+from engine.blowup_ideal import radical_subset
+from engine.groebner import groebner
+from engine.native_library import _kernel, affine_request
+from engine.polynomial import parse_expression
+
+NAMES = ("x", "y", "z")
+SYMBOLS = tuple(map(npoly.Symbol, NAMES))
+
+
+def poly(text, symbols=SYMBOLS):
+    return npoly.from_terms(symbols, parse_expression(text, [v.name for v in symbols]))
+
+
+def ideal(texts, symbols=SYMBOLS):
+    return tuple(poly(text, symbols) for text in texts)
+
+
+def primes_through(gens, point):
+    """The minimal primes of the ideal that vanish at the point, as reduced grevlex bases."""
+    reply = iter(affine_request(["minimal_primes", " ".join(NAMES), "grevlex",
+                                 *(npoly.row(SYMBOLS, g) for g in gens)], 30))
+    found = set()
+    for _ in range(int(next(reply))):
+        primary, prime = map(int, next(reply).split())
+        for _ in range(primary):
+            next(reply)
+        basis = [npoly.from_terms(SYMBOLS, npoly.sparse_row(next(reply))) for _ in range(prime)]
+        at = dict(zip(SYMBOLS, point))
+        if all(not g.xreplace(at) for g in basis):
+            found.add(frozenset(str(g) for g in groebner(basis, SYMBOLS).exprs))
+    return found
+
+
+def order_locus(route, equation, point):
+    working = [tuple(v - a for v, a in zip(SYMBOLS, point))]
+    return route(SYMBOLS, (), 3, (poly(equation),), [], working, {}, [], order_only=True)
+
+
+# Equation, working point, and the components of the locus of order two through it.
+CASES = (
+    ("x^2+y^2*z^2", (0, 0, 0), [["x", "y"], ["x", "z"]]),              # monomial generators
+    ("x^2-y^2*z", (0, 0, 0), [["x", "y"]]),                            # Whitney umbrella
+    ("(z-y^2)^2-x^3", (0, 0, 0), [["x", "z-y^2"]]),                    # cuspidal edge along a parabola
+    ("(x+z^2)^2-(y+z^3)^3", (0, 0, 0), [["x+z^2", "y+z^3"]]),          # the same after a change of coordinates
+    ("(y-x^2-x^3)^2+(z-x^4)^2", (0, 0, 0), [["y-x^2-x^3", "z-x^4"]]),  # a smooth curve germ found by lifting
+    ("x^2-y^2*(y-1)^2*z", (0, 1, 0), [["x", "y-1"]]),                  # a point off the origin
+    ("x^2+y^2+z^2", (0, 0, 0), [["x", "y", "z"]]),                     # an isolated point
+)
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class LocusNearTheWorkingSet(unittest.TestCase):
+    def test_components_through_the_working_set_agree_with_the_whole_chart(self):
+        for equation, point, components in CASES:
+            with self.subTest(equation=equation):
+                near = order_locus(centres.maximum, equation, point)
+                whole = order_locus(centres._maximum_stepwise, equation, point)
+                self.assertEqual(near[0], whole[0])
+                self.assertEqual([str(entry) for entry in near[0]], ["2"])
+                expected = {frozenset(str(g) for g in groebner(ideal(c), SYMBOLS).exprs) for c in components}
+                self.assertEqual(primes_through(whole[2], point), expected)
+                self.assertEqual(primes_through(near[2], point), expected)
+
+    def test_order_one_returns_the_equations_of_the_hypersurface(self):
+        # On the graph w = x^2 of a chart with an equation the hypersurface
+        # y + z*w is smooth: the locus is the hypersurface, with no basis taken.
+        symbols = tuple(map(npoly.Symbol, ("x", "y", "z", "w")))
+        ambient, strict = ideal(["w-x^2"], symbols), ideal(["y+z*w+z^3*w^5"], symbols)
+        working = [tuple(symbols)]
+        value, _, locus = centres.maximum(symbols, ambient, 3, strict, [], working, {}, [], order_only=True)
+        self.assertEqual([str(entry) for entry in value], ["1"])
+        self.assertTrue(radical_subset(symbols, locus, (*ambient, *strict)))
+        self.assertTrue(radical_subset(symbols, (*ambient, *strict), locus))
+
+    def test_curve_blown_up_on_a_chart_with_an_equation(self):
+        # The cuspidal edge (y, w), with w = z - x^2 on the graph, has order two.
+        symbols = tuple(map(npoly.Symbol, ("x", "y", "z", "w")))
+        ambient, strict = ideal(["w-z+x^2"], symbols), ideal(["w^2-y^3"], symbols)
+        value, _, locus = centres.maximum(symbols, ambient, 3, strict, [], [tuple(symbols)], {}, [],
+                                          order_only=True)
+        self.assertEqual([str(entry) for entry in value], ["2"])
+        expected = ideal(["w-z+x^2", "y", "w"], symbols)
+        self.assertTrue(radical_subset(symbols, locus, expected))
+        self.assertTrue(radical_subset(symbols, expected, locus))
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class IsolatedPoints(unittest.TestCase):
+    def test_a_curve_of_singular_points_through_the_points(self):
+        cases = (
+            ("x^2+y^2+z^2", ["x", "y", "z"], True),          # an isolated singular point
+            ("x+y^2+z^3", ["x", "y", "z"], True),            # a smooth point
+            ("x^2+y^2+z^2", ["x-1", "y", "z"], True),        # a point off the hypersurface
+            ("x^2-y^2*z", ["x", "y", "z"], False),           # on the double line of the Whitney umbrella
+            ("x^2-y^2*z", ["x", "y", "z-3"], False),
+            ("x^2-y^2*(y+1)", ["x", "y", "z"], False),       # a cylinder over a nodal cubic
+            ("x^2+(y^2-2)^2*z", ["x", "y^2-2", "z"], False),  # two conjugate points on conjugate lines
+            ("x^2+(y^2-2)^2+z^2", ["x", "y^2-2", "z"], True),  # two conjugate isolated points
+            ("x^2+y^3+z^5", ["x", "y", "z"], True),
+        )
+        for equation, points, isolated in cases:
+            with self.subTest(equation=equation, points=points):
+                self.assertIs(centres.isolated_points(SYMBOLS, poly(equation), ideal(points)), isolated)
+
+
+def first_chart(equation):
+    """The affine space with the hypersurface, every point of it counted."""
+    return lb.Chart(SYMBOLS, (), (("strict", 1, 1, (poly(equation),)),), (), (),
+                    tuple((v.name, v) for v in SYMBOLS), ())
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class StageOfABlowup(unittest.TestCase):
+    def test_disjoint_parts_with_fewer_equations_are_blown_up_one_by_one(self):
+        # Two cusp cylinders along the disjoint lines (x, y) and (x - 1, z).
+        chart = first_chart("(x^2+y^3)*((x-1)^2+z^3)")
+        lines = [ideal(["x", "y"]), ideal(["x-1", "z"])]
+        union = ideal(["x*(x-1)", "x*z", "y*(x-1)", "y*z"])
+        whole = lb._blown_up([chart], [union], "B1", 1, 3, 1, None, True)
+        split = lb._blown_up([chart], [union], "B1", 1, 3, 1, None, True, offered=[lines])
+        # One by one, the centres are coordinate lines after a translation:
+        # two charts of affine space over each, with no equation.
+        over = [c for c in split if c.history]
+        self.assertEqual(len(over), 4)
+        self.assertTrue(all(len(c.variables) == 3 and not c.ambient for c in over))
+        self.assertTrue(any(len(c.variables) > 3 or c.ambient for c in whole if c.history))
+        for charts in (whole, split):
+            self.assertEqual({(str(n), str(nu)) for c in charts for name, n, nu, _ in c.components if name == "B1"},
+                             {("2", "2")})
+
+    def test_parts_that_are_not_simpler_leave_the_centre_whole(self):
+        chart = first_chart("x^2+y^3")
+        line = ideal(["x", "y"])
+        whole = lb._blown_up([chart], [line], "B1", 1, 3, 1, None, True)
+        offered = lb._blown_up([chart], [line], "B1", 1, 3, 1, None, True, offered=[[line]])
+        self.assertEqual(offered, whole)
+        # Two lines through the origin: they meet, so their union is blown up as it was.
+        crossing = first_chart("x^2+y^2*z^2")
+        union = ideal(["x", "y*z"])
+        parts = [ideal(["x", "y"]), ideal(["x", "z"])]
+        self.assertEqual(lb._blown_up([crossing], [union], "B1", 1, 3, 1, None, True, offered=[parts]),
+                         lb._blown_up([crossing], [union], "B1", 1, 3, 1, None, True))
+
+    def test_centre_with_one_equation_more_than_its_codimension_is_blown_up_whole(self):
+        # Two parallel lines, written with three equations: the charts of the
+        # whole centre keep one relation at most, and there are fewer of them.
+        chart = first_chart("x^2+y^3*(y-1)^3")
+        union = ideal(["x", "y*(y-1)", "x*y"])
+        parts = [ideal(["x", "y"]), ideal(["x", "y-1"])]
+        whole = lb._blown_up([chart], [union], "B1", 1, 3, 1, None, True)
+        self.assertEqual(lb._blown_up([chart], [union], "B1", 1, 3, 1, None, True, offered=[parts]), whole)
+        # Required parts are still blown up one by one.
+        required = lb._blown_up([chart], [union], "B1", 1, 3, 1, None, True, parts=[parts])
+        self.assertNotEqual(required, whole)
+        self.assertTrue(all(len(c.variables) == 3 and not c.ambient for c in required if c.history))
+
+    def test_stage_on_a_graph_chart_agrees_with_the_step_by_step_route(self):
+        # The chart is the graph of w = (y^2 + z^3 + 1)/x off x = 0. Whether
+        # E1 is present in a chart of the blowup is decided on lines of the
+        # graph in the kernel, and by an empty locus step by step.
+        symbols = tuple(map(npoly.Symbol, ("x", "y", "z", "w")))
+        chart = lb.Chart(symbols, ideal(["x*w-y^2-z^3-1"], symbols),
+                         (("strict", 1, 1, ideal(["z^2-y^3+w^2*y^2"], symbols)), ("E1", 2, 3, ideal(["y"], symbols))),
+                         ideal(["y", "z"], symbols), (), tuple((v.name, v) for v in symbols), ())
+        centre = ideal(["y", "z"], symbols)
+        native = lb._blown_up([chart], [centre], "B1", 1, 3, 1, None, True)
+        self.assertEqual(native, lb._blown_up_stepwise([chart], [centre], "B1", 1, 3, 1, None, True))
+        self.assertEqual([sorted(name for name, *_ in c.components) for c in native],
+                         [["B1", "strict"], ["B1", "E1", "strict"], ["E1", "strict"]])
+
+    def test_graph_relation_is_kept_when_its_elimination_would_swell_the_chart(self):
+        # The centre is the curve g = 0 of the plane y = 0. On the chart where
+        # g generates it the relation y = g*r solves y, and y^12 would become
+        # the twelfth power of a polynomial with eight terms.
+        g = "1+x+z+x*z+x^2+z^2+x^3+z^3"
+        chart = first_chart(f"({g})^2+y^2+y^14")
+        after = lb._blown_up([chart], [ideal(["y", g])], "B1", 1, 3, 1, None, True)
+        over = [c for c in after if c.history]
+        self.assertEqual(len(over), 2)
+        for child in over:
+            self.assertEqual((len(child.variables), len(child.ambient)), (4, 1))
+            strict, = (i for name, _, _, i in child.components if name == "strict")
+            self.assertLess(sum(len(npoly.sparse_row(npoly.row(child.variables, f))) for f in strict), 40)
+        # With a low power the chart is affine space again, as before.
+        low = lb._blown_up([first_chart(f"({g})^2+y^2+y^3")], [ideal(["y", g])], "B1", 1, 3, 1, None, True)
+        self.assertTrue(any(len(c.variables) == 3 and not c.ambient for c in low if c.history))
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class CrossingsOverTheFibre(unittest.TestCase):
+    def test_powers_in_the_equations_of_the_fibre_do_not_change_the_failures(self):
+        # After many blowups the fibre is written with monomials of high
+        # degree. Its points are those of the reduced monomials.
+        components = (("strict", 1, 1, ideal(["z^2-x^3-y^2*x^2"])), ("E1", 2, 3, ideal(["x"])),
+                      ("E2", 3, 4, ideal(["y"])))
+
+        def failures(fibre):
+            chart = lb.Chart(SYMBOLS, (), components, ideal(fibre), (), tuple((v.name, v) for v in SYMBOLS), ())
+            return lb._own_failures(chart, 3, {})
+
+        reduced = failures(["x*y"])
+        self.assertTrue(reduced[0])
+        self.assertEqual(failures(["x^40*y^31"]), reduced)
+        self.assertEqual(failures(["x^40*y^31", "x^7*y^90"]), reduced)
+        # A different fibre has other failures.
+        self.assertNotEqual(failures(["x^40", "z-1"]), reduced)
+
+
+if __name__ == "__main__":
+    unittest.main()

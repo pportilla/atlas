@@ -64,7 +64,9 @@ class Chart:
     region: tuple       # the part of the chart that is counted
     coordinates: tuple  # (name, expression) for the coordinates of the first chart
     history: tuple      # (stage, index of the pivot) of the blowups leading here
-    removed: tuple = () # ideals of centres blown up in this chart: their points are no longer its own
+    # ideals of centres blown up in this chart, and of singular points of centres off the fibre
+    # (`_near_fibre`): their points are no longer its own
+    removed: tuple = ()
     coefficient_field: tuple = ()  # (parameter, minimal polynomial, degree, chosen embedding)
     torus: tuple = ()  # regular cone rays and common linear map to the input coordinates
     point_blowup: tuple = ()  # parent chart index and rational centre of an ordered plane blowup pair
@@ -104,6 +106,28 @@ def _present(variables, ideal, removed=()):
         result = level_weights("present_outside", (), width=len(variables), ideal=centre_rows(variables, ideal),
                                holes=[centre_rows(variables, z) for z in removed])
     return result
+
+
+def _near_fibre(chart, proof):
+    """The chart on which a centre with smoothness `proof` (of smooth_locus)
+    is blown up, or None where the centre is singular at a point that plays a part.
+
+    Its singular points play no part where the chart no longer owns them (a
+    removed centre) or off the fibre: the resolution is over the fibre, and
+    like the conjugate points of a finite centre they are left out, as a
+    removed centre is. The maximum of the invariant is taken over points of
+    the fibre, so its locus may pass through points of larger invariant
+    elsewhere."""
+    if proof is None:
+        return None
+    if proof["smooth"]:
+        return chart
+    bad = tuple(proof["bad_ideal"])
+    if not _present(chart.variables, (*chart.ambient, *bad), chart.removed):
+        return chart
+    if _present(chart.variables, (*chart.ambient, *chart.fibre, *bad), chart.removed):
+        return None
+    return replace(chart, removed=(*chart.removed, bad))
 
 
 def _dimension(variables, ideal):
@@ -146,14 +170,31 @@ def _solved(variables, polynomial, variable):
     return None
 
 
-def _eliminate(chart):
+def _graph_relations(child, gens):
+    """The equations f_j - f_i*r_j that define the chart of the i-th
+    generator f_i of a centre, with r_j its ratios: elements of the ambient
+    ideal of the chart, which its reduced basis need not show."""
+    i = child.pivot_index
+    return tuple(_expanded(child.variables, g - gens[i]*r)
+                 for j, (g, r) in enumerate(zip(gens, child.ratios)) if j != i)
+
+
+def _eliminate(chart, relations=()):
     """An equation a*v+b=0 with a nonzero scalar exhibits the chart as a
     polynomial graph. Substituting v=-b/a in its defining ideals and every
     carried function is an isomorphism. Zero map coordinates remain in
-    place; zero generators of ideals are immaterial."""
+    place; zero generators of ideals are immaterial.
+
+    The equations are the generators of the ambient ideal, then the further
+    elements of that ideal in `relations` (see `_graph_relations`): a reduced
+    basis shows such an equation only when v leads it in the term order, so
+    without them the coordinates eliminated would depend on the order of the
+    variables. The relations are carried through each substitution
+    (native/canonical_blowup.cpp, Elimination)."""
+    relations = tuple(relations)
     while True:
         found = None
-        for g in chart.ambient:
+        for g in (*chart.ambient, *relations):
             for v in chart.variables:
                 if chart.coefficient_field and v == chart.coefficient_field[0]:
                     continue
@@ -168,7 +209,8 @@ def _eliminate(chart):
         v, value = found
         variables = tuple(w for w in chart.variables if w != v)
         mapping = tuple(value if w == v else w for w in chart.variables)
-        ideals = [chart.ambient, *(row[3] for row in chart.components), chart.fibre, chart.region, *chart.removed]
+        ideals = [chart.ambient, *(row[3] for row in chart.components), chart.fibre, chart.region, *chart.removed,
+                  relations]
         functions = [*(g for ideal in ideals for g in ideal), *(g for _, g in chart.coordinates)]
         moved = iter(pullbacks(variables, mapping, chart.variables, functions)) if variables else iter(
             chart_expressions(chart.variables).sympify(g).xreplace({v: value}) for g in functions)
@@ -180,6 +222,7 @@ def _eliminate(chart):
         components = tuple((label, n, nu, move(ideal)) for label, n, nu, ideal in chart.components)
         fibre, region = move(chart.fibre), move(chart.region)
         removed = tuple(move(z) for z in chart.removed)
+        relations = move(relations)
         chart = replace(chart, variables=variables, ambient=ambient, components=components, fibre=fibre, region=region,
                         removed=removed, coordinates=tuple((name, next(moved)) for name, _ in chart.coordinates))
 
@@ -438,7 +481,9 @@ def _blow_up(chart, centre, label, stage, dimension, codimension, deadline=None)
     parent_points = ()
     if codimension == dimension and not chart.coefficient_field:
         parent_points = graph_centre_points(chart.variables, (*centre, *chart.ambient))
-    charts = blowup_charts(chart.variables, chart.ambient, None, gens)
+    # Grevlex bases of the chart ideals: `_eliminate` finds the graph
+    # coordinates from the relations of the charts, whatever the basis.
+    charts = blowup_charts(chart.variables, chart.ambient, None, gens, lex=False)
     shared = {name: centre_power_transforms(chart.variables, chart.ambient, gens, before[0], charts)
               for name, _, _, before in chart.components if len(before) == 1}
     children = []
@@ -481,9 +526,13 @@ def _blow_up(chart, centre, label, stage, dimension, codimension, deadline=None)
         # Few generators for every divisor: the transforms come with many redundant ones.
         components = tuple((name, n, nu, _generators(child.variables, child.ambient, ideal))
                            for name, n, nu, ideal in components)
-        children.append(_eliminate(Chart(child.variables, child.ambient, components, chart.fibre, region,
-                                         chart.coordinates, (*chart.history, (stage, child.pivot_index)),
-                                         chart.removed, chart.coefficient_field)))
+        child = _eliminate(Chart(child.variables, child.ambient, components, chart.fibre, region,
+                                 chart.coordinates, (*chart.history, (stage, child.pivot_index)),
+                                 chart.removed, chart.coefficient_field), _graph_relations(child, gens))
+        # A reduced basis, pulled back, has redundant generators: few generators
+        # keep the later computations on the chart small.
+        children.append(replace(child, ambient=_generators(child.variables, (), child.ambient)) if child.ambient
+                        else child)
     return children
 
 
@@ -760,11 +809,12 @@ class _Order(_Canonical):
         return self._loci[key][1]
 
     @staticmethod
-    def _owned_parts(current, loci, deadline=None):
+    def _owned_parts(current, loci, deadline=None, own=None):
         """The reduced components of the loci that meet an owned point over
         the fibre, of the largest dimension among all charts. Components far
         from the fibre play no part, and a chart that does not own a
-        component's points does not blow it up."""
+        component's points does not blow it up. `own`, when given, receives
+        the components of each chart's centre by its position."""
         kept = {}
         for i, locus in loci.items():
             chart = current[i]
@@ -784,6 +834,8 @@ class _Order(_Canonical):
             for size, part in parts:
                 if size == top:
                     centres[i] = part if centres[i] is None else _union(chart.variables, centres[i], part)
+                    if own is not None:
+                        own.setdefault(i, []).append(part)
         return centres
 
     @staticmethod
@@ -798,9 +850,7 @@ class _Order(_Canonical):
             if size < 0:
                 raise GiveUp("A centre is not smooth.")
             proof = smooth_locus(chart.variables, ideal, size)
-            smooth = proof["smooth"] or chart.removed and not _present(
-                chart.variables, (*chart.ambient, *proof["bad_ideal"]), chart.removed)
-            singular.append(None if smooth else proof["bad_ideal"])
+            singular.append(None if _near_fibre(chart, proof) is not None else proof["bad_ideal"])
         return singular
 
     @staticmethod
@@ -881,10 +931,16 @@ class _Order(_Canonical):
                 if self._trend[2] >= self.RUNAWAY:
                     raise GiveUp("The maximal order rule selects more charts at the same order at every stage.")
                 # The radicals and prime parts of these loci stop at the rule's deadline too.
-                centres = self._owned_parts(current, {i: found[i][2] for i in selected}, deadline)
-                centres, used_boundary = self._smooth_centres(current, centres, deadline)
-                return centres, {"invariant": [str(entry) for entry in value], "value": value,
-                                 "rule": "maximal order with boundary" if used_boundary else "maximal order"}
+                own = {}
+                whole = self._owned_parts(current, {i: found[i][2] for i in selected}, deadline, own)
+                centres, used_boundary = self._smooth_centres(current, whole, deadline)
+                detail = {"invariant": [str(entry) for entry in value], "value": value,
+                          "rule": "maximal order with boundary" if used_boundary else "maximal order"}
+                if centres is whole:
+                    # The components of each centre, offered to the blowup:
+                    # the kernel takes disjoint ones one by one when that is simpler.
+                    detail["parts"] = [own.get(i) for i in range(len(current))]
+                return centres, detail
             # X is smooth at every point where normal crossings fail.
             self.order_phase = False
             self._loci = {}
@@ -956,7 +1012,7 @@ def _chart_from_fields(parent, item, stage):
                  parent.coefficient_field)
 
 
-def _blown_up(current, chosen, label, stage, dimension, size, deadline, retains=False, parts=None):
+def _blown_up(current, chosen, label, stage, dimension, size, deadline, retains=False, parts=None, offered=None):
     """The charts after the blowup of the centre given in each chart (None where it does not meet the chart).
 
     With `retains` the chart stays for its points off the centre, and each
@@ -964,6 +1020,9 @@ def _blown_up(current, chosen, label, stage, dimension, size, deadline, retains=
     lists, for each chart, the prime parts of its centre: the kernel blows
     them up one by one when they meet only inside the centres removed from
     the chart, where their union is singular (native/canonical_blowup.cpp).
+    `offered` lists them too, but leaves the choice to the kernel: it takes
+    disjoint parts one by one when each has fewer equations than the centre
+    and the centre has at least two more equations than its codimension.
 
     The kernel computes the whole stage (native/canonical_blowup.cpp); the
     step-by-step route below answers for rings beyond its packed range.
@@ -971,11 +1030,12 @@ def _blown_up(current, chosen, label, stage, dimension, size, deadline, retains=
     divisor the same numerical data."""
     if _native_charts(chart for chart, centre in zip(current, chosen) if centre is not None):
         from .native_polynomial import row
-        pieces = parts if parts is not None else [None] * len(current)
+        pieces = parts if parts is not None else offered if offered is not None else [None] * len(current)
+        flags = {"split": "simpler"} if parts is None and offered is not None else {}
         answer = _native_stage("stage", charts=[
             dict(centre=None) if centre is None else
             _chart_fields(chart, centre) if not own else
-            _chart_fields(chart, centre, parts=[[row(chart.variables, g) for g in part] for part in own])
+            _chart_fields(chart, centre, parts=[[row(chart.variables, g) for g in part] for part in own], **flags)
             for chart, centre, own in zip(current, chosen, pieces)],
                                label=label, stage=stage, dimension=dimension, size=size, retains=bool(retains),
                                seconds=None if deadline is None else deadline - monotonic(),
@@ -1107,7 +1167,8 @@ def _apart(current, chosen):
 
 
 def _prime_parts(chart, centre, size, deadline=None):
-    """The prime components over Q of a smooth centre on the chart."""
+    """The prime components over Q of a smooth centre on the chart: the
+    minimal primes, which need no primary components."""
     ideal = ideal_basis(chart.variables, (*chart.ambient, *centre))
     if ideal == (1,):
         return []
@@ -1116,7 +1177,7 @@ def _prime_parts(chart, centre, size, deadline=None):
     from .native_polynomial import from_terms, row
     from .polynomial import sparse_row
     names = " ".join(v.name for v in chart.variables)
-    rows = iter(_until(deadline, ["primary_decomposition", names, "grevlex",
+    rows = iter(_until(deadline, ["minimal_primes", names, "grevlex",
                                   *(row(chart.variables, g) for g in ideal)]))
     parts = []
     for _ in range(int(next(rows))):
@@ -1331,17 +1392,17 @@ def _run(rule, variables, components, fibre, budget, deadline, ambient=(), dimen
                 chosen[position] = None if empty_locus(chart.variables, over) else _radical_points(chart.variables, over)
         if all(centre is None for centre in chosen):
             raise GiveUp("No centre was found over the fibre.")
-        sizes, through = [], []
-        for chart, centre in zip(current, chosen):
+        sizes, through, current = [], [], list(current)
+        for position, (chart, centre) in enumerate(zip(current, chosen)):
             if centre is None:
                 continue
-            # Each centre is checked: it must be smooth.
+            # Each centre is checked: it must be smooth at the points that play
+            # a part. Its closure need not be smooth in a removed centre or off
+            # the fibre, and those singular points off the fibre leave the chart.
             size = _dimension(chart.variables, (*chart.ambient, *centre))
             proof = smooth_locus(chart.variables, (*chart.ambient, *centre), size) if size >= 0 else None
-            # Where the chart is no longer its own (a removed centre), the closure
-            # of the centre is not asked to be smooth.
-            if proof is None or not (proof["smooth"] or chart.removed and not _present(
-                    chart.variables, (*chart.ambient, *proof["bad_ideal"]), chart.removed)):
+            chart = current[position] = _near_fibre(chart, proof)
+            if chart is None:
                 raise GiveUp("A centre is not smooth.")
             sizes.append(size)
             through = through or [name for name, _, _, ideal in chart.components
@@ -1349,15 +1410,17 @@ def _run(rule, variables, components, fibre, budget, deadline, ambient=(), dimen
         size = level_weights("common_value", (), values=sizes)
         if size is None:
             raise GiveUp("A centre has parts of different dimensions.")
-        def blown(centres):
+        def blown(centres, offered=None):
             # The parts of a centre may lie in different charts: `_blown_up`
             # checks that the new divisor gets the same numerical data from all of them.
             keep_complement = retains or getattr(rule, "keep_complement", False)
-            return _blown_up(current, centres, label, stage, dimension, size, deadline, keep_complement)
+            return _blown_up(current, centres, label, stage, dimension, size, deadline, keep_complement,
+                             offered=offered if keep_complement else None)
 
         try:
             report(f"Blowing up centre {label} ({rule.name} method)", len(centres))
-            following = blown(chosen)
+            # A centre of positive dimension is the one that the rule chose, with its components.
+            following = blown(chosen, detail.get("parts") if size else None)
         except Uneven:
             # Unlike parts: for curves, those inside a divisor that does not contain the
             # others; for points, those on the largest set of divisors. The rest
@@ -1431,7 +1494,8 @@ def time_limit_passed():
 
 
 def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, budget=400, deadline=None,
-                rules=("complete", "direct"), count_strata=True, intrinsic=False, rounds=None):
+                rules=("complete", "direct"), count_strata=True, intrinsic=False, rounds=None, charts=None,
+                interlude=None):
     """Blow up over V(fibre) until the divisor has normal crossings there.
 
     `components` lists (label, N, nu, ideal) on affine space with the given
@@ -1456,6 +1520,15 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     double in length. Only a rule that gives up for a reason of its own
     leaves, and the last one left runs without turns. This is the form for a
     caller with no deadline of its own, or one that must not end early.
+    `interlude` is then called once, when every rule has had its first turn
+    and none has answered: another method of the caller can use the time
+    before the turns double. If it returns True the rules stop with GiveUp,
+    and the answer is the caller's.
+
+    `charts` gives the charts to start from, in place of the single chart
+    of the coordinates: an atlas whose regions partition the points over
+    the fibre, as the charts of a toric modification do. Each rule starts
+    from them.
     """
     limit = _TIME_LIMIT.get()
     if limit is not None:
@@ -1472,8 +1545,11 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
             return _Order(components)
         return _Direct() if name == "direct" else _Canonical(components)
 
+    def start():
+        return {} if charts is None else {"current": list(charts)}
+
     if rounds is not None:
-        waiting = [(name, made(name), {}) for name in rules]
+        waiting = [(name, made(name), start()) for name in rules]
         reasons = []
         turn = rounds
         while waiting:
@@ -1482,7 +1558,9 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
                 now = monotonic()
                 if deadline is not None and now > deadline:
                     raise GiveUp("The time allowed for the blowups is over.")
-                limit = deadline if len(waiting) == 1 else now + turn if deadline is None else min(deadline, now + turn)
+                # The last rule left runs without turns, once the interlude has had its place.
+                alone = len(waiting) == 1 and interlude is None
+                limit = deadline if alone else now + turn if deadline is None else min(deadline, now + turn)
                 try:
                     return _run(rule, variables, components, fibre, budget, limit, ambient, dimension, count_strata,
                                 intrinsic=intrinsic, state=state)
@@ -1491,6 +1569,10 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
                         continue  # Its turn is over: it continues in the next round.
                     reasons.append(f"The {rule.name} rule: {error}")
                     waiting.remove(item)
+            if interlude is not None:
+                pause, interlude = interlude, None
+                if pause():
+                    raise GiveUp("Another method answered between the turns of the rules.")
             turn *= 2
         raise GiveUp(" ".join(reasons) or "No rule was allowed.")
     stopped = []
@@ -1502,7 +1584,7 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
         limit = deadline
         if deadline is not None and index + 1 < len(rules) and name in RULE_SHARES:
             limit = min(deadline, monotonic() + RULE_SHARES[name] * max(0.0, deadline - monotonic()))
-        state = {}
+        state = start()
         try:
             return _run(rule, variables, components, fibre, budget, limit, ambient, dimension, count_strata,
                         intrinsic=intrinsic, state=state)

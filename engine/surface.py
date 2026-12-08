@@ -370,6 +370,7 @@ def shared_boundary_curve(charts, surfaces, key):
     from .centre_weights import centre_rows
     from .kernel import exprs
     from .kernel_json import kernel_json
+    from .local_blowups import _is_strict
     from .polynomial import integer_text
     data = []
     for chart, strict in zip(charts, surfaces):
@@ -382,7 +383,7 @@ def shared_boundary_curve(charts, surfaces, key):
         affine = not chart.ambient and len(variables) == 3 and len(strict) == 1
         data.append(dict(affine=affine, strict=rows(strict)[0] if affine else None,
                          divisors={label: rows(ideal) for label, _, _, ideal in chart.components
-                                   if label != "strict" and label.startswith("B")},
+                                   if not _is_strict(label)},
                          fibre_region=rows((*chart.fibre, *chart.region)), removed=[rows(h) for h in chart.removed]))
     kind, multiplicity, point, labels = key
     answer = kernel_json("atlas_surface_centre_choice", "shared_curve", charts=data,

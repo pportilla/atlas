@@ -58,3 +58,27 @@ def recover_projection(child, parent):
     if not all(ambient.contains(f - g) for f, g in zip(composed, child_map)):
         return None
     return tuple(projection)
+
+
+def composes(child, parent, projection):
+    """Whether a polynomial map from the chart to its affine parent composes to the saved map of the chart.
+
+    Such a map is a regular lift on all of the chart, so nothing has to be
+    recovered from the two maps to the input: a declared projection is
+    checked by this identity alone, modulo the equations of the chart.
+    """
+    if parent.ambient or parent.coefficient_field:
+        return False
+    names = tuple(name for name, _ in parent.coordinates)
+    images = dict(child.coordinates)
+    if (not names or len(names) != len(set(names)) or len(images) != len(child.coordinates)
+            or images.keys() != set(names) or len(parent.variables) != len(names)
+            or len(projection) != len(parent.variables)):
+        return False
+    coords = child.variables
+    ambient = groebner(child.ambient, coords)
+    if ambient.contains(chart_expressions(coords).S.One):
+        return False
+    composed = pullbacks(coords, tuple(projection), parent.variables, (f for _, f in parent.coordinates))
+    return all(ambient.contains(f - images[name]) for f, name in zip(composed, names))
+

@@ -201,7 +201,7 @@ class BlowupChart:
     projection: tuple
 
 
-def blowup_charts(variables, ambient, strict, center, exceptional=(), *, domain=QQ):
+def blowup_charts(variables, ambient, strict, center, exceptional=(), *, domain=QQ, lex=True):
     """Cover the blowup along the supplied ideal by its standard affine opens.
 
     Original generators (including zeros) determine the projective coordinate
@@ -209,10 +209,15 @@ def blowup_charts(variables, ambient, strict, center, exceptional=(), *, domain=
     is replaced by its strict transform and the new exceptional ideal is
     appended. This function constructs the blowup for *any* ideal and does
     not by itself assert admissibility of that ideal as a resolution center.
+
+    The kernel writes the ideals of a chart by their reduced lexicographic
+    bases, or with `lex` false by their reduced grevlex bases, which can
+    cost far less when the centre has several generators.
     """
     variables = _ring(variables, domain)
     center = tuple(center)
-    return _native(_kernel_charts, _blowup_charts, domain, variables, tuple(ambient),
+    kernel_charts = _kernel_charts if lex else _kernel_graph_charts
+    return _native(kernel_charts, _blowup_charts, domain, variables, tuple(ambient),
                    None if strict is None else tuple(strict), center, tuple(tuple(ideal) for ideal in exceptional))
 
 
@@ -233,12 +238,16 @@ def chart_coordinates(variables, count, i):
     return tuple(ratios), variables + tuple(x for j, x in enumerate(ratios) if j != i)
 
 
-def _kernel_charts(variables, ambient, strict, center, exceptional):
+def _kernel_graph_charts(variables, ambient, strict, center, exceptional):
+    return _kernel_charts(variables, ambient, strict, center, exceptional, lex=False)
+
+
+def _kernel_charts(variables, ambient, strict, center, exceptional, lex=True):
     if any(isinstance(f, str) for f in center):
         return None
     layout = [chart_coordinates(variables, len(center), i) for i in range(len(center))]
     answer = kernel.blowup_charts(variables, ambient, strict, center, exceptional,
-                                  [coordinates for _, coordinates in layout])
+                                  [coordinates for _, coordinates in layout], lex)
     if answer is None:
         return None
     generators = tuple(_canonical(variables, f, QQ) for f in center)

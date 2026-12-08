@@ -52,6 +52,11 @@ struct Intersections {
     std::vector<Key> ordered;
     std::map<Key,Value> counts;
     std::map<Key,std::string> fixed;
+    // An intersection that leaves the fibre and has several components in
+    // the germ along it (certify_relative_intersections): for each further
+    // divisor k that cuts it, the component (from 1) that contains each
+    // component of the intersection with k, in their order.
+    std::map<Key,std::map<unsigned,std::vector<unsigned>>> split;
     explicit Intersections(const Value& request) : labels(names(request["labels"])) {
         std::map<std::string,unsigned> indices;
         for (unsigned i = 0; i < labels.size(); ++i) indices.emplace(labels[i],i);
@@ -73,11 +78,39 @@ struct Intersections {
         for (auto i : key) result.push_back(labels.at(i));
         return result;
     }
-    std::string face_name(const Key& key) const {
+    std::string component_name(const Key& key, unsigned index) const {
         const auto found = fixed.find(key);
         if (found != fixed.end()) return found->second;
         auto list = vertices(key);
-        return list.size() == 1 ? list.front() : "C"+join(list,"-")+".1";
+        if (list.size() == 1) return split.count(key) ? list.front()+"."+std::to_string(index) : list.front();
+        return "C"+join(list,"-")+"."+std::to_string(index);
+    }
+    std::string face_name(const Key& key) const { return component_name(key, 1); }
+    // The component of the face without the label at `position` that
+    // contains the component `index` of `key`, or 0 when the counts do not
+    // say which. A face that leaves the fibre has `key` among the
+    // intersections that cut it.
+    unsigned in_face(const Key& key, unsigned index, size_t position) const {
+        auto face = key;
+        face.erase(face.begin()+position);
+        if (fixed.count(face)) return 1;
+        const auto parts = split.find(face);
+        if (parts != split.end()) {
+            const auto cut = parts->second.find(key[position]);
+            return cut != parts->second.end() && index >= 1 && index <= cut->second.size() ? cut->second[index-1] : 0;
+        }
+        const auto size = counts.find(face);
+        return size != counts.end() && !size->second.isNull() && size->second.asString() == "1" ? 1 : 0;
+    }
+    // The component of the divisor `label` that contains the component
+    // `index` of `key`, through a chain of faces; 0 when it is not known.
+    unsigned in_divisor(Key key, unsigned index, unsigned label) const {
+        while (index && key.size() > 1) {
+            const size_t position = key[0] == label ? 1 : 0;
+            index = in_face(key, index, position);
+            key.erase(key.begin()+position);
+        }
+        return index;
     }
     Value cells() const {
         Value result;
@@ -93,23 +126,29 @@ struct Intersections {
             auto labels = vertices(key);
             std::string reason;
             if (count.isNull()) reason = "The number of components of "+join(labels," ∩ ")+" was not determined.";
-            else if (key.size()==1 && count.asString()!="1")
+            else if (key.size()==1 && count.asString()!="1" && !split.count(key))
                 reason = labels[0]+" has "+count.asString()+" components; the cells are not attached to each of them.";
             if (reason.empty() && key.size()!=1) {
-                Names faces;
-                for (size_t i = 0; i < key.size(); ++i) {
-                    auto face = key;
-                    face.erase(face.begin()+i);
-                    auto size = counts.find(face);
-                    if (!fixed.count(face) && (size==counts.end() || size->second.isNull() || size->second.asString()!="1")) {
-                        reason = "An intersection with several components is a face of "+join(labels," ∩ ")+".";
-                        break;
+                const Z n(count.asString());
+                for (Z i=1; i<=n && reason.empty(); ++i) {
+                    // A component beyond the range of the indices is one of
+                    // too many to be attached through a split face.
+                    const unsigned index = i.fits_uint_p() ? static_cast<unsigned>(i.get_ui()) : 0;
+                    Names faces, ends;
+                    for (size_t j = 0; j < key.size() && reason.empty(); ++j) {
+                        auto face = key;
+                        face.erase(face.begin()+j);
+                        const unsigned part = in_face(key, index, j);
+                        const bool parted = split.count(Key{key[j]});
+                        const unsigned end = parted ? in_divisor(key, index, key[j]) : 1;
+                        if (!part || !end)
+                            reason = "An intersection with several components is a face of "+join(labels," ∩ ")+".";
+                        else {
+                            faces.push_back(component_name(face, part));
+                            ends.push_back(parted ? labels[j]+"."+std::to_string(end) : labels[j]);
+                        }
                     }
-                    faces.push_back(face_name(face));
-                }
-                if (reason.empty()) {
-                    const Z n(count.asString());
-                    for (Z i=1; i<=n; ++i) result["edges"].append(cell("C"+join(labels,"-")+"."+i.get_str(),labels,faces));
+                    if (reason.empty()) result["edges"].append(cell("C"+join(labels,"-")+"."+i.get_str(),ends,faces));
                 }
             }
             if (!reason.empty()) { result["reason"] = reason; result["edges"] = Value(); return result; }
@@ -153,38 +192,86 @@ std::optional<bool> meets_fibre(const Value& charts, const Names& intersection, 
 }
 
 void certify_relative_intersections(Intersections& data, const Value& charts) {
-    // The embedded crossing check makes E_J smooth near the fibre, so
-    // distinct components there are disjoint. Each known irreducible
-    // E_(J+k) meets just one component. Connected incidence among these
-    // witnesses and coverage of all fibre points prove that exactly one
-    // component of E_J meets the fibre, even when it extends off it.
+    // The embedded crossing check makes E_J smooth near the fibre F, so the
+    // components of its germ along F are disjoint: they are the connected
+    // components of the trace of E_J on F, even when E_J extends off it. A
+    // divisor k for which the components of E_(J+k) are counted cuts the
+    // trace in those components, each of them connected and inside one
+    // component of E_J. When such divisors cover the trace (meets_fibre),
+    // the components of E_J are the classes of all those pieces under
+    // "they meet". Two pieces of one k are disjoint, and pieces of k and k'
+    // meet in E_(J+k+k'), whose presence among the counts says that it has
+    // a point over the fibre. The counts determine the classes when a k
+    // with several pieces meets no other k: its pieces are classes of their
+    // own, and the k with one piece are joined through the E_(J+k+k').
     auto strata = data.ordered;
     std::stable_sort(strata.begin(), strata.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
     for (const auto& key : strata) {
         if (!data.counts.at(key).isNull()) continue;
-        Key witnesses;
+        std::vector<std::pair<unsigned, unsigned>> witnesses;
+        bool determined = true;
         for (const auto& [face, count] : data.counts) {
-            if (face.size() != key.size()+1 || count.isNull() || count.asString() != "1") continue;
+            if (face.size() != key.size()+1 || count.isNull()) continue;
             Key difference;
             std::set_difference(face.begin(), face.end(), key.begin(), key.end(), std::back_inserter(difference));
-            if (difference.size() == 1) witnesses.push_back(difference.front());
+            if (difference.size() != 1) continue;
+            const Z pieces(count.asString());
+            if (pieces <= 0) continue;
+            if (!pieces.fits_uint_p()) determined = false;
+            else witnesses.emplace_back(difference.front(), static_cast<unsigned>(pieces.get_ui()));
         }
-        if (witnesses.empty()) continue;
-        Key connected{witnesses.front()};
-        for (size_t i = 0; i < connected.size(); ++i) {
-            for (auto witness : witnesses) {
-                if (std::find(connected.begin(), connected.end(), witness) != connected.end()) continue;
+        if (!determined || witnesses.empty()) continue;
+        std::vector<size_t> root(witnesses.size());
+        for (size_t i = 0; i < root.size(); ++i) root[i] = i;
+        auto find = [&](size_t i) {
+            while (root[i] != i) i = root[i] = root[root[i]];
+            return i;
+        };
+        Key cover, single;
+        for (size_t a = 0; a < witnesses.size(); ++a) {
+            cover.push_back(witnesses[a].first);
+            if (witnesses[a].second == 1) single.push_back(witnesses[a].first);
+            for (size_t b = a+1; b < witnesses.size(); ++b) {
                 auto overlap = key;
-                overlap.push_back(connected[i]);
-                overlap.push_back(witness);
+                overlap.push_back(witnesses[a].first);
+                overlap.push_back(witnesses[b].first);
                 std::sort(overlap.begin(), overlap.end());
-                const auto it = data.counts.find(overlap);
-                if (it != data.counts.end() && !it->second.isNull() && Z(it->second.asString()) > 0)
-                    connected.push_back(witness);
+                if (!data.counts.count(overlap)) continue;
+                if (witnesses[a].second != 1 || witnesses[b].second != 1) determined = false;
+                else root[find(a)] = find(b);
             }
         }
-        if (connected.size() == witnesses.size() && !meets_fibre(charts, data.vertices(key), data.vertices(connected)).value_or(true))
+        // The divisors with one piece may cover the trace by themselves:
+        // when they are all joined, E_J has one component whatever the
+        // other divisors cut on it.
+        bool joined = !single.empty();
+        size_t first = witnesses.size();
+        for (size_t i = 0; i < witnesses.size() && joined; ++i) {
+            if (witnesses[i].second != 1) continue;
+            if (first == witnesses.size()) first = i;
+            joined = find(i) == find(first);
+        }
+        if (joined && !meets_fibre(charts, data.vertices(key), data.vertices(single)).value_or(true)) {
             data.counts[key] = "1";
+            continue;
+        }
+        if (!determined || (single.size() == cover.size() && joined)) continue;
+        if (meets_fibre(charts, data.vertices(key), data.vertices(cover)).value_or(true)) continue;
+        unsigned total = 0;
+        std::map<size_t, unsigned> classes;
+        std::map<unsigned, std::vector<unsigned>> member;
+        for (size_t i = 0; i < witnesses.size(); ++i) {
+            const auto& [witness, pieces] = witnesses[i];
+            auto& parts = member[witness];
+            if (pieces == 1) {
+                const auto [found, fresh] = classes.emplace(find(i), total+1);
+                if (fresh) ++total;
+                parts.push_back(found->second);
+            } else
+                for (unsigned piece = 0; piece < pieces; ++piece) parts.push_back(++total);
+        }
+        data.counts[key] = std::to_string(total);
+        if (total > 1) data.split[key] = std::move(member);
     }
 }
 
@@ -247,7 +334,7 @@ Value boundary(const Value& request, const Intersections& data) {
         const auto& name = data.labels[j];
         const auto& row = data.counts.at(Key{j});
         Z count = row.isNull() ? 0 : Z(row.asString());
-        if (intrinsic && count>1)
+        if ((intrinsic && count>1) || data.split.count(Key{j}))
             for (Z i=1; i<=count; ++i) ids[j].push_back(name+"."+i.get_str());
         else ids[j].push_back(name);
         for (const auto& id : ids[j]) {

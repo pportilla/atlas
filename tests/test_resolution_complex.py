@@ -47,11 +47,17 @@ class ResolutionComplexTests(unittest.TestCase):
         extra = replace(chart, fibre=(y*z*(z-1),))
         self.assertIsNotNone(reason([extra]))
         self.assertIsNone(reason([replace(extra, removed=((z-1,),))]))
-        # Two disjoint visible sections do not identify their parent.
+        # Two disjoint visible sections do not lie in one component: the trace
+        # of E on the fibre is not connected, and E has a component for each.
         parallel = replace(chart, fibre=(y*(y-1),),
                            components=(*components[:2], ("G",1,1,(y-1,))))
         separate = {k:v for k,v in counts.items() if not frozenset("FG") <= k}
-        self.assertIsNotNone(reason([parallel], separate))
+        found = counted_boundary(separate, {}, 3, False, False, charts=[parallel])
+        self.assertIsNone(found["reason"])
+        self.assertEqual([v["id"] for v in found["vertices"]], ["E.1", "E.2", "F", "G"])
+        self.assertEqual(sorted(cell["vertices"] for cell in found["edges"]), [["E.1", "F"], ["E.2", "G"]])
+        # A third section outside the two leaves the number open again.
+        self.assertIsNotNone(reason([replace(parallel, fibre=(y*(y-1)*(y-2),))], separate))
 
     def test_graph_cannot_remove_an_entire_smooth_component_as_its_centre(self):
         # Blowing up the Cartier ideal (x) is the identity. Saturating the

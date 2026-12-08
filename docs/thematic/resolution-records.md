@@ -81,6 +81,8 @@ atlas> Z.branches[0].meets
 [E3]
 ```
 
+When the singular locus of the germ is a curve or a surface, some exceptional divisors leave the fibre over the origin. The complex describes them in the germ along that fibre. Normal crossings make every intersection of divisors smooth near the fibre, so its components there are the connected components of its part inside the fibre. A divisor that returns to the fibre along two disjoint curves has two vertices, although one equation defines it on each chart. The record names them with a suffix, such as `B2.1` and `B2.2`.
+
 ## Resolution Zoo catalogue
 
 The Resolution Zoo repository stores one hypersurface germ per stable identifier. The

@@ -73,6 +73,17 @@ struct RestorePolicy {
     ~RestorePolicy() { prefer_modular = previous; }
 };
 
+// Set while only the minimal primes are wanted ("minimal_primes"): then no
+// primary component is built, and V(I) = V(I:h^infinity) u V(I+(h)) replaces
+// the split I = (I:h^infinity) n (I+(h^m)). Every minimal prime of I is
+// minimal over one of the two ideals, and every prime found contains I, so
+// the minimal elements of the primes found are the minimal primes of I.
+thread_local bool minimal_only = false;
+struct RestoreMinimal {
+    bool previous = minimal_only;
+    ~RestoreMinimal() { minimal_only = previous; }
+};
+
 // A single exact, limited Buchberger pass. Do not restart with escalating
 // limits when a basis is requested only to try to avoid a saturation.
 class CertificateBasis : private Engine {
@@ -214,6 +225,31 @@ std::optional<bool> divide_for_membership(Polynomial f, const Basis& g, size_t* 
         }
     }
     return true;
+}
+// The remainder of f on division by a lex basis g: the same class modulo (g).
+Polynomial remainder(Polynomial f, const Basis& g) {
+    Polynomial rest;
+    while (!f.empty()) {
+        const auto [head, coeff] = *f.rbegin();
+        auto divisor = std::find_if(g.begin(), g.end(), [&](const auto& p) {
+            return local::monomial_divides(p.rbegin()->first, head);
+        });
+        if (divisor == g.end()) {
+            rest.emplace(head, coeff);
+            f.erase(std::prev(f.end()));
+            continue;
+        }
+        const auto& [lead, lc] = *divisor->rbegin();
+        Powers shift(head);
+        for (size_t i = 0; i < head.size(); ++i) shift[i] -= lead[i];
+        const mpq_class scale = -coeff/lc;
+        for (const auto& [e,c] : *divisor) {
+            Powers shifted(e);
+            for (size_t i = 0; i < e.size(); ++i) shifted[i] += shift[i];
+            add(f, std::move(shifted), c*scale);
+        }
+    }
+    return rest;
 }
 bool member(const Polynomial& f, const Basis& g) {
     const auto result = divide_for_membership(f,g,certificate_work);
@@ -511,21 +547,57 @@ Components generic_components(const Basis& g, const Basis& open, const Extension
     const auto radical = rows.size() == g.size() ? g : basis(rows,n,1);
     const auto open_radical = radical == g ? open : contract(radical,dep,n);
     auto split = separating_factors(radical,dep,n);
+    if (split.size() == 1) return {{open,open_radical}};
     Components out;
-    for (size_t i=0;i<split.size();++i) {
-        // On every other Artin local factor the product is nilpotent. On
-        // this factor it is a unit, so saturation isolates the entire primary
+    for (const auto& item : split) {
+        const Polynomial& factor = item.first;
+        // Over QQ(U) the quotient by the radical is a product of fields, one
+        // for each factor of the eliminant of the separating element. A factor
+        // vanishes on its own field and is a unit on the others, since distinct
+        // irreducible factors share no root, so adding it gives its prime.
+        auto p = contract(with(open_radical,factor,n),dep,n);
+        // On each local factor of the Artin quotient by `open` the factor is
+        // nilpotent or a unit in the same way. Adding its m-th power leaves
+        // its local factor modulo that power. These ideals stop decreasing
+        // exactly where the power vanishes there (Nakayama): the entire primary
         // component, including nilpotents that one coordinate may not see.
-        Polynomial other = one(n);
-        for (size_t j=0;j<split.size();++j) if (i != j) other = product(other,split[j].first);
-        auto q = saturate(open,other,n);
-        auto p = open == open_radical ? q : saturate(open_radical,other,n);
+        // Contraction is injective on ideals over QQ(U), so equality over
+        // QQ(U) is decided on the contractions. This needs one small row per
+        // trial instead of a saturation by the product of the other factors.
+        Basis q = p;
+        if (open != open_radical && !minimal_only) {
+            Polynomial power = remainder(factor,open);
+            q = contract(with(open,power,n),dep,n);
+            while (true) {
+                power = remainder(product(power,power),open);
+                auto next = contract(with(open,power,n),dep,n);
+                if (contained(q,next)) break;
+                q = std::move(next);
+            }
+        }
         out.push_back({std::move(q),std::move(p)});
     }
     return out;
 }
 
+// The minimal elements of the primes, each once, in their first order.
+Components minimal_primes_of(Components input) {
+    Components result;
+    for (auto& item : input)
+        if (std::none_of(result.begin(),result.end(),[&](const auto& c) { return c.prime == item.prime; }))
+            result.push_back({item.prime,item.prime});
+    for (size_t i = 0; i < result.size();) {
+        bool larger = false;
+        for (size_t j=0;j<result.size() && !larger;++j)
+            larger = j!=i && contained(result[j].prime,result[i].prime);
+        if (larger) result.erase(result.begin()+i);
+        else ++i;
+    }
+    return result;
+}
+
 Components irredundant(Components input, size_t n) {
+    if (minimal_only) return minimal_primes_of(std::move(input));
     Components result;
     for (auto& item : input) {
         auto it = std::find_if(result.begin(),result.end(),[&](const auto& c) { return c.prime == item.prime; });
@@ -609,12 +681,42 @@ int dimension(const Basis& g, size_t n) {
     return local::monomial_support_dimension(std::move(supports), n);
 }
 
+Components decompose_lex(const Basis& g, size_t n, std::optional<int> unmixed_dimension);
+
+// For the minimal primes alone (minimal_only), any factorization f_1...f_r
+// of an element of I splits V(I) = V(I+(f_1)) u ... u V(I+(f_r)); no
+// comaximality is needed. The elements of the lex basis free of the first
+// coordinate generate the eliminated ideal, and their factors separate the
+// components by their images. The basis of a union of components can have
+// far larger coefficients than the bases of its components.
+std::optional<Components> split_minimal(const Basis& g, size_t n, std::optional<int> unmixed_dimension) {
+    std::vector<size_t> candidates;
+    for (size_t i = 0; i < g.size(); ++i)
+        if (g[i].size() > 1 && std::all_of(g[i].begin(),g[i].end(),[](const auto& t) { return t.first[0] == 0; }))
+            candidates.push_back(i);
+    std::stable_sort(candidates.begin(),candidates.end(),[&](size_t i, size_t j) { return g[i].size() < g[j].size(); });
+    for (size_t i : candidates) {
+        Basis split;
+        for (auto& [f, multiplicity] : factors(g[i],n)) if (!constant(f)) split.push_back(std::move(f));
+        if (split.size() < 2) continue;
+        Components out;
+        for (const auto& f : split) {
+            auto parts = decompose_lex(with(g,f,n),n,unmixed_dimension);
+            out.insert(out.end(),std::make_move_iterator(parts.begin()),std::make_move_iterator(parts.end()));
+        }
+        return minimal_primes_of(std::move(out));
+    }
+    return std::nullopt;
+}
+
 Components decompose_lex(const Basis& g, size_t n, std::optional<int> unmixed_dimension) {
     // Every spurious component introduced by an exceptional split lies in
     // the support of the input. If the input is unmixed, a branch below its
     // dimension cannot contain an associated prime and may be discarded.
     if (unmixed_dimension && dimension(g,n) < *unmixed_dimension) return {};
     if (auto quick = special_decomposition(g,n,true)) return *quick;
+    if (minimal_only)
+        if (auto split = split_minimal(g,n,unmixed_dimension)) return *split;
     // A shape-position basis over QQ is already zero-dimensional, so no
     // separate independence or coordinate-relation computations are needed.
     if (const auto* f = shape(g,n-1)) return in_shape(g,g,*f,n,n);
@@ -628,11 +730,22 @@ Components decompose_lex(const Basis& g, size_t n, std::optional<int> unmixed_di
         // Find m with h^m (I:h^infty) contained in I. This proves exactly
         // I = (I:h^infty) intersect (I+(h^m)); the second ideal strictly
         // contains I because h belongs to the independent parameter ring.
-        auto hm = h;
-        while (!std::all_of(open.begin(),open.end(),[&](const auto& f) { return member(product(f,hm),block); }))
-            hm = product(hm,hm);
-        auto rest = decompose_lex(with(block,hm,n),n,unmixed_dimension);
-        result.insert(result.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
+        // For the minimal primes alone, V(I+(h)) is the union of the
+        // V(I+(q)) over the irreducible factors q of h (see minimal_only):
+        // no power of h, and no multiplicity of its factors, is needed.
+        if (minimal_only) {
+            for (const auto& [q, multiplicity] : factors(h,n)) {
+                if (constant(q)) continue;
+                auto rest = decompose_lex(with(block,q,n),n,unmixed_dimension);
+                result.insert(result.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
+            }
+        } else {
+            auto hm = h;
+            while (!std::all_of(open.begin(),open.end(),[&](const auto& f) { return member(product(f,hm),block); }))
+                hm = product(hm,hm);
+            auto rest = decompose_lex(with(block,hm,n),n,unmixed_dimension);
+            result.insert(result.end(),std::make_move_iterator(rest.begin()),std::make_move_iterator(rest.end()));
+        }
         result = irredundant(std::move(result),n);
     }
     if (permuted) {
@@ -659,6 +772,50 @@ std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size
 Basis radical_lex(const Basis& rows, size_t width) { return radical(rows,width,true); }
 Basis intersection_lex(const Basis& a, const Basis& b, size_t width) { return intersection(a,b,width); }
 Basis saturate_lex(const Basis& rows, const Polynomial& h, size_t width) { return saturate(rows,h,width); }
+Basis eliminate_block(const Basis& rows, size_t width, size_t eliminated) {
+    if (eliminated >= width) throw std::invalid_argument("An elimination must keep a variable.");
+    Basis current = rows;
+    for (size_t k = 0; k < eliminated; ++k) current = eliminate_first(current, width-k-1, false);
+    Axes axes(eliminated, width);
+    for (size_t k = 0; k + eliminated < width; ++k) axes.push_back(k);
+    return remap(basis(current, width-eliminated, 2), axes);
+}
+Basis saturate_grevlex(const Basis& rows, const Polynomial& h, size_t width) {
+    // I : h^infinity = I : (f_1 ... f_k)^infinity for the distinct irreducible
+    // factors f_i of h. Saturate by them one at a time, the monomial ones
+    // together first and the others fewest terms first, each through one
+    // elimination order. Saturating by a high power of h at once can be far
+    // harder than these steps together.
+    std::vector<Polynomial> order;
+    Polynomial monomials;
+    if (!constant(h))
+        for (const auto& [f, multiplicity] : factors(h,width)) {
+            if (constant(f)) continue;
+            if (f.size() == 1) monomials = monomials.empty() ? f : product(monomials,f);
+            else order.push_back(f);
+        }
+    std::stable_sort(order.begin(),order.end(),[](const Polynomial& a, const Polynomial& b) {
+        return a.size() < b.size();
+    });
+    if (!monomials.empty()) order.insert(order.begin(),std::move(monomials));
+    if (order.empty()) return basis(rows,width,0);
+    Basis current = rows;
+    for (const auto& f : order) {
+        auto axes = sequence(width);
+        axes.insert(axes.begin(), width);
+        Basis extended = remap(current, axes);
+        Polynomial relation = one(width+1);
+        for (const auto& [e,c] : f) {
+            Powers p = e;
+            p.insert(p.begin(),1);
+            relation.emplace(std::move(p), -c);
+        }
+        extended.push_back(std::move(relation));
+        current = eliminate_first(extended,width,false);
+        if (current.size() == 1 && constant(current.front())) break;
+    }
+    return current;
+}
 Basis saturate_lex(const Basis& rows, const std::vector<Polynomial>& factors, size_t width) {
     // I:(fg)^infty = (I:f^infty):g^infty. Either saturate by the product at
     // once, or first by the product of the monomial factors and then by each
@@ -703,6 +860,16 @@ Basis saturate_lex(const Basis& rows, const std::vector<Polynomial>& factors, si
 }
 int dimension_lex(const Basis& rows, size_t width) { return dimension(rows,width); }
 Polynomial multiply(const Polynomial& a, const Polynomial& b) { return product(a,b); }
+std::optional<Polynomial> divides(const Polynomial& f, const Polynomial& g, size_t width) {
+    if (g.empty()) throw std::invalid_argument("Division by the zero polynomial.");
+    if (f.empty()) return Polynomial{};
+    local::SparseLexRing ring(width);
+    PolyValue a(ring.ctx), b(ring.ctx), q(ring.ctx);
+    ring.write(a.p,f);
+    ring.write(b.p,g);
+    if (!fmpq_mpoly_divides(q.p,a.p,b.p,ring.ctx)) return std::nullopt;
+    return ring.read(q.p);
+}
 
 namespace {
 Basis overlap_rows(const Json::Value& rows, size_t width) {
@@ -712,10 +879,15 @@ Basis overlap_rows(const Json::Value& rows, size_t width) {
 }
 
 // Compute the full ideal of denominators of each target coordinate on the
-// source chart. In block lex order, elimination gives I(graph) ∩ QQ[X,t].
-// Division of a relation d(X)t-n(X) only uses basis rows of t-degree ≤ 1.
-// Thus the linear rows generate every possible denominator modulo I(X).
-// Keeping the whole list matters on affine charts that are not factorial.
+// source chart. In an order that compares the other target coordinates
+// first and then the degree in the target t, the rows free of the other
+// targets form a basis of I(graph) ∩ QQ[X,t]. Division of a relation
+// d(X)t-n(X) only uses those of t-degree ≤ 1, whose t-coefficients therefore
+// generate every possible denominator modulo I(X). Keeping the whole list
+// matters on affine charts that are not factorial. With several targets the
+// order is lex, which reuses the lex basis of an overlap graph; a single
+// target needs only its degree compared first (Ring order 2), from any
+// generators of the graph, which is far cheaper than lex.
 Json::Value regular_coordinates(const Basis& graph, const Axes& from, const Axes& to) {
     Json::Value result, coordinates(Json::arrayValue), equations(Json::arrayValue);
     const auto width = from.size()+to.size();
@@ -747,7 +919,7 @@ Json::Value regular_coordinates(const Basis& graph, const Axes& from, const Axes
                 continue;
             }
         }
-        auto relations = basis(reordered,width,1);
+        auto relations = basis(reordered,width,t ? 1 : 2);
         Json::Value choices(Json::arrayValue);
         for (const auto& f : relations) {
             const auto& head = f.rbegin()->first;
@@ -837,6 +1009,14 @@ Json::Value prepare_overlap(const Json::Value& q) {
     maps.append(chart_map(graph,a,b,false));
     maps.append(chart_map(graph,a,b,true));
     return maps;
+}
+
+Json::Value overlap_map(const Basis& graph, size_t left, size_t right, bool reverse) {
+    return chart_map(graph,left,right,reverse);
+}
+
+std::optional<FractionMap> regular_overlap_map(const Json::Value& map, const Basis& prime, size_t from, size_t to) {
+    return regular_at(map,prime,from,to);
 }
 
 int generic_overlap(const Json::Value& q) {
@@ -1230,7 +1410,19 @@ std::string operation(std::istream& input, const std::string& op) {
             out << local::encode_row(f) << '\n';
         return out.str();
     }
-    auto result = decompose(generators,n,order=="lex");
+    // "minimal_primes": the minimal primes alone, each written as a prime
+    // with an empty primary part. The containments that select them need
+    // lex bases.
+    RestoreMinimal restore;
+    minimal_only = op == "minimal_primes";
+    auto result = decompose(generators,n,minimal_only || order=="lex");
+    if (minimal_only) {
+        result = minimal_primes_of(std::move(result));
+        for (auto& item : result) {
+            if (order != "lex") item.prime = basis(item.prime,n,0);
+            item.primary.clear();
+        }
+    }
     out << result.size() << '\n';
     for (const auto& item : result) {
         out << item.primary.size() << ' ' << item.prime.size() << '\n';

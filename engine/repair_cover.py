@@ -11,6 +11,7 @@ from .affine_kernel import pullbacks
 from .blowup_ideal import ideal_basis, radical_subset
 from .chart_expressions import chart_expressions
 from .groebner import groebner
+from .native_polynomial import row as native_row
 from .local_blowups import GiveUp, _covers, _dimension, _is_strict, _present, acampo_over, time_limit_passed
 
 
@@ -248,38 +249,120 @@ def _cover_by_transitions(reference, supplied):
             and not any(_uncovered(c, opens) for c, opens in zip(supplied, in_supplied)))
 
 
+def _presentation(chart):
+    """The generators of a repair chart as it was written, by the position of its variables.
+
+    Two charts with the same presentation are the same chart: the same
+    equations in the same variables, with the same map to the parent, the
+    same owned points and the same divisors. Nothing is computed, so a
+    different presentation of the same chart is not recognised here.
+    """
+    def rows(polys):
+        return frozenset(native_row(chart.variables, f) for f in polys)
+    return (len(chart.variables), rows(chart.ambient),
+            tuple(native_row(chart.variables, f) for f in chart.repair_projection[1]),
+            rows((*chart.fibre, *chart.region)), frozenset(map(rows, chart.removed)),
+            frozenset(Counter((label if _is_strict(label) else None, n, nu, rows(divisor))
+                              for label, n, nu, divisor in chart.components).items()))
+
+
+def _same_patches(reference, children):
+    """The supplied charts are those of the replay, or another presentation of their cover."""
+    api = chart_expressions((reference or children)[0].variables)
+    axes = {}
+
+    def signature(c):
+        n = len(c.variables)
+        if n not in axes:
+            axes[n] = tuple(api.Dummy("pivot_axis") for _ in range(n))
+        return _owned_signature(c, axes[n])
+
+    # A record of this engine has the charts of the replay as they are
+    # written. Those are paired first, and only the charts left on either
+    # side are compared through reduced bases, which can be far more
+    # expensive than the blowups for a strict transform on a graph chart.
+    # A pair of equal charts has equal signatures, so removing it from both
+    # sides changes neither the equality nor the inclusions tested below.
+    written = defaultdict(list)
+    for c in children:
+        written[_presentation(c)].append(c)
+    replayed = []
+    for c in reference:
+        same = written.get(_presentation(c))
+        if same:
+            same.pop()
+        else:
+            replayed.append(c)
+    left = [c for group in written.values() for c in group]
+    if not left or not replayed:
+        return not left and not replayed
+    recorded = Counter(signature(c) for c in left)
+    expected = Counter(signature(c) for c in replayed)
+    # Exact copies cannot make up a missing nonempty pivot and cannot
+    # own its points twice. More general presentations need transition
+    # tests on their actual locally closed regions.
+    return recorded == expected or not (recorded <= expected or expected <= recorded) and _cover_by_transitions(
+        reference, children)
+
+
+def _verify_atlas_cover(charts, links):
+    """The repairs of an atlas whose centres are curves, against their replay.
+
+    The blowups along curves start from all the parents at once
+    (newton_repair.atlas_blowups). Replayed from the saved parents with
+    nothing removed, they must remove the same centres from each parent and
+    give the supplied charts over it.
+    """
+    from .newton_repair import atlas_blowups
+    parents = [i for i, c in enumerate(charts) if not c.repair_projection]
+    if any(charts[i].ambient or charts[i].coefficient_field for i in parents) or not set(links) <= set(parents):
+        return False
+    start = [replace(charts[i], removed=(), coordinates=tuple((v.name, v) for v in charts[i].variables))
+             for i in parents]
+    try:
+        removed, patches, _ = atlas_blowups(start, len(start[0].variables))
+    except GiveUp:
+        if time_limit_passed():
+            raise
+        return False
+    for k, i in enumerate(parents):
+        parent = charts[i]
+        holes = list(removed.get(k, ()))
+        if len(holes) != len(parent.removed):
+            return False
+        for hole in parent.removed:
+            match = next((h for h in holes if radical_subset(parent.variables, h, hole)
+                          and radical_subset(parent.variables, hole, h)), None)
+            if match is None:
+                return False
+            holes.remove(match)
+        reference = [projected_patch(i, parent, c) for c in patches.get(k, ())]
+        children = links.get(i, [])
+        if bool(reference) != bool(children) or reference and not _same_patches(reference, children):
+            return False
+    return bool(links)
+
+
 def verify_repair_cover(charts):
     """Each supplied repair has exactly one owner for each local blowup patch."""
     links = defaultdict(list)
     for c in charts:
         if c.repair_projection:
             links[c.repair_projection[0]].append(c)
+    if any(_dimension(c.variables, hole) > 0 for c in charts if not c.repair_projection for hole in c.removed):
+        return _verify_atlas_cover(charts, links)
     for index, children in links.items():
         if not 0 <= index < len(charts):
             return False
         parent = charts[index]
         if parent.ambient or parent.coefficient_field or parent.repair_projection or not parent.removed:
             return False
-        api = chart_expressions(parent.variables)
-        axes = {}
-        def signature(c):
-            n = len(c.variables)
-            if n not in axes:
-                axes[n] = tuple(api.Dummy("pivot_axis") for _ in range(n))
-            return _owned_signature(c, axes[n])
         reference = []
         for centre in parent.removed:
             pivots = _local_pivots(index, parent, centre, children)
             if pivots is None:
                 return False
             reference.extend(pivots)
-        recorded = Counter(signature(c) for c in children)
-        expected = Counter(signature(c) for c in reference)
-        if recorded == expected:
-            continue
-        # Exact copies cannot make up a missing nonempty pivot and cannot
-        # own its points twice. More general presentations need transition
-        # tests on their actual locally closed regions.
-        if recorded <= expected or expected <= recorded or not _cover_by_transitions(reference, children):
+        if not _same_patches(reference, children):
             return False
     return bool(links)

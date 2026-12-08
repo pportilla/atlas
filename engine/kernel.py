@@ -299,13 +299,14 @@ def verify_snc(variables, ambient, strict, exceptional, ambient_dimension):
 
 
 @_optional
-def blowup_charts(variables, ambient, strict, center, exceptional, coordinates):
+def blowup_charts(variables, ambient, strict, center, exceptional, coordinates, lex=True):
     """For each generator of the centre: the ambient ideal, the strict
     transform (or None) and the transforms of the old exceptional ideals,
-    in the chart coordinates supplied."""
+    in the chart coordinates supplied: reduced lexicographic bases, or with
+    `lex` false the reduced grevlex bases (op "graph_charts"), which cost less."""
     _require(len(variables) + len(center))
     sizes, lines = _divisors(variables, ambient, strict, exceptional)
-    rows = _ask(f"charts {len(variables)} {sizes}", lines + _lines(variables, center))
+    rows = _ask(f"{'charts' if lex else 'graph_charts'} {len(variables)} {sizes}", lines + _lines(variables, center))
     charts, at = [], 0
     for gens in coordinates:
         a, s, *pieces = map(int, rows[at].split())
