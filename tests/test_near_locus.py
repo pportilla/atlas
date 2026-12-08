@@ -6,7 +6,8 @@ in the working set. native/centre_maximum.cpp therefore describes the locus
 near that set by exact certificates (a monomial times a unit among the
 generators, an initial form that confines the locus to a coordinate
 subspace, the lifting of a smooth curve germ), and takes the basis in the
-whole chart only when none applies. The reference here is the step-by-step
+whole chart only when none applies. A locus made of curve germs comes with
+its prime components, which the rule of maximal order does not compute again. The reference here is the step-by-step
 route of engine/centres.py, which always takes that basis: the two must have
 the same components through the working set.
 
@@ -18,6 +19,7 @@ present in each chart of a blowup are those of the step-by-step route, and
 the failures of normal crossings over a fibre do not depend on the powers
 in which its equations are written (native/ideal.cpp).
 """
+import time
 import unittest
 
 from engine import centres, local_blowups as lb
@@ -55,6 +57,15 @@ def primes_through(gens, point):
     return found
 
 
+def basis_of(gens):
+    """The reduced grevlex basis of an ideal, as strings."""
+    return [str(g) for g in groebner(list(gens), SYMBOLS).exprs]
+
+
+# A factor whose singular points are the line x = 5, y = 3.
+FAR_LINE = "((x-5)^2+(y-3)^2)"
+
+
 def order_locus(route, equation, point):
     working = [tuple(v - a for v, a in zip(SYMBOLS, point))]
     return route(SYMBOLS, (), 3, (poly(equation),), [], working, {}, [], order_only=True)
@@ -72,6 +83,26 @@ CASES = (
 )
 
 
+# A chart of the Newton modification of the surface of degree 18
+#   (Z - Y^3)^6 + ... + X^8 = 0
+# that a user sent: the strict transform, as a row of coefficients and
+# exponents of u1, u2, u3, and the points over the fibre where normal
+# crossings fail, which lie on the divisors u1 = 0 (E3) and u3 = 0 (E2).
+CHART_OF_DEGREE_18 = (
+    "1 12 18 12;-6 10 15 10;4 10 15 9;-18 9 13 8;15 8 12 8;6 8 12 6;12 8 11 7;-72 7 10 6;-36 7 10 5;-2 7 "
+    "9 6;-20 6 9 6;-24 6 9 5;18 6 9 4;4 6 9 3;108 6 8 5;105 6 8 4;180 5 7 4;72 5 7 3;-18 5 7 2;-30 5 6 "
+    "4;-112 5 6 3;15 4 6 4;32 4 6 3;42 4 6 2;12 4 6 1;1 4 6 0;-60 4 5 3;-162 4 5 2;12 4 5 1;54 4 4 2;-72 "
+    "3 4 2;-36 3 4 1;-18 3 4 0;-30 3 3 2;96 3 3 1;-2 3 3 0;-12 3 2 1;-6 2 3 2;-12 2 3 1;-2 2 3 0;-60 2 2 "
+    "1;57 2 2 0;-18 2 1 0;1 2 0 0;-18 1 1 0;-2 1 0 0;1 0 0 0"
+)
+CHART_POINTS = (
+    "1 0 3 0;17/9 0 2 0;-29/9 0 1 0;1/3 0 0 0",
+    "1 2 0 0;-26/27 1 0 0;273 0 2 0;546 0 1 0;-22114/27 0 0 0",
+    "1 1 1 0;3 1 0 0;-63/2 0 2 0;-64 0 1 0;183/2 0 0 0",
+    "1 0 0 1",
+)
+
+
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class LocusNearTheWorkingSet(unittest.TestCase):
     def test_components_through_the_working_set_agree_with_the_whole_chart(self):
@@ -84,6 +115,76 @@ class LocusNearTheWorkingSet(unittest.TestCase):
                 expected = {frozenset(str(g) for g in groebner(ideal(c), SYMBOLS).exprs) for c in components}
                 self.assertEqual(primes_through(whole[2], point), expected)
                 self.assertEqual(primes_through(near[2], point), expected)
+
+    def test_a_curve_that_needs_equations_in_all_the_coordinates(self):
+        # The curve A = B = 0 through the origin has degree 16 and two of its
+        # three plane projections have degree above 12, so relations in two
+        # coordinates at a time do not cut it out. The line x = 5, y = 3 is a
+        # component far from the origin, which the locus near it leaves out.
+        a, b = "x+z^4+y^2*z^2", "y+x^4+z^3"
+        near = order_locus(centres.maximum, f"(({a})^2+({b})^2)*{FAR_LINE}", (0, 0, 0))
+        self.assertEqual([str(entry) for entry in near[0]], ["2"])
+        self.assertEqual(basis_of(near[2]), basis_of(ideal([a, b])))
+        self.assertEqual([basis_of(part) for part in near[2].components], [basis_of(ideal([a, b]))])
+
+    def test_four_curves_on_a_chart_of_a_newton_modification(self):
+        # Four curves of singular points meet the fibre at rational points.
+        # Two of them have plane projections of degrees 7, 9 and 10 and
+        # ideals with nine generators of degrees 5 and 6. The time allowed
+        # is many times what the request takes.
+        symbols = tuple(map(npoly.Symbol, ("u1", "u2", "u3")))
+        terms = npoly.sparse_row(CHART_OF_DEGREE_18)
+        strict = npoly.from_terms(symbols, terms)
+        points = tuple(npoly.from_terms(symbols, npoly.sparse_row(row)) for row in CHART_POINTS)
+        divisors = [("E3", (symbols[0],)), ("E2", (symbols[2],))]
+        births = ["E1", "E3", "E2", "E4", "E5", "E6", "E7", "E8"]
+        value, _, locus = centres.maximum(symbols, (), 3, (strict,), divisors, [points], dict.fromkeys(births),
+                                          births, time.monotonic() + 120, order_only=True)
+        self.assertEqual([str(entry) for entry in value], ["2"])
+        self.assertEqual(sorted(len(part) for part in locus.components), [4, 4, 9, 9])
+        jets = [strict]
+        for i in range(3):
+            jets.append(npoly.from_terms(symbols, {(*e[:i], e[i] - 1, *e[i + 1:]): c * e[i]
+                                                   for e, c in terms.items() if e[i]}))
+        for part in locus.components:
+            self.assertEqual(lb._dimension(symbols, part), 1)
+            # The curve lies in the locus of order two, and the locus vanishes on it.
+            self.assertTrue(radical_subset(symbols, jets, part))
+            self.assertTrue(radical_subset(symbols, locus, part))
+
+    def test_a_curve_of_the_working_set_is_taken_at_its_points_on_the_locus(self):
+        # The working set is the curve x = 0, y = z^2, which meets the locus
+        # at the origin only: the locus near the set is the curve through it.
+        equation = poly(f"((y-x^2-x^3)^2+(z-x^4)^2)*{FAR_LINE}")
+        near = centres.maximum(SYMBOLS, (), 3, (equation,), [], [ideal(["x", "y-z^2"])], {}, [], order_only=True)
+        self.assertEqual(basis_of(near[2]), basis_of(ideal(["y-x^2-x^3", "z-x^4"])))
+
+    def test_the_prime_components_come_with_the_locus(self):
+        # Two curves, one through each working point, and a line far from both.
+        first, second = ["y-x^2-x^3", "z-x^4"], ["y-3", "z-x^2"]
+        equation = poly("((y-x^2-x^3)^2+(z-x^4)^2)*((y-3)^2+(z-x^2)^2)*((x-5)^2+(y-7)^2)")
+        working = [ideal(["x", "y", "z"]), ideal(["x", "y-3", "z"])]
+        value, _, locus = centres.maximum(SYMBOLS, (), 3, (equation,), [], working, {}, [], order_only=True)
+        self.assertEqual([str(entry) for entry in value], ["2"])
+        self.assertEqual([basis_of(part) for part in locus.components], [basis_of(ideal(first)), basis_of(ideal(second))])
+        both = centres._intersection(SYMBOLS, ideal(first), ideal(second))
+        self.assertEqual(basis_of(locus), basis_of(both))
+        # The same curve through two of the points is one component.
+        equation = poly(f"((y-x^2-x^3)^2+(z-x^4)^2)*{FAR_LINE}")
+        working = [ideal(["x", "y", "z"]), ideal(["x-1", "y-2", "z-1"])]
+        locus = centres.maximum(SYMBOLS, (), 3, (equation,), [], working, {}, [], order_only=True)[2]
+        self.assertEqual([basis_of(part) for part in locus.components], [basis_of(ideal(first))])
+        self.assertEqual(basis_of(locus), basis_of(ideal(first)))
+        # A locus that a certificate on the whole set gives has no components listed.
+        self.assertIsNone(order_locus(centres.maximum, "x^2+y^2*z^2", (0, 0, 0))[2].components)
+
+    def test_the_grevlex_intersection_is_the_same_ideal(self):
+        first, second = ideal(["y-x^2-x^3", "z-x^4"]), ideal(["x*y-z^2", "x^3-y*z+1"])
+        self.assertEqual(basis_of(centres._intersection(SYMBOLS, first, second, grevlex=True)),
+                         basis_of(centres._intersection(SYMBOLS, first, second)))
+        self.assertEqual(basis_of(centres._intersection(SYMBOLS, first, first, grevlex=True)), basis_of(first))
+        unit = (poly("1"),)
+        self.assertEqual(basis_of(centres._intersection(SYMBOLS, first, unit, grevlex=True)), basis_of(first))
 
     def test_order_one_returns_the_equations_of_the_hypersurface(self):
         # On the graph w = x^2 of a chart with an equation the hypersurface
@@ -151,6 +252,30 @@ class StageOfABlowup(unittest.TestCase):
         for charts in (whole, split):
             self.assertEqual({(str(n), str(nu)) for c in charts for name, n, nu, _ in c.components if name == "B1"},
                              {("2", "2")})
+
+    def test_components_that_come_with_the_locus_are_not_computed_again(self):
+        first, second = ideal(["y-x^2-x^3", "z-x^4"]), ideal(["y-3", "z-x^2"])
+        chart = lb.Chart(SYMBOLS, (), (("strict", 1, 1, (poly("x"),)),), ideal(["x"]), (),
+                         tuple((v.name, v) for v in SYMBOLS), ())
+        locus = centres.Locus(lb.ideal_basis(SYMBOLS, centres._intersection(SYMBOLS, first, second)))
+        locus.components = (first, second)
+        radical = lb._radical
+
+        def forbidden(*arguments, **options):
+            raise AssertionError("the radical of a locus with known components was asked for")
+
+        own = {}
+        lb._radical = forbidden
+        try:
+            centres_found = lb._Order._owned_parts([chart], {0: locus}, None, own)
+        finally:
+            lb._radical = radical
+        self.assertEqual([basis_of(part) for part in own[0]], [basis_of(first), basis_of(second)])
+        self.assertEqual(basis_of(centres_found[0]), basis_of(locus))
+        # Without them the decomposition gives the same components.
+        plain, again = tuple(locus), {}
+        self.assertEqual(basis_of(lb._Order._owned_parts([chart], {0: plain}, None, again)[0]), basis_of(locus))
+        self.assertEqual(sorted(map(basis_of, again[0])), sorted([basis_of(first), basis_of(second)]))
 
     def test_parts_that_are_not_simpler_leave_the_centre_whole(self):
         chart = first_chart("x^2+y^3")

@@ -278,12 +278,19 @@ def _blow_up_failures(result, variables, mode, original, defer_outputs, repair):
     result.update(variables=list(variables), mode=mode)
     if not defer_outputs:
         _repaired_boundary(result, original)
-    result['summary'] = (f"Regular Newton modification with {len(parents)} charts, then {blowups} blowups over "
-                         f"{points} point{'s' if points!=1 else ''} where a face is degenerate.")
+    # Blowups over the whole atlas (newton_repair._atlas_repairs) are over no
+    # point: a curve of singular points on the fibre is one of their centres.
+    atlas = not points
+    result['summary'] = f"Regular Newton modification with {len(parents)} charts, then {blowups} " + (
+        f"blowup{'s of smooth centres' if blowups!=1 else ' of a smooth centre'} over its whole atlas." if atlas else
+        f"blowups over {points} point{'s' if points!=1 else ''} where a face is degenerate.")
     proof = result['certificate']
     proof['method'] = 'regular Newton fan, exact torus Jacobian tests, and blowups certified by ideal calculations'
     proof['description'] = ('The initial Newton modification is an isomorphism off the origin and every maximal cone '
-        'has lattice determinant one. The repair steps list the centres blown up over the degenerate faces. '
+        'has lattice determinant one. ' + (
+            'The repair steps list the centres removed from each chart of the modification, and the first one '
+            'lists the blowups made over the whole atlas. ' if atlas else
+            'The repair steps list the centres blown up over the degenerate faces. ') +
         'The final charts verify normal crossings on the owned fibre over the origin.')
     return result
 

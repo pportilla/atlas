@@ -623,9 +623,10 @@ Json::Value level_weights(const Json::Value& request) {
     if (op == "locus_intersection") {
         const size_t width = request["width"].asUInt();
         const auto a = equations(request["first"],width), b = equations(request["second"],width);
-        auto result = atlas::primary::intersection_lex(a,b,width);
-        // intersection_lex may return an unchanged operand for a unit ideal.
-        if (a==b || result==a || result==b) result = atlas::primary::reduced(result,width,true);
+        const bool lex = !request["grevlex"].asBool();
+        auto result = lex ? atlas::primary::intersection_lex(a,b,width) : atlas::primary::intersection_grevlex(a,b,width);
+        // The intersection may return an unchanged operand for a unit ideal.
+        if (a==b || result==a || result==b) result = atlas::primary::reduced(result,width,lex);
         Json::Value rows(Json::arrayValue);
         for (const auto& f : result) rows.append(atlas::local::encode_row(f));
         return rows;

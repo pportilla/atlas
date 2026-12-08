@@ -4,17 +4,19 @@ A degenerate orbit of a Newton modification can have isolated singular
 points on it that lie on a curve of singular points of the strict
 transform. The blowups over such a point alone need not end, while the
 curve is a centre of maximal order for the whole atlas. The repair of
-engine/newton_repair.py tries the points first, with half of its time, and
-then starts again from the atlas. Here the point blowups give up at once,
-so that the atlas route answers without depending on the clock.
+engine/newton_repair.py tries the points first, with half of its time and
+ten seconds at most, and then starts again from the atlas. Here the point
+blowups give up at once, so that the atlas route answers without depending
+on the clock.
 """
 from contextlib import contextmanager
 from copy import deepcopy
 import json
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
-from engine import newton_repair
+from engine import centres, newton_repair
 from engine.atlas import from_json, outputs
 from engine.centres import GiveUp
 from engine.monodromy import monodromy_zeta
@@ -160,6 +162,51 @@ class CurveRepairs(unittest.TestCase):
         self.assertLess(len(curve["charts"]), len(points["charts"]))
         self.assertEqual(curve["dual_complex"]["status"], "complete")
         self.assertEqual(dual_complex(json.loads(json.dumps(curve))), curve["dual_complex"])
+
+    def test_the_points_have_a_share_of_the_time_with_an_upper_bound(self):
+        # An exhaustive search gives the repairs twenty minutes. The question
+        # whether a curve crosses and the blowups over the points keep their
+        # bounds there, and their shares of a shorter time.
+        blowups, isolated = newton_repair.acampo_over, centres.isolated_points
+        for seconds, crossing, points in ((1200, newton_repair.CROSSING_SECONDS, newton_repair.POINTS_FIRST_SECONDS),
+                                          (12, 1.2, 6)):
+            asked, tried = [], []
+
+            def over(*args, charts=None, deadline=None, **options):
+                if charts is None:
+                    tried.append(deadline - monotonic())
+                    raise GiveUp("The blowups over the points are not tried here.")
+                return blowups(*args, charts=charts, deadline=deadline, **options)
+
+            def crosses(coords, strict, ideal, deadline):
+                asked.append(deadline - monotonic())
+                return isolated(coords, strict, ideal, deadline)
+
+            with self.subTest(seconds=seconds), patch.object(newton_repair, "acampo_over", over), \
+                    patch.object(centres, "isolated_points", crosses):
+                names = ["x", "y", "z"]
+                record = resolve_newton(parse(DOUBLE_LINE, names), names, "embedded", compute="cpu", seconds=seconds,
+                                        frames="linear")
+                self.assertTrue(newton_repair.over_the_atlas(record))
+                self.assertEqual((len(asked), len(tried)), (1, 1))
+                self.assertLessEqual(asked[0], crossing)
+                self.assertGreater(asked[0], crossing - .5)
+                self.assertLessEqual(tried[0], points)
+                self.assertGreater(tried[0], points - .5)
+
+    def test_the_summary_says_where_the_blowups_were_made(self):
+        with point_blowups_give_up():
+            curve = newton(DOUBLE_LINE, ["x", "y", "z"])
+        self.assertTrue(newton_repair.over_the_atlas(curve))
+        self.assertEqual(curve["summary"], "Regular Newton modification with 3 charts, then 1 blowup of a smooth "
+                                           "centre over its whole atlas.")
+        self.assertIn("the first one lists the blowups made over the whole atlas", curve["certificate"]["description"])
+        self.assertEqual({step["points"] for step in curve["steps"] if "points" in step}, {0})
+        # The same germ by the blowups over its degenerate point.
+        points = newton(DOUBLE_LINE, ["x", "y", "z"])
+        self.assertFalse(newton_repair.over_the_atlas(points))
+        self.assertRegex(points["summary"], r"then \d+ blowups over 1 point where a face is degenerate\.$")
+        self.assertIn("the centres blown up over the degenerate faces", points["certificate"]["description"])
 
     def test_degree_15_surface_resolves_by_the_blowup_of_eleven_conjugate_curves(self):
         with point_blowups_give_up() as made:

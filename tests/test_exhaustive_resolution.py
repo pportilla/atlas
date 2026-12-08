@@ -527,7 +527,7 @@ if cpu != "all":
 def interpreter(*args, **kwargs):
     raise AssertionError("a lane started an interpreter")
 
-def scripted(method, payload):
+def scripted(method, payload, note=None):
     from engine.native_library import current_replay_scope
     from engine.newton_faces import _WORKER
     begin = time.time()
@@ -544,20 +544,30 @@ def scripted(method, payload):
         fds=fds, cwd=os.getcwd(), digits=sys.get_int_max_str_digits(), scope=current_replay_scope() is None,
         worker=_WORKER.get() is None, defer=payload.get("defer_spare", False),
         progress=os.environ.get("ATLAS_PROGRESS_METHOD"))))
-    delay, outcome = plan[method]
+    delay, outcome, *replay = plan[method]
     time.sleep(delay)
+    if replay:
+        # The lane has built a record and replays it for this long.
+        note(e._REPLAYING_WAITING if outcome == "continued" else e._REPLAYING)
+        time.sleep(replay[0])
+    (root / (method + ".end")).write_text(str(time.time()))
     if outcome == "crash":
         raise RuntimeError("scripted failure")
     if outcome == "nonreduced":
         return {"nonreduced": "repeated factor"}
-    return {"record": {"engine": method} if outcome == "record" else None,
-            "certified": [[], {"dual_complex": {"status":"complete"}}], "replay": {}}
+    record = {"engine": method} if outcome in ("record", "continued") else None
+    if outcome == "continued":
+        # Blowups over the whole atlas of a Newton modification: repairs over no point.
+        record["steps"] = [{"id": "P1", "points": 0}]
+    return {"record": record, "certified": [[], {"dual_complex": {"status":"complete"}}], "replay": {}}
 
 e.fork_server.popen = interpreter
 e._run = scripted
 e._canonical_head_start = lambda *args: "newton" not in plan
 e.ORIGIN_GRACE_SECONDS = grace
 e.NEWTON_GRACE_SECONDS = grace
+for name, value in json.loads(sys.argv[5]).items():
+    setattr(e, name, value)
 # An inheritable descriptor and a working directory that lanes must not keep.
 os.set_inheritable(os.open(os.devnull, os.O_RDONLY), True)
 os.chdir("/")
@@ -576,7 +586,7 @@ print(json.dumps(dict(outcome, begin=begin, end=time.time(), pid=os.getpid())))
 class ForkedLanes(unittest.TestCase):
     """Without a fork server, a single-threaded solver forks its lanes and keeps the race semantics."""
 
-    def coordinate(self, plan, *, cpu="all", grace=3):
+    def coordinate(self, plan, *, cpu="all", grace=3, settings=None):
         import os
         import subprocess
         import sys
@@ -584,11 +594,15 @@ class ForkedLanes(unittest.TestCase):
             env = {**os.environ, "ATLAS_PROGRESS_FILE": str(Path(root) / "progress")}
             env.pop("ATLAS_PROGRESS_METHOD", None)
             out = subprocess.run([sys.executable, "-c", FORKED_COORDINATOR, json.dumps(plan), root, str(cpu),
-                                  str(grace)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+                                  str(grace), json.dumps(settings or {})], cwd=ROOT, env=env, capture_output=True,
+                                 text=True, timeout=30)
             self.assertEqual(out.returncode, 0, out.stderr)
             result = json.loads(out.stdout)
             lanes = {method: json.loads((Path(root) / method).read_text())
                      for method in plan if (Path(root) / method).exists()}
+            for method, lane in lanes.items():
+                end = Path(root) / (method + ".end")
+                lane["end"] = float(end.read_text()) if end.exists() else None
         for method, lane in lanes.items():
             self.assertEqual(lane["parent"], result["pid"])
             self.assertEqual(lane["session"], lane["pid"])
@@ -631,6 +645,80 @@ class ForkedLanes(unittest.TestCase):
                 self.assertGreaterEqual(elapsed, plan["newton"][0])
                 self.assertLess(elapsed, 3)
         self.assertIn("newton worker exited with status 1", result["message"])
+
+    def test_the_other_lanes_stop_while_the_newton_lane_replays_its_record(self):
+        import os
+        if len(os.sched_getaffinity(0)) < 4:
+            self.skipTest("Speculative lanes need a processor for each lane.")
+        idle = {"order": (5, "none"), "certificates": (5, "none")}
+        # The origin lane would answer .3 s after the start. The Newton lane
+        # starts its replay after .1 s, so the origin lane stops until then.
+        plans = {
+            "the replay answers": (dict(idle, newton=(.1, "record", .8), origin=(.3, "record")), {}, "newton", .9),
+            "the replay is rejected": (dict(idle, newton=(.1, "none", .8), origin=(.3, "record")), {}, "origin", .9),
+            "the replay outlasts the patience": (dict(idle, newton=(.1, "record", 5), origin=(.3, "record")),
+                                                 {"REPLAY_PATIENCE_SECONDS": .6}, "origin", .7),
+            "without a replay": (dict(idle, newton=(.9, "record"), origin=(.3, "record")), {}, "origin", .3),
+        }
+        for name, (plan, settings, winner, after) in plans.items():
+            with self.subTest(name):
+                result, lanes = self.coordinate(plan, grace=.05, settings=settings)
+                self.assertEqual(result["record"], {"engine": winner})
+                # A lane that lost may be killed before it records its end.
+                waited = (lanes["origin"]["end"] - lanes["origin"]["begin"] if winner == "origin" else
+                          result["end"] - result["begin"])
+                self.assertGreaterEqual(waited, after - .05)
+                self.assertLess(waited, after + .8)
+                self.assertLess(result["end"] - result["begin"], 3)
+
+    def test_a_newton_record_with_blowups_over_its_atlas_waits_for_the_other_lanes(self):
+        import os
+        if len(os.sched_getaffinity(0)) < 4:
+            self.skipTest("Speculative lanes need a processor for each lane.")
+        continued = {"engine": "newton", "steps": [{"id": "P1", "points": 0}]}
+        slow = {"order": (5, "none"), "certificates": (5, "none")}
+        plans = {
+            "a canonical record arrives in time": (
+                dict(slow, newton=(.1, "continued"), origin=(.5, "record")), 2, {"engine": "origin"}, .5),
+            "the patience ends": (dict(slow, newton=(.1, "continued"), origin=(5, "record")), .7, continued, .7),
+            "every other lane has answered": (
+                {"newton": (.1, "continued"), "origin": (.3, "none"), "order": (.2, "none"),
+                 "certificates": (.4, "none")}, 5, continued, .4),
+            "an order record that waits for the canonical lane is kept": (
+                {"newton": (.1, "continued"), "origin": (5, "none"), "order": (.2, "record"),
+                 "certificates": (5, "none")}, .5, {"engine": "order"}, 1),
+            # The record could not be taken before the patience ends, so its replay stops nobody.
+            "the replay of the record does not stop the others": (
+                dict(slow, newton=(.1, "continued", .9), origin=(.3, "record")), 2, {"engine": "origin"}, .3),
+            # From the end of the patience the replay has the processors: the
+            # origin lane would have answered after .9 s.
+            "the others stop for the replay once the record could be taken": (
+                dict(slow, newton=(.1, "continued", 1.2), origin=(.9, "record")), .4, continued, 1.3),
+        }
+        for name, (plan, seconds, record, after) in plans.items():
+            with self.subTest(name):
+                result, lanes = self.coordinate(plan, grace=.05, settings={
+                    "CONTINUED_PATIENCE_SECONDS": seconds, "ORDER_PATIENCE_SECONDS": 1})
+                self.assertEqual(result["record"], record)
+                elapsed = result["end"] - result["begin"]
+                self.assertGreaterEqual(elapsed, after - .05)
+                self.assertLess(elapsed, after + .8)
+
+    def test_the_patience_with_the_canonical_lane_does_not_run_while_it_is_stopped(self):
+        import os
+        if len(os.sched_getaffinity(0)) < 4:
+            self.skipTest("Speculative lanes need a processor for each lane.")
+        # The order lane answers at once and waits .5 s of the canonical lane's
+        # running time. A replay of the Newton lane stops both for .9 s.
+        plan = {"newton": (.1, "none", .9), "origin": (.4, "record"), "order": (.02, "record"),
+                "certificates": (5, "none")}
+        result, lanes = self.coordinate(plan, grace=.05, settings={"ORDER_PATIENCE_SECONDS": .5})
+        self.assertEqual(result["record"], {"engine": "origin"})
+        self.assertGreaterEqual(result["end"] - result["begin"], .95)
+        # Without the replay, the same patience ends before a slower canonical lane answers.
+        plan = {"newton": (.1, "none"), "origin": (1.2, "record"), "order": (.02, "record"), "certificates": (5, "none")}
+        result, lanes = self.coordinate(plan, grace=.05, settings={"ORDER_PATIENCE_SECONDS": .5})
+        self.assertEqual(result["record"], {"engine": "order"})
 
     def test_one_processor_sends_later_lanes_their_request_after_the_head_start(self):
         import os
@@ -678,7 +766,7 @@ import os, sys, time, subprocess
 from pathlib import Path
 from engine import exhaustive_resolution as e
 fifo, go = sys.argv[1:]
-def scripted(method, payload):
+def scripted(method, payload, note=None):
     if method == "newton":
         subprocess.Popen([sys.executable, "-c",
                           "import os,sys,time; f=os.open(sys.argv[1], os.O_WRONLY); os.write(f, b'r'); time.sleep(30)",

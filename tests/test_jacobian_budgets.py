@@ -59,6 +59,10 @@ def testing(**request):
     return reply["result"]
 
 
+# This drives the native testing hook. pytest would collect it by its name.
+testing.__test__ = False
+
+
 def clock():
     return testing()["deadline"]
 

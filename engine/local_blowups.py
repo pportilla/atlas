@@ -814,12 +814,19 @@ class _Order(_Canonical):
         the fibre, of the largest dimension among all charts. Components far
         from the fibre play no part, and a chart that does not own a
         component's points does not blow it up. `own`, when given, receives
-        the components of each chart's centre by its position."""
+        the components of each chart's centre by its position. A locus that
+        the kernel returned with its prime components keeps them: its
+        radical and its decomposition are not computed again."""
         kept = {}
         for i, locus in loci.items():
             chart = current[i]
             parts = []
-            for part in _prime_parts(chart, _radical(chart, (*chart.ambient, *locus), deadline), None, deadline):
+            known = getattr(locus, "components", None)
+            if known is None:
+                primes = _prime_parts(chart, _radical(chart, (*chart.ambient, *locus), deadline), None, deadline)
+            else:
+                primes = [tuple(ideal_basis(chart.variables, (*chart.ambient, *part))) for part in known]
+            for part in primes:
                 if _present(chart.variables, (*chart.ambient, *chart.fibre, *chart.region, *part), chart.removed):
                     parts.append((_dimension(chart.variables, (*chart.ambient, *part)), part))
             kept[i] = parts
@@ -1231,7 +1238,7 @@ def _united(current, kept):
 
 def _union(variables, first, second):
     from .centres import _intersection
-    return tuple(ideal_basis(variables, _intersection(variables, first, second)))
+    return tuple(ideal_basis(variables, _intersection(variables, first, second, grevlex=True)))
 
 
 def _own_failures(chart, dimension, known):
@@ -1520,10 +1527,12 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     double in length. Only a rule that gives up for a reason of its own
     leaves, and the last one left runs without turns. This is the form for a
     caller with no deadline of its own, or one that must not end early.
-    `interlude` is then called once, when every rule has had its first turn
-    and none has answered: another method of the caller can use the time
-    before the turns double. If it returns True the rules stop with GiveUp,
-    and the answer is the caller's.
+    `interlude` is then called once, when every rule has had a turn and none
+    has answered: another method of the caller can use the time before the
+    turns double. Those turns last INTERLUDE_TURN_SECONDS at most, so that
+    the other method does not wait for a share of a long budget, and the
+    turns of `rounds` seconds start after it. If it returns True the rules
+    stop with GiveUp, and the answer is the caller's.
 
     `charts` gives the charts to start from, in place of the single chart
     of the coordinates: an atlas whose regions partition the points over
@@ -1551,7 +1560,8 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     if rounds is not None:
         waiting = [(name, made(name), start()) for name in rules]
         reasons = []
-        turn = rounds
+        prelude = interlude is not None and rounds > INTERLUDE_TURN_SECONDS
+        turn = INTERLUDE_TURN_SECONDS if prelude else rounds
         while waiting:
             for item in list(waiting):
                 name, rule, state = item
@@ -1573,6 +1583,10 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
                 pause, interlude = interlude, None
                 if pause():
                     raise GiveUp("Another method answered between the turns of the rules.")
+                if prelude:
+                    # The turns of `rounds` seconds start here.
+                    prelude, turn = False, rounds
+                    continue
             turn *= 2
         raise GiveUp(" ".join(reasons) or "No rule was allowed.")
     stopped = []
@@ -1613,6 +1627,9 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
 
 # The share of the remaining time that a rule keeps when another rule follows.
 RULE_SHARES = {"complete": 0.6, "order": 0.5}
+# The seconds at most of a turn before the interlude of rules that take turns:
+# the first turn of the default quick budget.
+INTERLUDE_TURN_SECONDS = 5
 
 
 def _strata(charts, domain=None):

@@ -172,8 +172,10 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
     With `after_newton`, when the rules of a surface germ take turns and
     each has had its first turn without an answer, they are tried once over
     the atlas of a Newton modification, for as long as their second round
-    would last. A record found there is the one of the Newton method
-    (`newton_backend.resolve_newton`), returned as it is.
+    would last. The turns before that last
+    local_blowups.INTERLUDE_TURN_SECONDS at most. A record found there is
+    the one of the Newton method (`newton_backend.resolve_newton`), returned
+    as it is.
     """
     names = list(variables)
     from .local_blowups import GiveUp, acampo_over

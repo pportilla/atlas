@@ -555,12 +555,21 @@ def _frames(variables, ambient, dimension, divisors, working, eliminate=False, u
     yield from found
 
 
-def _intersection(variables, first, second):
-    """The intersection of two ideals."""
+def _intersection(variables, first, second, grevlex=False):
+    """Generators of the intersection of two ideals: a lexicographic basis,
+    or with `grevlex` a grevlex one, which costs less, for a caller that
+    takes the ideal and not the basis."""
     from .kernel import exprs
     rows = level_weights("locus_intersection", (), width=len(variables), first=centre_rows(variables, first),
-                         second=centre_rows(variables, second))
+                         second=centre_rows(variables, second), grevlex=grevlex)
     return exprs(variables, rows)
+
+
+class Locus(tuple):
+    """Generators of the ideal of a locus. `components` lists the bases of
+    its prime components when the kernel certified them while it computed
+    the locus, and is None otherwise."""
+    components = None
 
 
 def _affine_maximum(variables, ambient, dimension, strict, divisors, working, records, away):
@@ -609,7 +618,8 @@ def maximum(variables, ambient, dimension, strict, divisors, working, records, b
 
     Returns (value, key, generators of the ideal of the locus), where key
     orders the components in the monomial case, or None when the hypersurface
-    does not meet the set.
+    does not meet the set. The generators are a `Locus`, which lists the
+    prime components of the locus when the kernel certified them.
 
     The points of the closed sets V(Z), Z in `away`, are left out of the set:
     the rest is covered by the open sets where a product of one generator of
@@ -691,7 +701,10 @@ def _native_maximum(variables, ambient, dimension, strict, divisors, working, re
     if found is None:
         return None
     value = tuple(INFINITE if entry == "inf" else kernel_fraction(entry) for entry in found["value"])
-    return value, tuple(found["key"]), exprs(variables, found["centre"])
+    locus = Locus(exprs(variables, found["centre"]))
+    if found.get("components"):
+        locus.components = tuple(tuple(exprs(variables, part)) for part in found["components"])
+    return value, tuple(found["key"]), locus
 
 
 def _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, records, births, deadline=None,

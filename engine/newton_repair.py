@@ -110,6 +110,14 @@ def _rational(coords, free, points, count):
     raise GiveUp("No separating linear form was found for the finite reduced Newton centre.")
 
 
+# Where a curve of singular points crosses the fibre at a degenerate point,
+# the seconds at most for asking whether one does and for the blowups over
+# the points that are tried before the atlas. They are shares of the time of
+# the repairs; these bounds matter in an exhaustive search, which gives the
+# repairs twenty minutes.
+CROSSING_SECONDS = 2
+POINTS_FIRST_SECONDS = 10
+
 # Whether `strata` may blow up over the whole toric atlas when a degenerate
 # orbit carries a curve of singular points (see `blowups_over_the_atlas`).
 _OVER_THE_ATLAS = ContextVar("newton_blowups_over_the_atlas", default=False)
@@ -120,17 +128,28 @@ def blowups_over_the_atlas():
     """Let the Newton repairs handle a curve of singular points on a degenerate orbit.
 
     `strata` declines such a fan and leaves the germ to the smooth-centre
-    rules started at the origin, whose models are smaller when they answer.
-    Inside this context it continues instead with the same rules over the
-    whole toric atlas (`atlas_blowups`), where the modification has already
-    simplified the singular locus. engine/origin_backend.py asks for this
-    once the rules started at the origin have had their first turns.
+    rules started at the origin, which are the first choice. Inside this
+    context it continues instead with the same rules over the whole toric
+    atlas (`atlas_blowups`), where the modification has already simplified
+    the singular locus. engine/origin_backend.py asks for this once the
+    rules started at the origin have had their first turns. The Newton lane
+    of an exhaustive race asks for it at once, and the coordinator makes the
+    record wait for the other lanes (engine/exhaustive_resolution.py).
     """
     token = _OVER_THE_ATLAS.set(True)
     try:
         yield
     finally:
         _OVER_THE_ATLAS.reset(token)
+
+
+def over_the_atlas(record):
+    """Whether the blowups of a Newton record were made over the whole atlas of its modification.
+
+    Such a record lists every centre removed from a chart of the fan as a
+    repair of that chart over no point (`_atlas_repairs`).
+    """
+    return any(step.get("points") == 0 for step in record.get("steps", ()))
 
 
 def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count_strata=True,
@@ -327,10 +346,11 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
         # A curve of singular points of the strict transform can cross the
         # fibre at one of these points. The blowups over the point alone are
         # still tried first, as at an isolated point, but with half of the
-        # time: when they give up, the blowups start again from the whole
-        # atlas, where the curve itself is a centre. Whether a curve
-        # crosses is asked with a tenth of the time, and an answer that
-        # takes longer leaves the point blowups all of it, as before.
+        # time and POINTS_FIRST_SECONDS at most: when they give up, the
+        # blowups start again from the whole atlas, where the curve itself
+        # is a centre. Whether a curve crosses is asked with a tenth of the
+        # time and CROSSING_SECONDS at most, and an answer that takes
+        # longer leaves the point blowups all of it, as before.
         from time import monotonic
         crossed, limit = False, deadline
         if not count_strata and point_orbits and deadline is not None:
@@ -339,12 +359,12 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
                 crossed = not all(
                     isolated_points(coords, support.strict(cones[source["chart"]]),
                                     (*(coords[i] for i in orbit["fixed"]), *singular),
-                                    monotonic() + (deadline - monotonic()) / 10)
+                                    monotonic() + min(CROSSING_SECONDS, (deadline - monotonic()) / 10))
                     for source, orbit, free, singular in point_orbits)
             except GiveUp:
                 pass
             if crossed:
-                limit = monotonic() + (deadline - monotonic()) / 2
+                limit = monotonic() + min(POINTS_FIRST_SECONDS, (deadline - monotonic()) / 2)
         try:
             for source, orbit, free, singular in point_orbits:
                 ci = source["chart"]

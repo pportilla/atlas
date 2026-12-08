@@ -552,7 +552,11 @@ def quick_tangent_seconds(request):
 
 
 def quick_turn_seconds(request):
-    """Seconds of the first turn of each smooth-centre rule in a quick request."""
+    """Seconds of a turn of each smooth-centre rule in a quick request, before the turns double.
+
+    The turns that come before the blowups over a Newton atlas are no longer
+    than local_blowups.INTERLUDE_TURN_SECONDS.
+    """
     seconds = _budget(request)
     return None if seconds is None else quick_budget.TURN_SHARE * seconds
 

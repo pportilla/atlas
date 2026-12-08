@@ -9,7 +9,9 @@ end soon. In a quick request the rules take turns; when each has had its
 first turn without an answer, the process of engine/origin_backend.py tries
 them once over the atlas (newton_repair.blowups_over_the_atlas). Its
 record is a proposal of the Newton method, which the caller verifies by
-replaying the blowups from the saved atlas.
+replaying the blowups from the saved atlas. In an exhaustive search the
+rules at the origin have lanes of their own, and the Newton lane of the race
+goes on over its atlas itself (engine/exhaustive_resolution.py).
 """
 from collections import Counter
 from copy import deepcopy
@@ -18,7 +20,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from engine import atlas, fork_server, local_blowups as lb, origin_backend, repair_cover, repair_replay
+from engine import atlas, exhaustive_resolution, fork_server, local_blowups as lb, origin_backend, repair_cover
+from engine import newton_repair, repair_replay
 from engine import native_polynomial as npoly
 from engine.native_library import _kernel
 from engine.newton_backend import resolve_newton
@@ -177,6 +180,35 @@ class TurnsWithAnInterlude(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(charts), 98)
 
+    def turns(self, rounds, interlude, count=6):
+        """The seconds of the first turns of two rules that never answer, and the turns made before the interlude."""
+        clock, given, before = [0.0], [], []
+
+        def run(rule, variables, components, fibre, budget, limit, *rest, **options):
+            if len(given) == count:
+                return "stopped"
+            given.append(round(limit - clock[0], 6))
+            clock[0] = limit + 1
+            raise lb.GiveUp("The turn is over.")
+
+        def pause():
+            before.append(len(given))
+            return False
+
+        with patch.object(lb, "_run", run), patch.object(lb, "monotonic", lambda: clock[0]):
+            result = lb.acampo_over(SYMBOLS, [("strict", 1, 1, (LONG,))], SYMBOLS, dimension=3,
+                                    rules=("order", "complete"), budget=None, count_strata=False, rounds=rounds,
+                                    interlude=pause if interlude else None)
+        self.assertEqual(result, "stopped")
+        return given, before
+
+    def test_the_turns_before_the_interlude_are_short_and_the_full_turns_follow(self):
+        short = lb.INTERLUDE_TURN_SECONDS
+        self.assertEqual(self.turns(40, True), ([short, short, 40, 40, 80, 80], [2]))
+        # A turn that is already shorter, and rules without an interlude, are as before.
+        self.assertEqual(self.turns(3, True), ([3, 3, 6, 6, 12, 12], [2]))
+        self.assertEqual(self.turns(40, False), ([40, 40, 80, 80, 160, 160], []))
+
 
 def rules_that_only_pause(seen):
     """In place of the rules at the origin: their first round ends at once, without an answer."""
@@ -253,9 +285,61 @@ class LaneOfTheSmoothCentreProcess(unittest.TestCase):
 
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
+class NewtonLaneOfTheRace(unittest.TestCase):
+    """In an exhaustive search the Newton lane goes on over its atlas, and says when it replays the record."""
+    names = ["x", "y", "z"]
+
+    def lane(self, polynomial="(x+y)^2+z^3+x^3", **settings):
+        payload = dict(terms=[[list(e), str(c)] for e, c in parse(polynomial, self.names).items()],
+                       variables=self.names, mode="embedded", compute="cpu", replay={"compute": "cpu"}, **settings)
+        notes = []
+        return exhaustive_resolution._run("newton", payload, notes.append), notes
+
+    def test_the_racing_lane_blows_up_over_its_atlas_and_announces_the_replay(self):
+        reply, notes = self.lane(racing=True)
+        record = reply["record"]
+        self.assertEqual(record["engine"], "newton-polyhedron")
+        self.assertTrue(newton_repair.over_the_atlas(record))
+        # The record waits for the other lanes, and the note says so.
+        self.assertEqual(notes, [exhaustive_resolution._REPLAYING_WAITING])
+        self.assertEqual(reply["certified"][1]["dual_complex"]["status"], "complete")
+
+    def test_the_replay_of_a_record_with_point_blowups_has_the_other_note(self):
+        reply, notes = self.lane("x^2*z-y^3-y^2*z", racing=True)
+        record = reply["record"]
+        self.assertEqual(record["engine"], "newton-polyhedron")
+        self.assertFalse(newton_repair.over_the_atlas(record))
+        self.assertEqual(notes, [exhaustive_resolution._REPLAYING])
+
+    def test_alone_the_lane_declines_and_sends_no_note(self):
+        reply, notes = self.lane()
+        self.assertIsNone(reply["record"])
+        self.assertEqual(notes, [])
+
+    def test_the_note_is_a_line_before_the_reply_of_a_lane_process(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+        payload = dict(terms=[[list(e), str(c)] for e, c in parse("(x+y)^2+z^3+x^3", self.names).items()],
+                       variables=self.names, mode="embedded", compute="cpu", replay={"compute": "cpu"}, racing=True)
+        lane = subprocess.Popen([sys.executable, "-m", "engine.exhaustive_resolution", "newton"],
+                                cwd=Path(__file__).resolve().parents[1], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                text=True)
+        notes = []
+        reply = json.loads(exhaustive_resolution._exchange(lane, json.dumps(payload), notes.append))
+        self.assertEqual(lane.returncode, 0)
+        self.assertEqual(notes, [exhaustive_resolution._REPLAYING_WAITING])
+        self.assertTrue(newton_repair.over_the_atlas(reply["record"]))
+
+
+@unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class DegreeEighteen(unittest.TestCase):
     def test_resolved_through_the_public_entry_point(self):
-        record = resolve({"polynomial": DEGREE_18, "variables": V, "mode": "embedded", "search": "quick"})
+        # The command line stops a quick request at its budget, which is twenty
+        # seconds by default. The blowups over the atlas and their replay take
+        # longer on this surface, so the request states its time.
+        record = resolve({"polynomial": DEGREE_18, "variables": V, "mode": "embedded", "search": "quick",
+                          "seconds": 60})
         self.assertEqual(record["status"], "resolved")
         self.assertEqual(record["engine"], "newton-polyhedron")
         # Twenty-three charts of the fan and fifty-eight blowups over them.

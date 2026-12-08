@@ -89,6 +89,7 @@ Call sites using L3:
 - `analyze` in [jacobian_ring.cpp](jacobian_ring.cpp): the echelon forms of graded maps and their transposes.
 - [ae_graded_surface.cpp](ae_graded_surface.cpp), [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp) and [euler.cpp](euler.cpp): exact ranks.
 - `matrix_analysis` and `square_determinant` in [point_geometry.cpp](point_geometry.cpp): the public `matrix_analysis`, used when the device takes the matrix.
+- `rational_echelon` in [centre_maximum.cpp](centre_maximum.cpp): the echelon forms that find the equations vanishing on a lifted curve germ, in two coordinates and in all of them by increasing degree, for the locus of maximal order near the fibre.
 
 ### L4. Polynomials
 

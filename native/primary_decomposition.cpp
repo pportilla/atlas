@@ -286,7 +286,7 @@ Basis saturate(const Basis& g, const Polynomial& h, size_t n) {
     return eliminate_first(rows,n,true);
 }
 
-Basis intersection(const Basis& a, const Basis& b, size_t n) {
+Basis intersection(const Basis& a, const Basis& b, size_t n, bool lex = true) {
     if (a == b || b == Basis{one(n)}) return a;
     if (a == Basis{one(n)}) return b;
     Basis rows;
@@ -303,7 +303,7 @@ Basis intersection(const Basis& a, const Basis& b, size_t n) {
         }
     };
     append(a,false); append(b,true);
-    return eliminate_first(rows,n,true);
+    return eliminate_first(rows,n,lex);
 }
 
 Basis with(const Basis& g, const Polynomial& f, size_t n) {
@@ -771,6 +771,7 @@ std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size
 }
 Basis radical_lex(const Basis& rows, size_t width) { return radical(rows,width,true); }
 Basis intersection_lex(const Basis& a, const Basis& b, size_t width) { return intersection(a,b,width); }
+Basis intersection_grevlex(const Basis& a, const Basis& b, size_t width) { return intersection(a,b,width,false); }
 Basis saturate_lex(const Basis& rows, const Polynomial& h, size_t width) { return saturate(rows,h,width); }
 Basis eliminate_block(const Basis& rows, size_t width, size_t eliminated) {
     if (eliminated >= width) throw std::invalid_argument("An elimination must keep a variable.");

@@ -114,12 +114,28 @@ only two charts, so Atlas keeps it.
 
 Before committing to point blowups, Atlas classifies the defects on all
 orbits of the candidate fan. A curve of defects rules out isolated point
-repairs on that fan. For intrinsic resolution, if isolated repairs remain,
+repairs on that fan. The Newton method then declines, or continues with
+blowups over the whole atlas when the search asks for them
+([When the Newton method does not apply](#when-the-newton-method-does-not-apply)).
+For intrinsic resolution, if isolated repairs remain,
 the solver first tests whether a regular monomial modification already has
 a smooth strict transform with a certified exceptional complex. Repaired
 affine charts over rational points retain their certified maps to the parent
 Newton charts. These maps let the verifier check the parent and child
 projections separately when gluing their exceptional components.
+
+An isolated defect can also lie on a curve of singular points of the strict
+transform that crosses the fibre there. The blowups over that point alone
+need not end, while the curve is a smooth centre for the whole atlas. Atlas
+therefore asks whether such a curve passes through the points, with a tenth
+of the time of the repairs and 2 seconds at most. A question that takes
+longer leaves the point blowups all of their time. If a curve does pass,
+the point blowups keep half of the time and 10 seconds at most, and when
+they give up the blowups start again over the whole atlas. The image of
+$(s,t)\mapsto(s^2,t^3,(s+t)^5)$ is a surface of degree 15 with eleven
+conjugate curves of singular points across the fibre of its Newton
+modification. One blowup of their union completes its resolution.
+[Repairs](../../engine/newton_repair.py) · [Curve through a point](../../native/resolution-algorithms.md#the-locus-of-maximal-order-near-the-fibre) · [Tests](../../tests/test_curve_repairs.py)
 
 A repair centre can contain several geometric points conjugate over the
 rationals. Atlas follows each point through the repair charts and uses those
@@ -228,6 +244,26 @@ when a bounded attempt ends without an atlas. The point repairs have the
 20 seconds that a quick request gives the method. A fan is bounded by the
 memory that its charts need. [Constructions](../../engine/newton_backend.py) · [Dispatch](../../engine/resolve.py)
 
+One construction continues where the point repairs decline. When a
+degenerate orbit of a fan carries a curve of singular points of the strict
+transform, the smooth-centre rules can run over all the charts of the fan
+at once. The modification has already separated branches of the singular
+locus, and a curve that crosses several charts is one centre for all of
+them. The maximal order rule goes first and the complete rule follows. A
+chart of the fan stays for its points off the centres, which are removed
+from it, and the charts of the blowups own the points over them. The record
+is one of the Newton method. Its steps list each centre removed from a
+chart of the fan with `points` equal to 0, and the first of them lists the
+blowups. The rules started at the origin remain the first choice. A
+[quick search](#quick-search) tries the blowups over the atlas for a
+surface after the first turns of those rules, and in an
+[exhaustive search](#exhaustive-search) their record waits for the other
+workers. A surface of degree 18 with two curves of singular points through
+the origin occupies the rules started at the origin for minutes. Over the
+23 charts of its Newton modification the same rules end after 58 blowups,
+and the dual complex has 71 vertices, 176 edges and 106 triangles.
+[Blowups over an atlas](../../engine/newton_repair.py) · [Tests](../../tests/test_newton_atlas_lane.py) · [Timings](../developer/perf-log-resolve.md#surfaces-with-curves-of-singular-points)
+
 ### Bounded centre proofs
 
 A natural centre to try is the reduced singular locus. Consider
@@ -321,6 +357,8 @@ has time to certify what it finds.
 | Point repairs of the Newton method, over all its coordinate choices | 20% | 4 s |
 | The five centres of the repeated-tangent rule (four to eight variables) | 25% | 5 s |
 | First turn of each smooth-centre rule; the turns double | 25% | 5 s |
+| For a surface, each turn before the blowups over the Newton atlas | 25%, at most 5 seconds | 5 s |
+| Blowups over the Newton atlas of a surface, once, after those turns | as long as the second round of the rules, cut by the budget | what is left |
 | Kept for the smooth-centre rules when the verification of an unverified first proposal has not finished | 45% | from 11 s on |
 | Optional search for nearby strata, after the zeta functions | 15% | 3 s |
 | Weighted construction, and again its certificate (`--method weighted`) | 25% | 5 s |
@@ -359,6 +397,22 @@ reason is shown in the progress of the request, and a bounded attempt
 returns it in `diagnostic.canonical_reason`. When every rule has left, the
 search continues with projective ideal blowups, which return only with a
 certificate.
+
+For a surface the rules pause once between their turns. When each rule has
+had a turn and none has answered, the same rules run over the atlas of a
+regular Newton modification of the germ
+([When the Newton method does not apply](#when-the-newton-method-does-not-apply)).
+The turns before that pause last 5 seconds at most, also with a longer
+budget, and the turns of 25% of the budget start after it. The blowups over
+the atlas may take as long as the second round of the rules would, which
+for three rules is more than the budget, so the budget of the request is
+what bounds them. Their record is a proposal of the Newton method. The search
+verifies it by replaying the blowups from the saved atlas, and if the
+verifier rejects it, the rules started at the origin run again without the
+pause. On the surface of degree 18 above, the blowups and their replay
+take about 15 seconds together. It resolves with `--seconds 60` in about 29
+seconds, and the default budget of 20 seconds ends first.
+[Atlas step](../../engine/origin_backend.py) · [Turns](../../engine/local_blowups.py)
 
 The same holds for the outputs. A resolved record whose dual complex is
 partial, or which lacks a requested zeta function, is not the answer of a
@@ -400,6 +454,21 @@ keeps its answer when it arrives in time. A record from the order worker
 waits until the complete rule's worker has run three times as long as the
 order worker took, and at least five seconds. Answers from the other
 methods are taken as before. [Smooth-centre rules](#where-the-resolution-decisions-run)
+In this race the Newton worker does not decline a fan with a curve of
+singular points on a degenerate orbit. It continues with blowups over the
+whole atlas ([When the Newton method does not apply](#when-the-newton-method-does-not-apply)).
+A record with such blowups waits for the other workers: it is taken once
+they have run 10 seconds without a record, or have all answered. A record
+of the order worker that is waiting for the complete rule is not passed
+over. A record of the Newton worker that still has to be verified is
+replayed before it is taken, which takes about as long as building it. The
+worker tells the coordinator when the replay starts, and the other workers
+stop until it answers, so that the replay has the processors. For a record
+that waits for them, they stop only from the moment it could be taken. They
+continue after three times as long as the worker took to build the record,
+and at least five seconds. The time that a worker was stopped does not count
+against it. The surface of degree 18 above resolves by the default search
+in about 24 seconds. [Race](../../engine/exhaustive_resolution.py)
 Outside the parallel case, eligible inputs try Newton before general ideal
 enumeration. HTTP requests that omit a policy first try quick search and may
 return a background exhaustive job. [Search schedule](../../engine/resolution_search.py) · [HTTP policy](../../engine/app.py)
@@ -552,12 +621,25 @@ the complete rule stalls in its first centre choice, while the maximal order
 rule resolves the germ with 13 blowups. [Order worker](#exhaustive-search) While
 the strict transform is singular at a point where crossings fail, it blows
 up the reduced locus where the order of the strict transform is largest.
-This locus is taken in the whole chart, so a singular curve that leaves the
-fibre is blown up whole. Only components that meet a point owned by the
-chart are kept, and only those of the largest dimension across the charts.
+The rule needs the components of this locus through the points over the
+fibre where the strict transform is singular, each of them whole, so a
+singular curve that leaves the fibre is blown up whole. The kernel first
+looks for a certificate that confines those components: a generator that is
+a monomial times a unit at those points, an initial form of the equation,
+or the smooth curve germ through a rational point. It then computes only
+that part of the locus. A locus made of curve germs comes with its prime
+components, and the rule takes them as they are. Otherwise it computes the
+radical of the locus and its prime components, and without a certificate
+it does so for the basis of the locus in the whole chart. It keeps the
+components that meet a point owned by the chart. Only the components of the largest dimension across the
+charts are kept. [Locus near the fibre](../../native/resolution-algorithms.md#the-locus-of-maximal-order-near-the-fibre)
 If the locus is singular, a previous exceptional divisor can distinguish
 a smooth union of its components across all charts. Otherwise the rule
-descends to the singular locus. On a smooth proposed centre, the rule
+descends to the singular locus. A centre has to be smooth only at the
+points that play a part. Where its closure is singular off the fibre, or
+inside a centre already removed from the chart, the chart gives those
+points up, as it gives up a removed centre, and the centre is blown up on
+the rest. On a smooth proposed centre, the rule
 restricts each exceptional divisor to the components of the centre it does
 not contain and tests those traces for normal crossings. A tangency or an
 intersection of excessive dimension gives a smaller locus to treat first.
@@ -602,7 +684,14 @@ that chart has no uniform orders. The components are then blown up one by
 one: near the points of one component that the chart owns, this is the
 blowup of the whole centre. The other components join the centres removed
 from the new charts. Components that meet outside the removed centres are
-refused. [Blowup stage](../../native/canonical_blowup.cpp)
+refused. The components of a centre that do not meet at all are offered to
+the kernel as well. A centre with $g$ equations has $g$ charts, each with
+$g-1$ relations before any is solved. The kernel blows the components up
+one by one when each has fewer equations than the centre and the centre
+has at least two more equations than its codimension, which gives charts
+with smaller relations. With one equation more, the charts keep one
+relation at most and the centre is blown up whole.
+[Blowup stage](../../native/canonical_blowup.cpp) · [Charts of a centre with several equations](../../native/resolution-algorithms.md#charts-of-a-centre-with-several-equations)
 
 When a finite centre must be split, the exceptional divisors through a
 point can identify its class across charts. If several points have the
@@ -616,7 +705,7 @@ control to the other resolution rules. [Finite centre selection](../../native/ce
 | --- | --- |
 | Canonical blowups | Each stage computes strict transforms, exceptional orders and charts. It checks which new charts meet the fibre and where crossings still fail. For intersections it uses the exceptional ideals, equations of the fibre, and exclusions on each chart. [Blowup stage](../../native/canonical_blowup.cpp) · [Chart incidence](../../native/owned_chart_incidence.cpp) |
 | Ideal blowups | The graph equations give the strict transform, projection and exceptional orders. Decomposition over the rationals or a marked number field, followed by comparison on overlaps, identifies the geometric components. [Graph verification](../../native/graph_replay.cpp) · [Wide inputs](../../native/graph_wide.cpp) · [Component projections](../../native/component_projection.cpp) |
-| Newton charts | The fan verifier checks exceptional ray images against the singular locus of the reduced source, then verifies substitutions, pullbacks, face domains and crossings. Torus sections give incidence and the faces of each cell. On a degenerate stratum the saturated Jacobian and a finite-locus test guide the repair. [Ray images](../../engine/fan_centres.py) · [Fan verification](../../native/fan_verification.cpp) · [Torus sections](../../native/torus_sections.cpp) · [Newton repair](../../native/newton_repair.cpp) |
+| Newton charts | The fan verifier checks exceptional ray images against the singular locus of the reduced source, then verifies substitutions, pullbacks, face domains and crossings. Torus sections give incidence and the faces of each cell. On a degenerate stratum the saturated Jacobian and a finite-locus test guide the repair. Blowups over the whole atlas are replayed from the saved charts of the fan with nothing removed: the replay must remove the same centres from each chart and give the saved charts over it. [Ray images](../../engine/fan_centres.py) · [Fan verification](../../native/fan_verification.cpp) · [Torus sections](../../native/torus_sections.cpp) · [Newton repair](../../native/newton_repair.cpp) |
 | Saved charts | The verifier recovers the projection, chart domains and exceptional ideals from the saved equations, then glues components and computes the requested invariants. [Projection coefficients](../../native/projection_coefficients.hpp) · [Gluing](../../native/chart_gluing.cpp) |
 
 For chain and loop singularities, a regular monomial modification can have a
@@ -658,6 +747,10 @@ When these routes decline, Atlas reconstructs the charts and performs the
 general checks. [Monomial constructions](../../native/monomial_resolution.cpp) · [Verifier selection](../../engine/strata.py) · [General chart checks](../../engine/atlas.py)
 
 To compare divisor pieces on affine charts, Atlas equates their original coordinates and saturates away from the exceptional divisors to obtain the closure of the overlap. From this graph it can recover the rational coordinate changes in both directions. An ordinary chart, with a polynomial map of affine space and no ambient equations, instead has its map inverted once. Substituting the chart map into its inverse must give the identity, which makes the map birational, and the Jacobian shows that it is an open immersion away from the exceptional divisors. Composing one chart map with the inverse of the other then gives the coordinate changes directly as reduced fractions. Two pieces glue when these changes are regular at their generic points, carry each generic point to the other, and respect the loci removed from both charts. A meeting confined to a smaller closed subset therefore leaves the components distinct. [Overlap construction](../../engine/atlas_gluing.py) · [Explicit transitions](../../native/chart_transition.cpp) · [Native coordinate comparisons](../../native/primary_decomposition.cpp)
+
+A chart with ambient equations has no inverse of this kind, but its map to the input coordinates can still be birational. Elimination then gives each of its coordinates as a fraction in the input coordinates, and composing these fractions with the map of an ordinary chart gives the coordinates of the chart with equations as reduced fractions on the ordinary chart. In the other direction the fractions live on the chart with equations, which need not be factorial. A coordinate whose denominator vanishes at the generic point in question is decided there by cancelling common coordinate factors, by a pole, or by the closed graph of that one coordinate over the chart, which has one variable more than the chart. The closed overlap of the two charts, in the variables of both, is the last resort. A chart over $\mathbb Q(\theta)$ counts as ordinary when $\theta$ enters only through its minimal polynomial. [Charts with equations](../../native/resolution-algorithms.md#transitions-of-charts-with-ambient-equations)
+
+When the singular locus of the germ has positive dimension, an intersection $E_J$ of exceptional divisors can leave the fibre over the origin, and the complex describes it in the germ along the fibre. The crossing check makes $E_J$ smooth near the fibre, so its components there are disjoint, and they are the connected components of its trace on the fibre. A further divisor $E_k$ cuts the trace in the components of $E_J\cap E_k$. When such cuts cover the trace, the components of $E_J$ are the classes of these pieces under the relation of meeting. The kernel counts them in this way when the counts of the smaller intersections determine the classes, for the canonical blowups and for every atlas whose repairs were verified. Otherwise the gluing above decides. [Trace on the fibre](../../native/resolution-algorithms.md#components-of-an-intersection-that-leaves-the-fibre) · [Convention](resolution-records.md#chart-and-complex-conventions) · [Tests](../../tests/test_fibre_components.py)
 
 Embedded mode verifies normal crossings of the total transform on the owned fibre and computes incidence for ambient exceptional divisors. Intrinsic mode verifies the smooth strict transform and computes incidence on that transform. If an intrinsic atlas cannot supply embedded strata for the requested zetas, Atlas resolves the same polynomial in embedded mode and can store the verified `embedded_companion.atlas`. [Mode and companion handling](../../engine/resolve.py) · [Chart conventions](resolution-records.md#chart-and-complex-conventions)
 
@@ -771,5 +864,9 @@ error. The `recompute-dual-complex` command recomputes incidence in the
 saved mode. For canonical records it replays the centres and chart family.
 For a repaired Newton record it checks the parent substitutions and strict
 equations against the input and verifies that the replacement opens cover the
-failed region. An older atlas whose map or cover cannot be reconstructed
+failed region. Blowups over the whole atlas are replayed from the saved
+charts of the fan, and the replay must remove the same centres from each
+chart and give the saved charts over it. Charts written as the replay
+writes them are paired without a computation, and a reduced basis is taken
+only for the charts left on either side. An older atlas whose map or cover cannot be reconstructed
 can yield partial incidence. [Replay a saved cusp](resolution-records.md#save-and-replay-the-cusp) · [Incidence replay](../../engine/resolution_complex.py) · [Zeta replay](../../engine/resolution_zetas.py)

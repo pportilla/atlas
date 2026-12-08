@@ -2146,9 +2146,12 @@ Expr principal(const Variables& variables, const Ideal& ambient, const Ideal& id
     return ideal.at(selected.asUInt());
 }
 
-Ideal intersection(const Variables& variables, const Ideal& first, const Ideal& second) {
+// The intersection of two ideals by a lexicographic basis, or by a grevlex
+// one, which costs less, for a caller that takes the ideal and not the basis.
+Ideal intersection(const Variables& variables, const Ideal& first, const Ideal& second, bool grevlex = false) {
     V fields;
     fields["width"] = Json::UInt(variables.size());
+    fields["grevlex"] = grevlex;
     fields["first"] = centre_rows(variables, first);
     fields["second"] = centre_rows(variables, second);
     Ideal out;
@@ -2544,14 +2547,24 @@ std::optional<std::vector<size_t>> confining_subspace(const Variables& variables
     return std::nullopt;
 }
 
-// The union of loci as one reduced basis, or nothing when all are empty.
-std::optional<Ideal> union_basis(const Variables& variables, const std::vector<Ideal>& parts) {
-    std::optional<Ideal> all;
+// The reduced bases of the loci that are not empty, each once: the curve
+// through two of the points comes twice.
+std::vector<Ideal> distinct_bases(const Variables& variables, const std::vector<Ideal>& parts) {
+    std::vector<Ideal> bases;
     for (const auto& part : parts) {
-        const Ideal basis = ideal_basis(variables, part);
+        Ideal basis = ideal_basis(variables, part);
         if (basis.size() == 1 && basis[0] == constant(1)) continue;
-        all = !all || *all == basis ? basis : intersection(variables, *all, basis);
+        if (std::find(bases.begin(), bases.end(), basis) == bases.end()) bases.push_back(std::move(basis));
     }
+    return bases;
+}
+
+// The union of loci as one basis, or nothing when all are empty. The callers
+// take the ideal and not the basis, so the intersections are by grevlex bases.
+std::optional<Ideal> union_basis(const Variables& variables, const std::vector<Ideal>& parts) {
+    const std::vector<Ideal> bases = distinct_bases(variables, parts);
+    std::optional<Ideal> all;
+    for (const auto& basis : bases) all = all ? intersection(variables, *all, basis, true) : basis;
     return all;
 }
 
@@ -2671,30 +2684,72 @@ Series series_inverse(const Series& a, size_t precision) {
     return out;
 }
 
-// f at x_parameter = t and x_i = images[i](t) for the other coordinates,
-// below the precision. The images have no constant term, so a term of f
-// contributes from the power of t of its degree on.
-Series series_value(const Variables& variables, const Expr& f, size_t parameter, const std::vector<Series>& images,
-                    size_t precision) {
-    std::vector<std::vector<Series>> powers(variables.size());
-    Series out(precision, 0);
-    for (const auto& [e, c] : spread(f, variables)) {
-        Z degree = 0;
-        for (const auto& x : e) degree += x;
-        if (degree >= Z(static_cast<unsigned long>(precision))) continue;
-        Series value(precision, 0);
-        value[e[parameter].get_ui()] = c;
-        for (size_t i = 0; i < e.size(); ++i) {
-            if (i == parameter || e[i] == 0) continue;
-            auto& table = powers[i];
-            if (table.empty()) table.push_back(Series{Q(1)});
-            while (table.size() <= e[i].get_ui()) table.push_back(series_product(table.back(), images[i], precision));
-            value = series_product(value, table[e[i].get_ui()], precision);
-        }
-        for (size_t j = 0; j < precision; ++j) out[j] += value[j];
+// The values on a branch of polynomials: x_parameter = t and x_i =
+// images[i](t) for the other coordinates, which have no constant term, so a
+// term contributes from the power of t of its degree on. The powers of the
+// images are computed once for all the polynomials. A polynomial is summed
+// one coordinate at a time, from the last: the terms that share the powers
+// of the earlier coordinates are added before they are multiplied, so the
+// products of two long series number as many as the distinct powers of
+// those coordinates, and the others have a polynomial in t as one factor.
+class BranchValues {
+public:
+    BranchValues(const Variables& variables, size_t parameter, const std::vector<Series>& images, size_t precision)
+        : variables_(variables), parameter_(parameter), images_(images), precision_(precision),
+          powers_(variables.size()) {
+        for (size_t i = 0; i < variables.size(); ++i)
+            if (i != parameter) dependent_.push_back(i);
     }
-    return out;
-}
+
+    // The value of f below `precision`, which is at most that of the table.
+    Series operator()(const Expr& f, size_t precision) {
+        using Key = std::vector<unsigned long>;
+        std::map<Key, Series> groups;
+        for (const auto& [e, c] : spread(f, variables_)) {
+            Z degree = 0;
+            for (const auto& x : e) degree += x;
+            if (degree >= Z(static_cast<unsigned long>(precision))) continue;
+            Key key;
+            for (size_t i : dependent_) key.push_back(e[i].get_ui());
+            Series& in_t = groups[key];
+            const size_t at = e[parameter_].get_ui();
+            if (in_t.size() <= at) in_t.resize(at + 1, 0);
+            in_t[at] += c;
+        }
+        for (size_t level = dependent_.size(); level-- > 0;) {
+            std::map<Key, Series> sums;
+            for (auto& [key, series] : groups) {
+                const unsigned long k = key[level];
+                Series term = k == 0 ? std::move(series) : series_product(series, power(dependent_[level], k), precision);
+                Series& sum = sums[Key(key.begin(), key.begin() + static_cast<std::ptrdiff_t>(level))];
+                if (sum.size() < term.size()) sum.resize(term.size(), 0);
+                for (size_t j = 0; j < term.size(); ++j) sum[j] += term[j];
+            }
+            groups = std::move(sums);
+        }
+        Series out(precision, 0);
+        if (!groups.empty()) {
+            const Series& all = groups.begin()->second;
+            for (size_t j = 0; j < all.size() && j < precision; ++j) out[j] = all[j];
+        }
+        return out;
+    }
+
+private:
+    const Series& power(size_t i, unsigned long k) {
+        auto& table = powers_[i];
+        if (table.empty()) table.push_back(Series{Q(1)});
+        while (table.size() <= k) table.push_back(series_product(table.back(), images_[i], precision_));
+        return table[k];
+    }
+
+    const Variables& variables_;
+    size_t parameter_;
+    const std::vector<Series>& images_;
+    size_t precision_;
+    std::vector<size_t> dependent_;
+    std::vector<std::vector<Series>> powers_;
+};
 
 // The solution of a square linear system over the series, whose matrix is
 // invertible at t = 0: elimination with pivots that are units.
@@ -2725,9 +2780,12 @@ std::vector<Series> series_solve(std::vector<std::vector<Series>> a, std::vector
 // The branch through the origin of the common zeros of as many equations as
 // there are coordinates other than the parameter, whose Jacobian matrix in
 // those coordinates is invertible at the origin: the coordinates as series
-// in the parameter below the precision, by Newton's iteration.
+// in the parameter below the precision, by Newton's iteration. `images`
+// gives the coefficients already known, and the iteration goes on from
+// them. With k coefficients known the equations vanish below t^k on them,
+// so the step that doubles k needs the Jacobian matrix only below t^k.
 std::vector<Series> lifted_branch(const Variables& variables, const Ideal& equations, size_t parameter,
-                                  size_t precision) {
+                                  size_t precision, std::vector<Series> images = {}) {
     std::vector<size_t> dependent;
     for (size_t i = 0; i < variables.size(); ++i)
         if (i != parameter) dependent.push_back(i);
@@ -2735,22 +2793,23 @@ std::vector<Series> lifted_branch(const Variables& variables, const Ideal& equat
     std::vector<Ideal> jacobian(m);
     for (size_t k = 0; k < m; ++k)
         for (size_t l = 0; l < m; ++l) jacobian[k].push_back(partial(equations[k], variables[dependent[l]]));
-    std::vector<Series> images(variables.size(), Series(1, 0));
-    for (size_t known = 1; known < precision;) {
+    if (images.empty()) images.assign(variables.size(), Series(1, 0));
+    for (size_t known = images[dependent.at(0)].size(); known < precision;) {
         check_time();
-        const size_t next = std::min(2 * known, precision);
+        const size_t next = std::min(2 * known, precision), width = next - known;
+        BranchValues on_branch(variables, parameter, images, next);
         std::vector<Series> value;
         std::vector<std::vector<Series>> matrix(m);
         for (size_t k = 0; k < m; ++k) {
-            value.push_back(series_value(variables, equations[k], parameter, images, next));
-            for (size_t l = 0; l < m; ++l)
-                matrix[k].push_back(series_value(variables, jacobian[k][l], parameter, images, next));
+            const Series whole = on_branch(equations[k], next);
+            value.emplace_back(whole.begin() + static_cast<std::ptrdiff_t>(known), whole.end());
+            for (size_t l = 0; l < m; ++l) matrix[k].push_back(on_branch(jacobian[k][l], width));
         }
-        const auto step = series_solve(std::move(matrix), std::move(value), next);
+        const auto step = series_solve(std::move(matrix), std::move(value), width);
         for (size_t l = 0; l < m; ++l) {
             Series& y = images[dependent[l]];
             y.resize(next, 0);
-            for (size_t j = 0; j < next; ++j) y[j] -= step[l][j];
+            for (size_t j = 0; j < width; ++j) y[known + j] -= step[l][j];
         }
         known = next;
     }
@@ -2844,6 +2903,77 @@ Ideal branch_relations(const Variables& variables, const std::vector<Series>& im
     return out;
 }
 
+// The polynomials in all the coordinates whose value on a branch vanishes
+// below the precision, by increasing degree. The monomials are taken in the
+// graded lexicographic order, so each relation is a monomial, its head,
+// minus a combination of earlier ones: the relations are the part, up to
+// the degree reached, of a reduced Groebner basis of the polynomials that
+// vanish to this precision. A multiple of a head adds nothing, so only the
+// monomials that are independent on the branch take a column. The degrees
+// stop before the columns number more than half the precision, which keeps
+// twice as many conditions as unknown coefficients.
+Ideal graded_relations(const Variables& variables, const std::vector<Series>& images, size_t precision) {
+    using Exponent = std::vector<unsigned long>;
+    const size_t n = variables.size();
+    std::vector<Exponent> standard{Exponent(n, 0)}, heads;
+    std::vector<Series> values{Series(precision, 0)};
+    values[0][0] = 1;
+    std::map<Exponent, size_t> place{{standard[0], 0}};
+    Ideal out;
+    for (size_t first = 0;;) {
+        check_time();
+        // The monomials of the next degree outside the multiples of the heads,
+        // in increasing order: each is a coordinate times one of the last degree.
+        std::set<Exponent> fresh;
+        for (size_t s = first; s < standard.size(); ++s)
+            for (size_t j = 0; j < n; ++j) {
+                Exponent e = standard[s];
+                ++e[j];
+                if (std::none_of(heads.begin(), heads.end(), [&](const Exponent& h) {
+                        for (size_t i = 0; i < n; ++i) if (h[i] > e[i]) return false;
+                        return true; }))
+                    fresh.insert(std::move(e));
+            }
+        if (fresh.empty() || 2 * (standard.size() + fresh.size()) > precision) break;
+        const size_t known = standard.size(), width = known + fresh.size();
+        std::vector<Exponent> columns(standard);
+        std::vector<Series> column_values(values);
+        for (const auto& e : fresh) {
+            size_t j = 0;
+            while (e[j] == 0) ++j;
+            Exponent below = e;
+            --below[j];
+            columns.push_back(e);
+            column_values.push_back(series_product(values[place.at(below)], images[j], precision));
+        }
+        std::vector<std::vector<Q>> matrix(precision, std::vector<Q>(width, 0));
+        for (size_t col = 0; col < width; ++col)
+            for (size_t row = 0; row < precision; ++row) matrix[row][col] = column_values[col][row];
+        const auto echelon = rational_echelon(matrix, width);
+        first = standard.size();
+        for (size_t col = known; col < width; ++col) {
+            if (std::find(echelon.pivots.begin(), echelon.pivots.end(), col) != echelon.pivots.end()) {
+                place[columns[col]] = standard.size();
+                standard.push_back(columns[col]);
+                values.push_back(std::move(column_values[col]));
+                continue;
+            }
+            heads.push_back(columns[col]);
+            std::map<Powers, Q> terms;
+            auto add = [&](size_t which, const Z& coefficient) {
+                if (coefficient == 0) return;
+                Powers e(n, 0);
+                for (size_t i = 0; i < n; ++i) e[i] = columns[which][i];
+                terms[e] += Q(coefficient);
+            };
+            add(col, echelon.denominator);
+            for (size_t k = 0; k < echelon.pivots.size(); ++k) add(echelon.pivots[k], -echelon.rows[k][col]);
+            out.push_back(normal(variables, terms));
+        }
+    }
+    return out;
+}
+
 // The locus V(gens) near the origin, a point of it, when the differentials
 // of the generators there have rank r at least one less than the number n
 // of coordinates.
@@ -2904,26 +3034,35 @@ std::optional<Ideal> smooth_germ(const Variables& variables, const Ideal& gens) 
     const auto pivots = pivot_columns(rows_chosen, n);
     size_t parameter = 0;
     while (std::find(pivots.begin(), pivots.end(), parameter) != pivots.end()) ++parameter;
-    for (const size_t degree : {2u, 4u, 6u, 8u, 12u}) {
+    // The relations in two coordinates at a time are the plane projections of
+    // the branch, and those in all the coordinates are what a curve that is
+    // not a complete intersection needs. The lift goes on from one precision
+    // to the next.
+    std::vector<Series> branch;
+    for (const size_t degree : {2u, 4u, 6u, 8u, 10u, 12u}) {
         check_time();
         // Twice as many conditions as unknown coefficients.
         const size_t precision = (degree + 1) * (degree + 2);
-        std::vector<Series> images;
         {
             MeasuredCall lift("germ_lift");
-            images = lifted_branch(variables, equations, parameter, precision);
+            branch = lifted_branch(variables, equations, parameter, precision, std::move(branch));
         }
+        std::vector<Series> images = branch;
         images[parameter] = Series{Q(0), Q(1)};
         Ideal candidates;
+        auto add = [&](Ideal found) {
+            for (auto& f : found)
+                if (std::find(candidates.begin(), candidates.end(), f) == candidates.end())
+                    candidates.push_back(std::move(f));
+        };
         {
             MeasuredCall solve("germ_relations");
             for (size_t a = 0; a < n; ++a)
-                for (size_t b = a + 1; b < n; ++b)
-                    for (auto& f : branch_relations(variables, images, a, b, degree, precision))
-                        if (std::find(candidates.begin(), candidates.end(), f) == candidates.end())
-                            candidates.push_back(std::move(f));
+                for (size_t b = a + 1; b < n; ++b) add(branch_relations(variables, images, a, b, degree, precision));
+            add(graded_relations(variables, images, precision));
         }
-        if (candidates.empty()) continue;
+        // Fewer equations than the codimension of a curve cut out none.
+        if (candidates.size() + 1 < n) continue;
         MeasuredCall verify("germ_verify");
         for (const auto& prime : minimal_primes(variables, candidates)) {
             if (!std::all_of(prime.begin(), prime.end(), vanishes_at_origin)) continue;
@@ -2943,8 +3082,10 @@ std::optional<Ideal> smooth_germ(const Variables& variables, const Ideal& gens) 
 // part of the set on the locus is a finite set of rational points, point by
 // point with the point moved to the origin: `confined_locus` there, or the
 // curve germ of `smooth_germ`. Nothing when a point is left undecided.
+// `primes` receives the prime ideals whose intersection is the answer when
+// every point gave a curve germ, each of which is prime by its certificate.
 std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, const Ideal& strict, unsigned order,
-                                const std::vector<Ideal>& working) {
+                                const std::vector<Ideal>& working, std::vector<Ideal>* primes = nullptr) {
     MeasuredCall measure("locus_near");
     std::vector<Ideal> live;
     for (const auto& w : working)
@@ -2955,12 +3096,17 @@ std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, c
         if (auto whole = confined_locus(variables, gens, strict, order, live)) return whole;
     }
     std::vector<std::vector<Q>> points;
+    auto taken = [&](const Ideal& prime) {
+        const auto point = rational_point(variables, prime);
+        if (point && std::find(points.begin(), points.end(), *point) == points.end()) points.push_back(*point);
+        return point.has_value();
+    };
     for (const auto& w : live)
         for (const auto& prime : minimal_primes(variables, w)) {
-            if (empty_locus(variables, joined(prime, gens))) continue;
-            const auto point = rational_point(variables, prime);
-            if (!point) return std::nullopt;
-            if (std::find(points.begin(), points.end(), *point) == points.end()) points.push_back(*point);
+            if (empty_locus(variables, joined(prime, gens)) || taken(prime)) continue;
+            // A component of the set that is not a point: its points on the locus.
+            for (const auto& on : minimal_primes(variables, joined(prime, gens)))
+                if (!taken(on)) return std::nullopt;
         }
     Ideal origin;
     for (const auto& v : variables) origin.push_back(symbol(v));
@@ -2975,6 +3121,7 @@ std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, c
             MeasuredCall at_point("near_point");
             near = confined_locus(variables, moved, equation, order, {origin});
         }
+        if (near) primes = nullptr;
         if (!near) {
             MeasuredCall germ("near_germ");
             near = smooth_germ(variables, distinct(moved));
@@ -2984,6 +3131,7 @@ std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, c
         for (const auto& g : *near) back.push_back(translated(variables, g, point, -1));
         parts.push_back(std::move(back));
     }
+    if (primes) *primes = distinct_bases(variables, parts);
     return union_basis(variables, parts);
 }
 
@@ -3178,6 +3326,9 @@ V maximum(const V& request) {
         return out;
     }
     std::optional<Ideal> centre;
+    // The prime ideals whose intersection is the centre, while every locus
+    // taken so far came with them.
+    std::optional<std::vector<Ideal>> components = std::vector<Ideal>{};
     for (const auto& position : indices) {
         const Found& item = found.at(position.asUInt());
         const Frame& frame = *item.state.frame;
@@ -3203,9 +3354,10 @@ V maximum(const V& request) {
         // certificate by initial forms, which is one for a hypersurface of
         // affine space, is left out.
         std::optional<Ideal> near;
+        std::vector<Ideal> primes;
         if (request["order_only"].asBool() && !item.value.at(0).infinite && item.value.at(0).q > 1)
             near = locus_near(original, joined(chart, back(locus)), chart.empty() ? strict : Ideal{},
-                              static_cast<unsigned>(item.value.at(0).q.get_num().get_ui()), working);
+                              static_cast<unsigned>(item.value.at(0).q.get_num().get_ui()), working, &primes);
         Ideal gens;
         if (near) {
             gens = *near;
@@ -3220,15 +3372,30 @@ V maximum(const V& request) {
         }
         // Only the ideal matters: its reduced basis is taken next, so the
         // grevlex saturation replaces the far costlier lexicographic one.
-        for (const auto& unit : back(frame.units))
-            gens = saturate_grevlex(original, gens, unit, "frame_unit_saturation");
+        const Ideal units = back(frame.units);
+        for (const auto& unit : units) gens = saturate_grevlex(original, gens, unit, "frame_unit_saturation");
         gens = ideal_basis(original, gens);
         centre = !centre || *centre == gens ? gens : intersection(original, *centre, gens);
+        if (primes.empty()) components.reset();
+        if (!components) continue;
+        // The saturation of an intersection is that of its members, and that
+        // of a prime by a unit is the prime, or nothing when it contains the unit.
+        for (auto& prime : primes) {
+            const auto basis = held(original, prime);
+            if (std::any_of(units.begin(), units.end(), [&](const Expr& unit) { return basis->contains(unit); }))
+                continue;
+            if (std::find(components->begin(), components->end(), prime) == components->end())
+                components->push_back(std::move(prime));
+        }
     }
     V out;
     out["value"] = invariant_row(best.value);
     out["key"] = best.key;
     out["centre"] = json_rows(original, *centre);
+    if (components && !components->empty()) {
+        out["components"] = V(Json::arrayValue);
+        for (const auto& prime : *components) out["components"].append(json_rows(original, prime));
+    }
     return out;
 }
 

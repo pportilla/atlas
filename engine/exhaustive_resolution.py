@@ -34,6 +34,29 @@ ORIGIN_GRACE_SECONDS = 0.25
 # ORDER_PATIENCE_SECONDS. An answer from any other lane is taken as before.
 ORDER_PATIENCE = 3
 ORDER_PATIENCE_SECONDS = 5
+# A record of the Newton lane with blowups after its modification is replayed
+# before it is taken, which takes about as long as building it. The lane tells
+# the coordinator when the replay starts, and the other lanes stop while it
+# runs, so the replay has the processors. They continue when the lane answers,
+# or after REPLAY_PATIENCE times as long as the lane took to build the record
+# and at least REPLAY_PATIENCE_SECONDS.
+REPLAY_PATIENCE = 3
+REPLAY_PATIENCE_SECONDS = 5
+# The lanes that start at the origin answer a germ by the canonical rules. A
+# record of the Newton lane whose blowups were made over the whole atlas of
+# its modification (newton_repair.over_the_atlas) waits for them, as in a
+# quick request, where those blowups come after the first turns of the rules.
+# It is taken when the other lanes have run CONTINUED_PATIENCE_SECONDS without
+# a record or have all answered. A record of the order lane that waits for the
+# canonical lane is not passed over. The other lanes do not stop for the
+# replay of a record that waits for them: they stop only from the moment it
+# could be taken.
+CONTINUED_PATIENCE_SECONDS = 10
+# How a line that a lane writes before its reply starts.
+_NOTE = b'{"note":'
+# What the racing Newton lane notes when it starts the replay of a record that
+# is taken once verified, and of one that waits for the other lanes.
+_REPLAYING, _REPLAYING_WAITING = "replaying", "replaying a record that waits"
 
 
 def _canonical_head_start(poly, variables, mode):
@@ -276,13 +299,38 @@ class _ForkedLane:
             pass  # The lane stopped early; its exit status reports why.
         self.stdin.close()
 
-    def communicate(self, message):
-        if message is not None:
-            self.send(message)
-        output = self.stdout.read()
-        self.stdout.close()
-        self.wait()
-        return output.decode(), None
+def _exchange(child, message, note):
+    """Send a lane its request and return its reply as text.
+
+    The reply is the last line that the lane writes. Each earlier line is a
+    note for the coordinator, passed to `note` as soon as it arrives.
+    """
+    if message is not None:
+        data = memoryview(message.encode())
+        try:
+            while data:
+                data = data[os.write(child.stdin.fileno(), data):]
+        except BrokenPipeError:
+            pass  # The lane stopped early; its exit status reports why.
+    try:
+        child.stdin.close()
+    except BrokenPipeError:
+        pass
+    source, pending, reply = child.stdout.fileno(), b"", []
+    while chunk := os.read(source, 1 << 16):
+        if pending is None:
+            reply.append(chunk)
+            continue
+        pending += chunk
+        while pending.startswith(_NOTE) and b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            note(json.loads(line)["note"])
+        # What is left may still be the start of a note.
+        if pending[:len(_NOTE)] != _NOTE[:len(pending)]:
+            reply, pending = [pending], None
+    child.stdout.close()
+    child.wait()
+    return b"".join(reply if pending is None else [pending]).decode()
 
 
 def _lane(method, request, reply, coordinator, ready, reset, streams):
@@ -331,7 +379,7 @@ def _lane(method, request, reply, coordinator, ready, reset, streams):
         sys.stderr = open(2, "w", buffering=1, errors="backslashreplace", closefd=False) if stderr else None
         # Fresh face_search and replay_scope contexts, as in a new process.
         import contextvars
-        answer = contextvars.Context().run(_run, method, json.load(sys.stdin))
+        answer = contextvars.Context().run(_run, method, json.load(sys.stdin), _note)
         sys.stdout.write(json.dumps(answer, separators=(",", ":")) + "\n")
         sys.stdout.flush()
         code = 0
@@ -352,6 +400,12 @@ def _lane(method, request, reply, coordinator, ready, reset, streams):
         os._exit(code & 0xff)
 
 
+def _note(value):
+    """Write a note for the coordinator of the race on a line before the reply."""
+    sys.stdout.write(json.dumps({"note": value}, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
 def search(poly, variables, mode, *, compute=None, integrals=False, verified=None, zetas_only=False):
     """Give the first eligible method a short head start, then race the remaining workers.
 
@@ -360,6 +414,13 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
     Without a fork server, a single-threaded CPU solver forks every lane
     before any reader thread exists. A lane then waits for its request until
     its turn to race. Otherwise each lane starts an interpreter when it races.
+
+    A lane answers with one line. The Newton lane can write a note before
+    it: while it replays a record that it has built, the other lanes stop
+    (REPLAY_PATIENCE). A record of the Newton lane with blowups over its
+    atlas waits for the other lanes (CONTINUED_PATIENCE_SECONDS), which stop
+    for its replay only from the moment it could be taken. A record of the
+    order lane waits for the canonical lane (ORDER_PATIENCE).
     """
     scope = current_replay_scope()
     request = {
@@ -377,7 +438,7 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
 
     def collect(method, child, message):
         try:
-            output, _ = child.communicate(message)
+            output = _exchange(child, message, lambda note: replies.put((method, {"note": note})))
             if child.returncode:
                 raise RuntimeError(f"{method} worker exited with status {child.returncode}")
             reply = json.loads(output, parse_int=integer_from_decimal)
@@ -416,6 +477,43 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
     # When each racing lane received its request, and the lanes that answered.
     began, answered = {}, set()
     first_sent = False
+    # The process of each racing lane. While a lane replays a record that it
+    # has built: that lane, when the others continue at the latest, when they
+    # stopped, and the lanes that stopped.
+    lanes, replaying = {}, None
+    # A lane that replays a record which waits for the other lanes, and how
+    # long it took to build the record. The others stop once it could be taken.
+    asked = None
+
+    def signal_lane(method, sign):
+        try:
+            os.killpg(lanes[method].pid, sign)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def yield_to(method, took):
+        """Stop the other running lanes while `method` replays the record that it built in `took` seconds."""
+        nonlocal replaying
+        if replaying is not None or method in answered:
+            return
+        now = time.monotonic()
+        stopped = [name for name in lanes if name != method and name not in answered]
+        for name in stopped:
+            signal_lane(name, signal.SIGSTOP)
+        replaying = method, now + max(REPLAY_PATIENCE_SECONDS, REPLAY_PATIENCE * took), now, stopped
+
+    def resume():
+        """Let the stopped lanes continue. Their clocks do not count the time that they were stopped."""
+        nonlocal replaying, deferred
+        if replaying is None:
+            return
+        (_, _, since, stopped), replaying = replaying, None
+        paused = time.monotonic() - since
+        for name in stopped:
+            signal_lane(name, signal.SIGCONT)
+            began[name] += paused
+        if deferred is not None and "origin" in stopped:
+            deferred = deferred[0], deferred[1] + paused
 
     def start(method):
         """Send a lane its request, starting it unless it is waiting. Return whether it races."""
@@ -427,6 +525,7 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
             message = result_json(dict(request, defer_spare=True))
         began.setdefault(method, time.monotonic())
         started.append(child)
+        lanes[method] = child
         reader = threading.Thread(target=collect, args=(method, child, message), daemon=True)
         reader.start()
         readers.append(reader)
@@ -467,11 +566,23 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
 
         # An order lane record waiting for the canonical lane, and when it is taken.
         deferred = None
+        # A record of the Newton lane with blowups over its atlas, waiting for the other lanes.
+        postponed = None
+
+        def patience():
+            """When the postponed record is taken: now if no other lane runs."""
+            running = [began[name] for name in began if name != "newton" and name not in answered]
+            return max(running) + CONTINUED_PATIENCE_SECONDS if running else time.monotonic()
 
         def consider(method, reply):
-            """Like `answer`, holding a record of the order lane while the canonical lane may still answer."""
-            nonlocal deferred
+            """Like `answer`, holding a record that waits for another lane while that lane may still answer."""
+            nonlocal deferred, postponed
             answered.add(method)
+            if method == "newton" and usable(reply):
+                from .newton_repair import over_the_atlas
+                if over_the_atlas(reply["record"]):
+                    postponed = reply
+                    return None
             if method == "order" and usable(reply) and "origin" in began and "origin" not in answered:
                 took = time.monotonic() - began["order"]
                 deferred = reply, began["origin"] + max(ORDER_PATIENCE_SECONDS, ORDER_PATIENCE * took)
@@ -521,17 +632,46 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
         received = 0
         end = time.monotonic() + grace
         while received < len(started):
-            waits = ([end] if head_start else []) + ([deferred[1]] if deferred is not None else [])
+            if replaying is not None and time.monotonic() >= replaying[1]:
+                resume()
+            # A record that waits for the other lanes could be taken from now on, so they stop for its replay.
+            due = asked is not None and replaying is None and deferred is None and not head_start
+            if due and time.monotonic() >= patience():
+                yield_to(*asked)
+                asked, due = None, False
+            # A record that has waited long enough is taken before another reply is read.
+            if postponed is not None and deferred is None and not head_start and time.monotonic() >= patience():
+                return answer("newton", postponed)
+            # The patience with the canonical lane does not run while that lane is stopped.
+            patient = deferred is not None and not (replaying is not None and "origin" in replaying[3])
+            waits = (([end] if head_start else []) + ([deferred[1]] if patient else [])
+                     + ([replaying[1]] if replaying is not None else [])
+                     + ([patience()] if due or (postponed is not None and deferred is None and not head_start)
+                        else []))
             try:
                 method, reply = replies.get(timeout=max(0, min(waits) - time.monotonic()) if waits else None)
             except queue.Empty:
-                if deferred is not None and time.monotonic() >= deferred[1]:
+                if replaying is not None and time.monotonic() >= replaying[1] and not (
+                        head_start and time.monotonic() >= end):
+                    continue  # Only the patience with a replay ended.
+                if patient and time.monotonic() >= deferred[1]:
                     (reply, _), deferred = deferred, None
                     record = answer("order", reply)
                     if record is not None:
                         return record
             else:
+                if "note" in reply:
+                    took = time.monotonic() - began[method]
+                    if reply["note"] == _REPLAYING:
+                        yield_to(method, took)
+                    elif reply["note"] == _REPLAYING_WAITING:
+                        asked = method, took
+                    continue
                 received += 1
+                if asked is not None and method == asked[0]:
+                    asked = None
+                if replaying is not None and method == replaying[0]:
+                    resume()
                 if head_start and speculative and method != first:
                     held.append((method, reply))
                     continue
@@ -549,6 +689,8 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
                     if record is not None:
                         return record
                 held.clear()
+        if postponed is not None:
+            return answer("newton", postponed)
         if errors:
             raise RuntimeError("Exhaustive resolution could not finish. " + " / ".join(errors))
         return None
@@ -570,7 +712,8 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
                     stream.close()
 
 
-def _run(method, payload):
+def _run(method, payload, note=None):
+    """Run one method on a request and return its reply. `note` sends a note to the coordinator of a race."""
     from .polynomial import format_poly, kernel_fraction
     from .native_library import replay_scope
     from .newton_faces import face_search
@@ -582,14 +725,21 @@ def _run(method, payload):
         certified = None
         try:
             if method == "newton":
+                from contextlib import nullcontext
                 from .newton_backend import resolve_newton
+                from .newton_repair import blowups_over_the_atlas
                 report("Testing a Newton polyhedron resolution")
                 verified = []
                 try:
-                    record = resolve_newton(terms, payload["variables"], payload["mode"],
-                                            compute=payload["compute"], seconds=1200, defer_outputs=True,
-                                            verified=verified, integrals=payload.get("integrals", False),
-                                            construct=False)
+                    # In the race the rules started at the origin have lanes of
+                    # their own, so this one does not hand a curve of singular
+                    # points on a degenerate orbit over to them: it goes on
+                    # with the same rules over the atlas of its modification.
+                    with blowups_over_the_atlas() if competing_newton else nullcontext():
+                        record = resolve_newton(terms, payload["variables"], payload["mode"],
+                                                compute=payload["compute"], seconds=1200, defer_outputs=True,
+                                                verified=verified, integrals=payload.get("integrals", False),
+                                                construct=False)
                 except (LimitError, subprocess.TimeoutExpired):
                     record = None
                 certified = next((value for producer, value in verified if producer is record), None)
@@ -625,6 +775,9 @@ def _run(method, payload):
         if record is not None and method != "certificates" and (need_strata or certified is None):
             names = payload["variables"]
             record.update(variables=names, mode=payload["mode"], polynomial=format_poly(terms,names), origin=[0]*len(names))
+            if competing_newton and note is not None:
+                from .newton_repair import over_the_atlas
+                note(_REPLAYING_WAITING if over_the_atlas(record) else _REPLAYING)
             if need_strata:
                 from .general_resolution import integral_certificate
                 certified = integral_certificate(record, terms, certified)
@@ -691,4 +844,4 @@ if __name__ == "__main__":
         threading.Thread(target=_watch_coordinator, args=(int(sys.argv[2]),), daemon=True).start()
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)
-    print(json.dumps(_run(sys.argv[1], json.load(sys.stdin)), separators=(",", ":")))
+    print(json.dumps(_run(sys.argv[1], json.load(sys.stdin), _note), separators=(",", ":")))

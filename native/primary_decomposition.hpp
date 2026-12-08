@@ -32,6 +32,9 @@ bool member_lex(const Polynomial& f, const Basis& lex_basis);
 std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size_t& remaining);
 Basis radical_lex(const Basis& rows, size_t width);
 Basis intersection_lex(const Basis& a, const Basis& b, size_t width);
+// The same ideal by a grevlex basis: the auxiliary variable is eliminated by
+// an order that compares it before grevlex in the others.
+Basis intersection_grevlex(const Basis& a, const Basis& b, size_t width);
 Basis saturate_lex(const Basis& rows, const Polynomial& h, size_t width);
 // A Gröbner basis of the elimination ideal of the first `eliminated` of the
 // `width` variables, for the order that compares the degree in the next
