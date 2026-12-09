@@ -43,6 +43,18 @@ class AeCodimensionInterface(unittest.TestCase):
             self.assertEqual(replay.returncode, 0, replay.stderr)
             self.assertEqual(json.loads(replay.stdout)["result"], result)
 
+    def test_infinite_restriction_certificate_survives_replay(self):
+        components = ["x^2+y^3", "y^3+x^4", "x^4*y+x*y^4+y^6"]
+        status, record = post(self.url, "ae-codimension", {"components": components},
+                              {"variables": ["x", "y"]}, compute="cpu")
+        self.assertEqual(status, 200, record)
+        result = record["result"]
+        self.assertEqual((result["finite"], result["value"], result["method"]),
+                         (False, None, "restricted_tangent_module"))
+        for replay in (shell(shlex.split(record["replay"]["command"])), run_script(record["replay"]["script"])):
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout)["result"], result)
+
     def test_zero_components_and_large_exact_integer(self):
         # Embedding the smooth parameter line by (0,t,0,t) is still an immersion.
         for components, expected in [(["0", "t", "0", "t"], 0),

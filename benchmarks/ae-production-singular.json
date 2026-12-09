@@ -1,0 +1,309 @@
+{
+  "utc": "2026-12-09T15:22:51.465531+00:00",
+  "cpu": 0,
+  "trials": 3,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {},
+  "singular_version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "conditions": "Fresh Singular, QQ at the origin. coDimMap limit 5 s, module limit 8 s. Null denotes timeout. No warm-up.",
+  "cases": {
+    "W18": {
+      "input": [
+        "t",
+        "t^4",
+        "t^7+t^9"
+      ],
+      "expected": "7",
+      "wall_ms": [
+        30.224921,
+        29.881352,
+        30.396044
+      ]
+    },
+    "dense": {
+      "input": [
+        "x,y",
+        "(x+y+x*y+y^2)",
+        "(x+y+x*y+y^2)*(y+y^2)+(y+y^2)^7"
+      ],
+      "expected": "10",
+      "wall_ms": [
+        2885.037554,
+        2742.447846,
+        2701.539362
+      ]
+    },
+    "m78": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^5+(x+y)^7"
+      ],
+      "expected": "78",
+      "wall_ms": [
+        3607.230984,
+        3596.490724,
+        3568.239069
+      ]
+    },
+    "m164": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^10"
+      ],
+      "expected": "164",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "m402": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^11+(x+y)^13"
+      ],
+      "expected": "402",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "m445": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^5",
+        "(x+y)^7+(x+y)^10"
+      ],
+      "expected": "445",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "m158": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^9"
+      ],
+      "expected": "158",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "m234": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^5",
+        "(x+y)^5+(x+y)^7"
+      ],
+      "expected": "234",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "targB3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2-x*y",
+        "y^3+y^2*z+y*z^2-z^3+x^2"
+      ],
+      "expected": "33",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "m78-module": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^5+(x+y)^7"
+      ],
+      "expected": "78",
+      "wall_ms": [
+        116.794682,
+        116.323452,
+        117.870264
+      ]
+    },
+    "m164-module": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^10"
+      ],
+      "expected": "164",
+      "wall_ms": [
+        417.924778,
+        421.343423,
+        418.336035
+      ]
+    },
+    "m158-module": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^9"
+      ],
+      "expected": "158",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "projection-infinite": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^4",
+        "(x+y)^3"
+      ],
+      "expected": null,
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "projection-finite": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^4",
+        "(x+y)^3+2*x*y^2"
+      ],
+      "expected": "69",
+      "wall_ms": [
+        2814.996201,
+        2820.488592,
+        2809.535049
+      ]
+    },
+    "weighted-cusp": {
+      "input": [
+        "x,y",
+        "x^2",
+        "x*y+y^3",
+        "x^6*y+y^13"
+      ],
+      "expected": "433",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "surface-5182": {
+      "input": [
+        "x,y",
+        "x^4",
+        "y^5",
+        "(x+y)^9"
+      ],
+      "expected": "5182",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "surface-7090": {
+      "input": [
+        "x,y",
+        "x^3",
+        "y^7",
+        "(x+y)^10"
+      ],
+      "expected": "7090",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "B7": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "expected": "837",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "B5": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^5+y^4*z+y*z^4-z^5"
+      ],
+      "expected": "252",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "A3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^3+x*z+x^4*y",
+        "y*z",
+        "z^2+y^5"
+      ],
+      "expected": "186",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    },
+    "A4": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^4+x*z+x^6*y",
+        "y*z",
+        "z^2+y^7"
+      ],
+      "expected": "844",
+      "wall_ms": [
+        null,
+        null,
+        null
+      ]
+    }
+  }
+}

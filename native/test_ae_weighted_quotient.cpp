@@ -1,4 +1,6 @@
 #include "ae_graded.hpp"
+#include "ae_codimension.hpp"
+#include "ae_projection.hpp"
 #include "ae_weighted_quotient.hpp"
 #include "ae_weighted_ranks.hpp"
 #include "local_io.hpp"
@@ -27,7 +29,65 @@ int main() {
         std::cerr << "Unexpected exact minor budget decision\n";
         return 1;
     }
+    // A one-layer plateau of source jets would be unsafe. For this
+    // curve k=2, the target length first stabilizes at t=5.
+    const Basis curve{parse_expression({"t"},"(t+t^2)^2"),
+                      parse_expression({"t"},"(t+t^2)^11")};
+    const auto stable = ae_target_adic(curve,1,2,5);
+    if (ae_target_adic(curve,1,2,4) || !stable || (*stable)["value"].asString() != "5" ||
+        ae_target_adic(curve,1,2,1000)) {
+        std::cerr << "Unexpected target-adic length certificate\n";
+        return 1;
+    }
     const std::vector<std::string> variables{"x","y"};
+    // Two parameter pairs with identical degrees can have different
+    // support off the origin. Both charts must be tested over QQ.
+    for (bool finite : {false,true}) {
+        Basis surface;
+        for (const char* f : {"x^2", "y^4", finite ? "(x+y)^3+2*x*y^2" : "(x+y)^3"})
+            surface.push_back(parse_expression(variables,f));
+        const auto result = ae_projection(surface,{1,1});
+        if (!result || (*result)["finite"].asBool() != finite ||
+            (finite && (*result)["value"].asString() != "69")) {
+            std::cerr << "Unexpected graded projection support\n";
+            return 1;
+        }
+    }
+    // A closed fibre of rank four takes the two exact polynomial
+    // charts directly. A shared factor in every pair must be declined.
+    Basis fold, line;
+    for (const char* f : {"x^2", "y^2", "x^3+x*y^2+x^2*y-y^3"})
+        fold.push_back(parse_expression(variables,f));
+    for (const char* f : {"x^2", "x*y", "x^3+x*y^2"})
+        line.push_back(parse_expression(variables,f));
+    const auto both = ae_projection(fold,{1,1});
+    if (!both || (*both)["method"].asString() != "graded_finite_projection" ||
+        (*both)["value"].asString() != "12" || ae_projection(line,{1,1})) {
+        std::cerr << "Unexpected free projection test\n";
+        return 1;
+    }
+    // A linear source change removes every monomial component. Calling
+    // the rank engine directly bypasses coordinate exposure and exercises
+    // polynomial division, including a non-unit leading coefficient.
+    Basis shifted;
+    for (const char* f : {"x+2*y", "y^2+(x+2*y)*z", "z^2-(x+2*y)*y", "y^3+y^2*z+y*z^2-z^3"})
+        shifted.push_back(parse_expression({"x","y","z"},f));
+    const auto lifted = ae_weighted_ranks(shifted,{1,1,1},3);
+    if (!lifted || (*lifted)["value"].asString() != "33") {
+        std::cerr << "Unexpected polynomial shift quotient\n";
+        return 1;
+    }
+    // The first modular shift vanishes. The fallback must still prove
+    // the answer over QQ, including coefficients wider than a machine word.
+    Basis bad;
+    for (const char* f : {"1152921504606847009/18446744073709551617*x", "y^2+x*z",
+                          "z^2-x*y", "y^3+y^2*z+y*z^2-z^3"})
+        bad.push_back(parse_expression({"x","y","z"},f));
+    const auto fallback = ae_weighted_ranks(bad,{1,1,1},3);
+    if (!fallback || (*fallback)["value"].asString() != "33") {
+        std::cerr << "An unlucky shift changed the weighted quotient\n";
+        return 1;
+    }
     // (xy, x²+y²) contains (x,y)^3. Thus k=3 is a valid contact
     // bound. The degree-two shift xy exercises both weight residues.
     for (const char* coefficient : {"1", "-7/3", "65521/18446744073709551617"}) {

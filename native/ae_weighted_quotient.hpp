@@ -16,10 +16,12 @@ class WeightedQuotient {
     size_t& cells_left_;
     size_t& updates_left_;
     int fresh_ = 0;
+    unsigned long modulus_;
+    int finish_modular();
     void reserve(int rows, int cols);
 
 public:
-    WeightedQuotient(size_t& cells_left, size_t& updates_left);
+    WeightedQuotient(size_t& cells_left, size_t& updates_left, unsigned long modulus = 0);
     ~WeightedQuotient();
     WeightedQuotient(const WeightedQuotient&) = delete;
     WeightedQuotient& operator=(const WeightedQuotient&) = delete;
@@ -27,6 +29,8 @@ public:
     void begin(int rows, int columns);
     void add(int row, int column, const mpz_class& value);
     int finish();
+    // In modular mode these entries alone prove no rational upper rank.
+    unsigned long residue(int column, int vector) const;
 };
 
 }

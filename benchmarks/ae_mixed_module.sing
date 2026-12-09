@@ -1,0 +1,44 @@
+// Input is the mixed2 map in the polynomial source ring QQ[x,y].
+// U=x^2 and V=y^3 generate the same completed subring as f[1],f[2].
+// The linear part of (U+V, V+U^2) is invertible. Thus 1,x times 1,y,y^2
+// form a free basis over QQ[[U,V]]. Use all df columns on this basis and
+// the first six powers of f[3] in every position by Cayley-Hamilton.
+matrix J=jacob(f);
+int a=2;
+int b=3;
+// Form the coefficients over U=x^a and V=y^b in an isomorphic polynomial
+// ring. Here x,y in a coefficient vector stand for U,V respectively.
+proc slots(poly q,int pos)
+{
+  vector v;
+  intvec e;
+  int i,j;
+  while(q!=0) {
+    e=leadexp(q);
+    i=e[1]; j=e[2];
+    v=v+leadcoef(q)*x^(i div a)*y^(j div b)*gen(1+(i%a)*b+(j%b)+pos*a*b);
+    q=q-lead(q);
+  }
+  return(v);
+}
+module M;
+int k=1;
+int i,j,l,r;
+vector v;
+for(i=0;i<a;i++){
+  for(j=0;j<b;j++){
+    for(l=1;l<=2;l++){
+      v=0;
+      for(r=1;r<=3;r++){v=v+slots(x^i*y^j*J[r,l],r-1);}
+      M[k]=v;k++;
+    }
+  }
+}
+for(i=0;i<a*b;i++){
+  for(j=0;j<3;j++){M[k]=slots(f[3]^i,j);k++;}
+}
+ring target=0,(U,V),(c,ds);
+module N=imap(source,M);
+module G=std(N);
+print("AE "+string(vdim(G)));
+quit;

@@ -1,4 +1,5 @@
 #include "ae_graded_surface.hpp"
+#include "ae_projection.hpp"
 #include "ae_surface_coordinates.hpp"
 #include "device_matrix.hpp"
 #include "device_rational.hpp"
@@ -365,20 +366,41 @@ std::optional<Json::Value> ae_graded_surface(const Basis& map) {
         return out;
     }
     // Common projection degrees often yield infinite rank along another
-    // line. Let graph elimination decide this case without sampling jets.
+    // line. Use the general finite projection or graded graph instead.
     if (std::gcd(f->a,f->b) > 1) return std::nullopt;
     TangentRanks tangent(*f);
     const int largest_generator = f->a+f->b-2-std::min({f->a,f->b,f->c});
     const int first_weight = -std::max({f->a,f->b,f->c});
     // Beyond the largest weight of x^i y^j e_l (i<a, j<b),
     // N_w=x^a N_(w-a)+y^b N_(w-b), so max(a,b) zero pieces prove the full
-    // tail. Zero pieces are proved by modular ranks alone. Only the exact
-    // total needs rational ranks, and only once the tail has been proved:
-    // a germ of infinite codimension never pays for them here. The last
-    // weight follows the size of the projection module, and modular_piece
-    // bounds each matrix. Neither bound yields a finite or infinite dimension.
+    // tail. Modular ranks alone can prove these zeros. The search bound
+    // never decides finiteness. Only a proved tail permits the formula.
     const int work_limit = f->a*f->b*f->c + std::max(f->a,f->b);
     const int tail = std::max(f->a,f->b);
+    auto from_tail = [&](int last) -> std::optional<Json::Value> {
+        const auto length = finite_surface_length({1,1},{f->a,f->b,f->c});
+        if (!length) return std::nullopt;
+        Json::Value out;
+        out["finite"] = true;
+        out["value"] = length->get_str();
+        out["method"] = "graded_tangent_ranks";
+        out["last_weight"] = last;
+        return out;
+    };
+    // Probe one high window first. Its location is only a cost heuristic:
+    // every piece in the window must still be proved zero. A bad prime
+    // or a gap falls through to the ordinary scan with both primes.
+    const int guess = work_limit-f->a-f->b-f->c-2;
+    if (guess >= largest_generator && guess >= tail && guess <= 1024) {
+        bool full = true;
+        for (int w = guess-tail+1; w <= guess; ++w) {
+            auto piece = tangent.modular_piece(w);
+            if (!piece) { full = false; break; }
+            if (!piece->exact) tangent.retry(w,*piece);
+            if (piece->value) { full = false; break; }
+        }
+        if (full) if (auto result = from_tail(guess)) return result;
+    }
     std::vector<TangentRanks::Piece> pieces;
     // The first weight whose window of proved zero pieces proves the tail.
     auto proved_tail = [&]() -> std::optional<int> {
@@ -410,6 +432,7 @@ std::optional<Json::Value> ae_graded_surface(const Basis& map) {
         proof = proved_tail();
         if (!proof) return std::nullopt;
     }
+    if (auto result = from_tail(*proof)) return result;
     // Replace each unproved piece by its rational value, in order, and stop
     // at the first proved tail. An unlucky prime can only have postponed the
     // modular proof, never advanced it.

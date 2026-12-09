@@ -1,0 +1,232 @@
+--- a/ae_codimension.cpp
++++ b/ae_codimension.cpp
+@@ -525,6 +525,163 @@
+     }
+ }
+
++// Research variant. Run only on a screen's last exact prefix. We need an
++// upper bound on rank, so stop as soon as the unprocessed rows cannot
++// possibly raise it beyond the modular rank.
++struct PrimitiveRows {
++    using IntegerRow = Row<mpz_class>;
++    std::vector<IntegerRow> basis;
++    IntegerRow current, next;
++    size_t rank = 0;
++    Budget& budget;
++
++    PrimitiveRows(size_t columns, Budget& work) : basis(columns), budget(work) {}
++
++    void insert(const Row<Rational>& row) {
++        mpz_class a, b, d = 1, x;
++        for (const auto& t : row) {
++            fmpz_get_mpz(a.get_mpz_t(), fmpq_denref(t.value.v));
++            d = lcm(d, a);
++        }
++        current.clear();
++        for (const auto& t : row) {
++            fmpz_get_mpz(a.get_mpz_t(), fmpq_denref(t.value.v));
++            fmpz_get_mpz(b.get_mpz_t(), fmpq_numref(t.value.v));
++            current.push_back({t.col, (d/a)*b});
++        }
++        while (!current.empty()) {
++            auto& q = basis[current.front().col];
++            if (q.empty()) {
++                q.swap(current);
++                ++rank;
++                return;
++            }
++            budget.use(q.size() + current.size());
++            if (q.size() == 1) {
++                current.erase(current.begin());
++                continue;
++            }
++            // Cross-multiply by the coprime parts of the two pivots.
++            d = gcd(current.front().value, q.front().value);
++            a = q.front().value / d;
++            b = current.front().value / d;
++            next.clear();
++            size_t i = 1, j = 1;
++            d = 0;
++            while (i < current.size() || j < q.size()) {
++                const auto col = std::min(i < current.size() ? current[i].col : missing,
++                                          j < q.size() ? q[j].col : missing);
++                if (i < current.size() && current[i].col == col) x = a*current[i++].value;
++                else x = 0;
++                if (j < q.size() && q[j].col == col)
++                    mpz_submul(x.get_mpz_t(), b.get_mpz_t(), q[j++].value.get_mpz_t());
++                if (x != 0) {
++                    if (d != 1) d = gcd(x,d);
++                    next.push_back({col, std::move(x)});
++                }
++            }
++            if (d != 1)
++                for (auto& t : next)
++                    mpz_divexact(t.value.get_mpz_t(), t.value.get_mpz_t(), d.get_mpz_t());
++            current.swap(next);
++        }
++    }
++};
++
++// Check the modular corank against a complete list of rational target
++// products. High-order rows tend to supply many dependencies early.
++[[maybe_unused]] bool check_prefix(const Basis& f, Jet<Rational>& jet, size_t goal) {
++    const auto& mons = jet.mons;
++    const auto p = jet.p;
++    const size_t columns = p*mons.degree.size();
++    const auto available = columns - jet.jacobian.pivots.size();
++    if (goal > available) return false;
++    const size_t target_rank = available - goal;
++    struct Product {
++        Index first, omit;
++        Row<Rational> normal;
++    };
++    std::vector<Product> pending;
++    size_t terms_left = 1000000;
++    auto append = [&](Index first, Index omit, Row<Rational> row) {
++        auto normal = jet.jacobian.remainder(std::move(row));
++        if (normal.empty()) return;
++        if (normal.size() > terms_left || pending.size() >= 50000) throw JetLimit{};
++        terms_left -= normal.size();
++        pending.push_back({first,omit,std::move(normal)});
++    };
++    Index omit = missing;
++    Row<Rational> defect;
++#ifndef AE_NO_DEFECT
++    // Modulo df, E(f) - diag(d)f equals -diag(d)f. Replace multiples
++    // of f_s e_s by its defect and unrestricted rows in the other slots.
++    Index largest = 0;
++    for (Index j = 0; j < p; ++j) {
++        if (jet.images[j].empty()) continue;
++        const auto d = mons.degree[jet.images[j].front().col];
++        if (d > largest) { largest = d; omit = j; }
++        for (const auto& [e,c] : f[j]) {
++            const auto m = mons.id(e);
++            if (m != missing && mons.degree[m] > d)
++                jet.push(defect, m*p+j, c*(mons.degree[m]-d));
++        }
++    }
++    sort_columns(defect);
++    if (!defect.empty()) append(0, missing, std::move(defect));
++#else
++    (void)f;
++#endif
++    for (Index j = 0; j < p; ++j) {
++        Row<Rational> unit(1);
++        unit[0].col = j;
++        set_one(unit[0].value);
++        append(0, j == omit ? omit : missing, std::move(unit));
++    }
++    // One sorted path per monomial. Only a zero Jacobian remainder
++    // prunes this tree. Unlike the public solver, we defer target pivots.
++    for (size_t i = 0; i < pending.size(); ++i) {
++        const Index skip = pending[i].omit;
++        for (Index j = pending[i].first; j < p; ++j) {
++            if (j == skip) continue;
++            const auto& normal = pending[i].normal;
++            Row<Rational> terms;
++            for (const auto& [a,coeff] : jet.images[j]) {
++                if (mons.degree[a]+mons.degree[normal.front().col/p] > mons.cutoff) break;
++                for (const auto& [col,c] : normal) {
++                    if (mons.degree[a]+mons.degree[col/p] > mons.cutoff) break;
++                    jet.budget.use(1);
++                    terms.push_back({mons.product(col/p,a)*p+col%p,Rational()});
++                    set_product(terms.back().value, c, coeff);
++                }
++            }
++            if (!terms.empty()) append(j, skip, collect(std::move(terms)));
++        }
++    }
++    std::sort(pending.begin(), pending.end(), [&](const Product& a, const Product& b) {
++        const auto da = mons.degree[a.normal.front().col/p];
++        const auto db = mons.degree[b.normal.front().col/p];
++        if (da != db) return da > db;
++        return a.normal.size() < b.normal.size();
++    });
++#ifdef AE_RATIONAL_ROWS
++    Echelon<Rational> rows(columns, jet.budget);
++    auto rank = [&] { return rows.pivots.size(); };
++#else
++    PrimitiveRows rows(columns, jet.budget);
++    auto rank = [&] { return rows.rank; };
++#endif
++    size_t left = pending.size();
++    for (const auto& product : pending) {
++#ifndef AE_NO_EARLY_STOP
++        if (rank() + left <= target_rank) return true;
++#endif
++        rows.insert(product.normal);
++        if (rank() > target_rank) return false;
++        --left;
++    }
++    return rank() <= target_rank;
++}
++
+ // Certify the tangent jets at degree D through a screen modulo p.
+ //
+ // Let A be the matrix of generator rows x^a df and f^b e_k at degree D, and
+@@ -544,7 +701,8 @@
+     std::optional<Index> full_from;     // the first full layer modulo p, short of a certificate
+ };
+
+-Screened screened(const Basis& f, Index n, Index degree, Index contact, Budget& screen_work) {
++Screened screened(const Basis& f, Index n, Index degree, Index contact, Budget& screen_work,
++                  size_t previous_count, Index previous_full) {
+     std::optional<Screen> found;
+     try {
+         found = screen(f,n,degree,screen_work);
+@@ -554,19 +712,24 @@
+     }
+     if (!found) return {};
+     if (found->full_from + contact > degree + 1) return {std::nullopt, found->full_from};
+-    size_t count = 0;
+-    if (found->full_from > 0) {
++    // If the last exact prefix already attained this count before the
++    // final k layers, monotonicity and the modular upper bound suffice.
++    const bool reuse = previous_count == found->count && previous_full <= degree + 1 - contact;
++    if (!reuse && found->full_from > 0) {
+         // This one exact computation decides the answer. It replaces the
+         // exact jets at D, so it has its own allowance of twice their work.
+         Budget exact;
+         exact.steps *= 2;
+         Jet<Rational> below(f,n,found->full_from-1,exact);
++#ifdef AE_REUSE_ONLY
+         Index d;
+         size_t height;
+-        count = below.tangent(d,height);
++        if (below.tangent(d,height) != found->count) return {};
++#else
++        if (!check_prefix(f, below, found->count)) return {};
++#endif
+     }
+-    if (count != found->count) return {};
+-    auto result = answer(true,count,"extended_tangent_jets");
++    auto result = answer(true,found->count,"extended_tangent_jets");
+     result["jet_degree"] = degree;
+     result["contact_order"] = contact;
+     return {result, std::nullopt};
+@@ -590,7 +753,7 @@
+     std::optional<Index> contact;
+     bool other_methods_tried = false;
+     size_t lower_bound = 0;
+-    Index last_degree = 0;
++    Index last_degree = 0, previous_full = missing;
+     const auto alternate = [&]() -> std::optional<Json::Value> {
+         other_methods_tried = true;
+         if (auto graded = ae_graded(f,names,contact)) return graded;
+@@ -618,7 +781,7 @@
+                 if (k <= degree) contact = k;
+             }
+             if (screening && contact) {
+-                auto outcome = screened(f,names.size(),degree,*contact,screen_budget);
++                auto outcome = screened(f,names.size(),degree,*contact,screen_budget,lower_bound,previous_full);
+                 if (outcome.result) return *outcome.result;
+                 // Exact jets of this size would not finish either.
+                 if (!screen_budget.steps) break;
+@@ -632,6 +795,7 @@
+                 size_t height;
+                 lower_bound = jet->tangent(d,height);
+                 last_degree = degree;
++                previous_full = d;
+                 screening = screening || height > 32;
+             }
+         } catch (const JetLimit&) {

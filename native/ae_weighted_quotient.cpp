@@ -1,3 +1,4 @@
+#include "device_rational.hpp"
 #include "ae_weighted_quotient.hpp"
 #include "device_matrix.hpp"
 #include "small_prime_rank.hpp"
@@ -58,10 +59,10 @@ void compose_dual(fmpz_mat_t result, const fmpz_mat_t previous,
 }
 
 // Scaling a dual vector by a nonzero rational leaves its span unchanged.
-void remove_column_content(fmpz_mat_t matrix) {
+void remove_column_content(fmpz_mat_t matrix, slong columns) {
     fmpz_t content;
     fmpz_init(content);
-    for (slong j = 0; j < matrix->c; ++j) {
+    for (slong j = 0; j < columns; ++j) {
         fmpz_zero(content);
         for (slong i = 0; i < matrix->r && !fmpz_is_one(content); ++i)
             fmpz_gcd(content,content,fmpz_mat_entry(matrix,i,j));
@@ -73,8 +74,8 @@ void remove_column_content(fmpz_mat_t matrix) {
 }
 }
 
-WeightedQuotient::WeightedQuotient(size_t& cells_left, size_t& updates_left)
-    : cells_left_(cells_left), updates_left_(updates_left) {
+WeightedQuotient::WeightedQuotient(size_t& cells_left, size_t& updates_left, ulong modulus)
+    : cells_left_(cells_left), updates_left_(updates_left), modulus_(modulus) {
     fmpz_mat_init(dual_,0,0);
     fmpz_mat_init(relations_,0,0);
 }
@@ -115,7 +116,50 @@ void WeightedQuotient::add(int row, int column, const mpz_class& value) {
     fmpz_clear_readonly(coefficient);
 }
 
+ulong WeightedQuotient::residue(int column, int vector) const {
+    return fmpz_get_ui(fmpz_mat_entry(dual_,column,vector));
+}
+
+// The same embedding over a prime field. Keep the whole modular dual
+// until the next boundary, including at a rank-deficient specialization.
+int WeightedQuotient::finish_modular() {
+    const int width = relations_->c, columns = dual_->r+fresh_;
+    reserve(width,width);
+    nmod_mat_t mod, kernel;
+    nmod_mat_init(mod,relations_->r,width,modulus_);
+    nmod_mat_init(kernel,width,width,modulus_);
+    fmpz_mat_get_nmod_mat(mod,relations_);
+    const int nullity = width ? modular::nullspace(kernel,mod) : 0;
+    nmod_mat_clear(mod);
+    try {
+        reserve(columns,nullity);
+    } catch (const WeightedRankLimit&) {
+        nmod_mat_clear(kernel);
+        throw;
+    }
+    Matrix next(columns,nullity);
+    if (nullity) {
+        nmod_mat_t previous, inherited, product;
+        nmod_mat_init(previous,dual_->r,dual_->c,modulus_);
+        fmpz_mat_get_nmod_mat(previous,dual_);
+        nmod_mat_window_init(inherited,kernel,fresh_,0,width,nullity);
+        nmod_mat_init(product,dual_->r,nullity,modulus_);
+        if (dual_->c && dual_->r) modular::mul(product,previous,inherited);
+        for (int i = 0; i < columns; ++i) for (int j = 0; j < nullity; ++j) {
+            const auto v = i < dual_->r ? nmod_mat_entry(product,i,j) : nmod_mat_entry(kernel,i-dual_->r,j);
+            fmpz_set_ui(fmpz_mat_entry(next.value,i,j),v);
+        }
+        nmod_mat_clear(product);
+        nmod_mat_window_clear(inherited);
+        nmod_mat_clear(previous);
+    }
+    nmod_mat_clear(kernel);
+    fmpz_mat_swap(next.value,dual_);
+    return nullity;
+}
+
 int WeightedQuotient::finish() {
+    if (modulus_) return finish_modular();
     const int rows = relations_->r, width = relations_->c;
     const int columns = dual_->r+fresh_;
     if (width && rows >= width) {
@@ -135,16 +179,19 @@ int WeightedQuotient::finish() {
     reserve(width,width);
     if (!bounded_minors(relations_)) throw WeightedRankLimit{};
     Matrix kernel(width,width);
-    const int nullity = width ? fmpz_mat_nullspace(kernel.value,relations_) : 0;
+    const int nullity = width ? rational::nullspace(kernel.value,relations_) : 0;
     reserve(columns,nullity);
     Matrix next(columns,nullity);
     if (nullity) {
+        // Cancel the common RREF denominator before composing the dual.
+        // Otherwise it inflates every inherited row product.
+        remove_column_content(kernel.value,nullity);
         // In coordinates on the old ambient space and fresh columns, the
         // null vectors are (old_dual * inherited_part, fresh_part).
         compose_dual(next.value,dual_,kernel.value,fresh_,updates_left_);
         for (int i = 0; i < fresh_; ++i) for (int k = 0; k < nullity; ++k)
             fmpz_set(fmpz_mat_entry(next.value,dual_->r+i,k),fmpz_mat_entry(kernel.value,i,k));
-        remove_column_content(next.value);
+        remove_column_content(next.value,nullity);
         if (std::abs(fmpz_mat_max_bits(next.value)) > 4096) throw WeightedRankLimit{};
     }
     fmpz_mat_swap(next.value,dual_);

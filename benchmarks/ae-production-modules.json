@@ -1,0 +1,54 @@
+{
+  "utc": "2026-12-09T15:27:12.610718+00:00",
+  "cpu": 0,
+  "trials": 3,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {},
+  "singular_version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "conditions": "Fresh Singular, QQ at the origin. coDimMap limit 5 s, module limit 8 s. Null denotes timeout. No warm-up.",
+  "cases": {
+    "s115-module": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^5"
+      ],
+      "expected": "115",
+      "wall_ms": [
+        17.542013,
+        15.022346,
+        15.624472
+      ]
+    },
+    "surface-5182-module": {
+      "input": [
+        "x,y",
+        "x^4",
+        "y^5",
+        "(x+y)^9"
+      ],
+      "expected": "5182",
+      "wall_ms": [
+        2489.831194,
+        1274.620105,
+        1269.85639
+      ]
+    },
+    "surface-7090-module": {
+      "input": [
+        "x,y",
+        "x^3",
+        "y^7",
+        "(x+y)^10"
+      ],
+      "expected": "7090",
+      "wall_ms": [
+        3299.321717,
+        3304.584765,
+        3296.648841
+      ]
+    }
+  }
+}

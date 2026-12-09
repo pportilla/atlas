@@ -26,6 +26,7 @@ Each report identifies the inputs, the check for agreement and the machine and t
 <a id="extended-right-left-codimension-of-map-germs"></a><a id="pairwise-coprime-powers-of-three-lines"></a><a id="atlas-kernel-timing-for-graded-surface-maps"></a><a id="published-map-germs"></a>
 
 - [Map-germ codimension timings](map-germ-timings.md) — Finite and infinite map-germ examples, graded families and published inputs.
+- [Optimizing extended map-germ codimension](ae-optimization-study.md#module-standard-bases-and-the-mixed-germ) compares the native solver with the previous build and Singular, including the proof of infinite codimension and the module benchmarks.
 - [Performance log for map-germ codimension](../docs/developer/perf-log-ae-codimension.md) follows individual changes to the Hilbert, graded rank and jet calculations on a fixed family.
 
 - [Applying homomorphisms to polynomials](ideal-arithmetic.md#ring-homomorphisms) measures three maps on prepared inputs.

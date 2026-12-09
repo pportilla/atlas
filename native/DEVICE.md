@@ -80,6 +80,7 @@ Call sites using L2:
 |---|---|---|
 | `rational::multimodular_echelon` ([device_rational.cpp](device_rational.cpp)) | FLINT `fmpz_mat_rref`; mpq Gauss–Jordan in [point_geometry.cpp](point_geometry.cpp) | `d·A = A[:,pc]·N`. The rank over Q is at least the rank modulo any prime, so `N/d` is the echelon form. |
 | `rational::rank` | FLINT `fmpz_mat_rank` | Rank of the certified echelon form |
+| `rational::nullspace` | Same extraction from the host echelon form | Assign the common denominator to each free coordinate in turn and negate the pivot entries of its column. |
 | `rational::det` | FLINT `fmpz_mat_det`, `fmpq_mat_det` | Primes until their product exceeds twice the Hadamard bound |
 
 The echelon forms modulo one batch of 16 primes run in one device launch, one program per prime. Primes are taken downwards from 2³¹. Unlucky primes have a lower rank or later pivots, and are discarded.
@@ -87,7 +88,8 @@ The echelon forms modulo one batch of 16 primes run in one device launch, one pr
 Call sites using L3:
 
 - `analyze` in [jacobian_ring.cpp](jacobian_ring.cpp): the echelon forms of graded maps and their transposes.
-- [ae_graded_surface.cpp](ae_graded_surface.cpp), [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp) and [euler.cpp](euler.cpp): exact ranks.
+- [ae_graded_surface.cpp](ae_graded_surface.cpp), [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp), [ae_line.cpp](ae_line.cpp) and [euler.cpp](euler.cpp) use exact ranks. The line restriction test checks polynomial minors by exact specialization.
+- [ae_projection.cpp](ae_projection.cpp) uses the certified echelon form for parameter reductions. [ae_graded.cpp](ae_graded.cpp) and [ae_weighted_quotient.cpp](ae_weighted_quotient.cpp) use its rational nullspace for gradings and integral duals.
 - `matrix_analysis` and `square_determinant` in [point_geometry.cpp](point_geometry.cpp): the public `matrix_analysis`, used when the device takes the matrix.
 - `rational_echelon` in [centre_maximum.cpp](centre_maximum.cpp): the echelon forms that find the equations vanishing on a lifted curve germ, in two coordinates and in all of them by increasing degree, for the locus of maximal order near the fibre.
 
@@ -141,5 +143,5 @@ These operations have no device form. The CPU computes them under every policy:
 - Hilbert numerators and monomial staircases.
 - Polynomial gcd and factorization, apart from the linear-factor screen.
 - Small fan and lattice determinants (n ≤ 8).
-- The filtered jets of [ae_codimension.cpp](ae_codimension.cpp), over Q and modulo the screening prime above 2^61. Their sparse echelon forms grow one row at a time, and each new pivot generates the next target products, so they do not fit the dense matrices of `modular::` and `rational::`.
+- The filtered jets of [ae_codimension.cpp](ae_codimension.cpp) and [jet_module.hpp](jet_module.hpp), over Q and modulo the screening prime above 2^61. The sparse module basis stores monomial shifts lazily. Each independent target product generates new rows, so the calculation has no fixed dense input matrix.
 - The subprocess resolvers.

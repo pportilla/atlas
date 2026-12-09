@@ -1,0 +1,823 @@
+{
+  "revision": "8a4c4134d27b9f7adb0f7cbd18b7e7d60255e57f",
+  "host": "AMD Ryzen 7 6800H, Linux x86-64, GCC 15.2.0 -O3 -std=c++17, FLINT 3.6.0, GMP, QQ at the origin",
+  "library_sha256": "c782f14101bef60b554521971052f4eb71923c6c8da6cb9109ef6699fc986b7b",
+  "kernel_conditions": "One parse before each solve-once timer, one fresh process per sample on logical CPU 5, 2 GiB address-space cap, 20 s wall cutoff, one discarded warmup per executable followed by five trials. Rotate build order by one each round. Records compared excluding elapsed_ns. Blocks ran separately under varying system load. Input starts with comma-separated source names, then one component per line.",
+  "kernel": {
+    "m78": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^5+(x+y)^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 23,
+        "method": "extended_tangent_jets",
+        "value": "78"
+      },
+      "samples_ns": {
+        "base": [4513172, 4504656, 4542727, 4626626, 4546836],
+        "full": [3930913, 3947253, 3948445, 3960208, 3897309],
+        "AE_NO_DEFECT": [4078051, 4064305, 4086646, 4073582, 4129227],
+        "AE_NO_EARLY_STOP": [4344884, 4374390, 4343732, 4400900, 4508233]
+      },
+      "medians_ms": {
+        "base": 4.542727,
+        "full": 3.947253,
+        "AE_NO_DEFECT": 4.078051,
+        "AE_NO_EARLY_STOP": 4.37439
+      }
+    },
+    "m158": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^7+(x+y)^9"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 35,
+        "method": "extended_tangent_jets",
+        "value": "158"
+      },
+      "samples_ns": {
+        "base": [43097797, 41927999, 42179103, 41987020, 41877825],
+        "full": [27712447, 28067637, 27848003, 27994259, 27737705],
+        "AE_REUSE_ONLY": [28488352, 28610673, 28353698, 28474004, 28703589]
+      },
+      "medians_ms": {
+        "base": 41.98702,
+        "full": 27.848003,
+        "AE_REUSE_ONLY": 28.488352
+      }
+    },
+    "m164": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^7+(x+y)^10"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 35,
+        "method": "extended_tangent_jets",
+        "value": "164"
+      },
+      "samples_ns": {
+        "base": [29637582, 29403189, 29451180, 30334177, 29855844],
+        "full": [19129059, 19163355, 19202558, 19085428, 19597575],
+        "AE_REUSE_ONLY": [19903983, 19629294, 19702743, 19828691, 19872223]
+      },
+      "medians_ms": {
+        "base": 29.637582,
+        "full": 19.163355,
+        "AE_REUSE_ONLY": 19.828691
+      }
+    },
+    "m234": {
+      "input": ["x,y", "x^2", "y^5", "(x+y)^5+(x+y)^7"],
+      "common_record": {
+        "contact_order": 5,
+        "finite": true,
+        "jet_degree": 41,
+        "method": "extended_tangent_jets",
+        "value": "234"
+      },
+      "samples_ns": {
+        "base": [104938716, 104203147, 105649638, 104759188, 104748277],
+        "full": [82978301, 81725865, 81860861, 82177248, 81875167],
+        "AE_NO_DEFECT": [79217690, 78927882, 79237297, 79084097, 80225673],
+        "AE_NO_EARLY_STOP": [91737791, 91427624, 91882092, 91762797, 91527964]
+      },
+      "medians_ms": {
+        "base": 104.759188,
+        "full": 81.875167,
+        "AE_NO_DEFECT": 79.21769,
+        "AE_NO_EARLY_STOP": 91.737791
+      }
+    },
+    "m445": {
+      "input": ["x,y", "x^2", "y^5", "(x+y)^7+(x+y)^10"],
+      "common_record": {
+        "contact_order": 6,
+        "finite": true,
+        "jet_degree": 59,
+        "method": "extended_tangent_jets",
+        "value": "445"
+      },
+      "samples_ns": {
+        "base": [519239514, 521148108, 538147997, 542843933, 551724212],
+        "full": [214287771, 213860634, 224500684, 222589395, 229644758],
+        "AE_NO_DEFECT": [225133389, 225792544, 235291780, 243732939, 241328760],
+        "AE_NO_EARLY_STOP": [228240226, 227118779, 229267986, 245788971, 241124665]
+      },
+      "medians_ms": {
+        "base": 538.147997,
+        "full": 222.589395,
+        "AE_NO_DEFECT": 235.29178,
+        "AE_NO_EARLY_STOP": 229.267986
+      }
+    },
+    "m402": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^11+(x+y)^13"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 62,
+        "method": "extended_tangent_jets",
+        "value": "402"
+      },
+      "samples_ns": {
+        "base": [2254436441, 2279634531, 2285427569, 2292138690, 2207217992],
+        "full": [268272966, 275053269, 279086785, 267656502, 267472755],
+        "AE_NO_DEFECT": [327645153, 334396982, 342468643, 327670832, 325936056],
+        "AE_NO_EARLY_STOP": [271753528, 278941299, 277758246, 273243261, 270947617]
+      },
+      "medians_ms": {
+        "base": 2279.634531,
+        "full": 268.272966,
+        "AE_NO_DEFECT": 327.670832,
+        "AE_NO_EARLY_STOP": 273.243261
+      }
+    },
+    "trans78": {
+      "input": ["x,y", "(x+2*y^2)^2", "y^3", "(x+2*y^2+y)^5+(x+2*y^2+y)^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 23,
+        "method": "extended_tangent_jets",
+        "value": "78"
+      },
+      "samples_ns": {
+        "base": [17166444, 17096302, 17110659, 17237779, 17214865],
+        "full": [15634641, 15564770, 15547808, 15594736, 15605587],
+        "AE_NO_DEFECT": [15917766, 15948124, 16061467, 15911014, 15924789],
+        "AE_NO_EARLY_STOP": [16657253, 16753003, 16749166, 16716354, 16841550]
+      },
+      "medians_ms": {
+        "base": 17.166444,
+        "full": 15.594736,
+        "AE_NO_DEFECT": 15.924789,
+        "AE_NO_EARLY_STOP": 16.749166
+      }
+    },
+    "targ78": {
+      "input": ["x,y", "(x+y)^5+(x+y)^7+x^4", "x^2", "y^3"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 23,
+        "method": "extended_tangent_jets",
+        "value": "78"
+      },
+      "samples_ns": {
+        "base": [7260981, 7209834, 7198823, 7110977, 7110867],
+        "full": [5670838, 5621845, 5660508, 5632305, 5602458],
+        "AE_NO_DEFECT": [5674255, 5694542, 5716615, 5608099, 5629880],
+        "AE_NO_EARLY_STOP": [6323881, 6282383, 6361041, 6277123, 6311327]
+      },
+      "medians_ms": {
+        "base": 7.198823,
+        "full": 5.632305,
+        "AE_NO_DEFECT": 5.674255,
+        "AE_NO_EARLY_STOP": 6.311327
+      }
+    },
+    "targB3": {
+      "input": ["x,y,z", "x", "y^2+x*z", "z^2-x*y", "y^3+y^2*z+y*z^2-z^3+x^2"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "jet_degree": 10,
+        "method": "extended_tangent_jets",
+        "value": "33"
+      },
+      "samples_ns": {
+        "base": [28271082, 28040887, 27800103, 28153069, 27833846],
+        "full": [23129835, 23034975, 23037630, 23176932, 23056455],
+        "AE_NO_DEFECT": [23381189, 23258016, 23393822, 23468173, 23441613],
+        "AE_NO_EARLY_STOP": [23144692, 23184407, 23216978, 23220415, 23233340],
+        "AE_REUSE_ONLY": [23631311, 23362243, 23419871, 23376470, 23407719]
+      },
+      "medians_ms": {
+        "base": 28.040887,
+        "full": 23.056455,
+        "AE_NO_DEFECT": 23.393822,
+        "AE_NO_EARLY_STOP": 23.216978,
+        "AE_REUSE_ONLY": 23.407719
+      }
+    },
+    "dense": {
+      "input": ["x,y", "(x+y+x*y+y^2)", "(x+y+x*y+y^2)*(y+y^2)+(y+y^2)^7"],
+      "common_record": {
+        "contact_order": 6,
+        "finite": true,
+        "jet_degree": 32,
+        "method": "extended_tangent_jets",
+        "value": "10"
+      },
+      "samples_ns": {
+        "base": [1808806, 1869180, 1871364, 1810588, 1810168],
+        "full": [1592748, 1632412, 1621031, 1609509, 1610561]
+      },
+      "medians_ms": {
+        "base": 1.810588,
+        "full": 1.610561
+      }
+    },
+    "W18": {
+      "input": ["t", "t^4", "t^7+t^9"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 16,
+        "method": "extended_tangent_jets",
+        "value": "7"
+      },
+      "samples_ns": {
+        "base": [73329, 74200, 70804, 71575, 74220],
+        "full": [76505, 74610, 71095, 72086, 72577]
+      },
+      "medians_ms": {
+        "base": 0.073329,
+        "full": 0.072577
+      }
+    },
+    "B7": {
+      "input": ["x,y,z", "x", "y^2+x*z", "z^2+x*y", "y^7+y^6*z+y*z^6-z^7"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "last_weight": 27,
+        "method": "weighted_tangent_ranks",
+        "value": "837"
+      },
+      "samples_ns": {
+        "base": [495705155, 489489559, 493375256, 493663321, 497190270],
+        "full": [491768493, 527886982, 500030513, 493044632, 494242945]
+      },
+      "medians_ms": {
+        "base": 493.663321,
+        "full": 494.242945
+      }
+    },
+    "A4": {
+      "input": ["x,y,z", "x", "y^4+x*z+x^6*y", "y*z", "z^2+y^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "last_weight": 62,
+        "method": "weighted_tangent_ranks",
+        "value": "844"
+      },
+      "samples_ns": {
+        "base": [17317600, 17247847, 17336044, 17493972, 17269028],
+        "full": [17260962, 17276091, 17335013, 17450320, 17359218]
+      },
+      "medians_ms": {
+        "base": 17.3176,
+        "full": 17.335013
+      }
+    },
+    "s115": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^5"],
+      "common_record": {
+        "finite": true,
+        "last_weight": 21,
+        "method": "graded_tangent_ranks",
+        "value": "115"
+      },
+      "samples_ns": {
+        "base": [134704, 130526, 128973, 138842, 127311],
+        "full": [139273, 131628, 132430, 128833, 128252]
+      },
+      "medians_ms": {
+        "base": 0.130526,
+        "full": 0.131628
+      }
+    },
+    "mixed1": {
+      "input": ["x,y", "x^2+x*y+y^3", "y^3+x^4", "x^5+2*x*y^4+y^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 24,
+        "method": "extended_tangent_jets",
+        "value": "77"
+      },
+      "samples_ns": {
+        "base": [71668055, 71642997, 71700937, 71892068, 70527731],
+        "full": [59649220, 60208506, 60411699, 60114549, 60167890]
+      },
+      "medians_ms": {
+        "base": 71.668055,
+        "full": 60.16789
+      }
+    },
+    "mixed2": {
+      "input": ["x,y", "x^2+y^3", "y^3+x^4", "x^4*y+x*y^4+y^6"],
+      "common_record": {
+        "finite": null,
+        "jet_degree": 32,
+        "lower_bound": 175,
+        "method": "extended_tangent_jets",
+        "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+        "value": null
+      },
+      "samples_ns": {
+        "base": [3059402567, 3056488033, 3068023204, 3067417450, 3161551446],
+        "full": [3048745483, 3046371401, 3047475787, 3047156273, 3046223151]
+      },
+      "medians_ms": {
+        "base": 3067.41745,
+        "full": 3047.156273
+      }
+    },
+    "mixed3": {
+      "input": ["x,y", "x^2+y^3", "x*y+y^3", "x^2*y+2*y^5+x^3*y"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 17,
+        "method": "extended_tangent_jets",
+        "value": "22"
+      },
+      "samples_ns": {
+        "base": [70505489, 70398226, 70619986, 71412482, 70621649],
+        "full": [66504124, 66435814, 66516207, 66100171, 66181765]
+      },
+      "medians_ms": {
+        "base": 70.619986,
+        "full": 66.435814
+      }
+    },
+    "mixed4": {
+      "input": ["x,y", "x^2+y^3", "y^2+x^3", "x^3+x*y^2+x^2*y-y^3+x^5"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "jet_degree": 8,
+        "method": "extended_tangent_jets",
+        "value": "10"
+      },
+      "samples_ns": {
+        "base": [408171, 408802, 446473, 401899, 410946],
+        "full": [400366, 395536, 387832, 400667, 384406]
+      },
+      "medians_ms": {
+        "base": 0.408802,
+        "full": 0.395536
+      }
+    },
+    "mixed5": {
+      "input": ["x,y", "x^2+2*x*y+4*y^2", "y^3+x^3", "x^5+2*y^5+x*y^5"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 21,
+        "method": "extended_tangent_jets",
+        "value": "73"
+      },
+      "samples_ns": {
+        "base": [8476596, 8369554, 8395913, 8410731, 8407825],
+        "full": [4097316, 4114469, 4113848, 4097717, 4116092]
+      },
+      "medians_ms": {
+        "base": 8.407825,
+        "full": 4.113848
+      }
+    },
+    "plane1": {
+      "input": ["x,y", "x^3+x*y+y^6", "x^2+y^4+x*y^2+y^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 16,
+        "method": "extended_tangent_jets",
+        "value": "8"
+      },
+      "samples_ns": {
+        "base": [402379, 412119, 402119, 399875, 415374],
+        "full": [403692, 384406, 386430, 383043, 393413]
+      },
+      "medians_ms": {
+        "base": 0.402379,
+        "full": 0.38643
+      }
+    },
+    "plane2": {
+      "input": ["x,y", "x^3+x*y+y^5", "y^3+2*x*y+x^4"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "jet_degree": 16,
+        "method": "extended_tangent_jets",
+        "value": "10"
+      },
+      "samples_ns": {
+        "base": [3320720, 3345036, 3357149, 3329657, 3368209],
+        "full": [3193039, 3186406, 3176297, 3172671, 3175787]
+      },
+      "medians_ms": {
+        "base": 3.345036,
+        "full": 3.176297
+      }
+    },
+    "plane3": {
+      "input": ["x,y", "x", "x*y+y^9+x^2*y^3+y^10"],
+      "common_record": {
+        "contact_order": 8,
+        "finite": true,
+        "jet_degree": 32,
+        "method": "extended_tangent_jets",
+        "value": "12"
+      },
+      "samples_ns": {
+        "base": [764263, 758773, 753824, 755897, 777328],
+        "full": [739386, 736361, 737713, 741100, 769473]
+      },
+      "medians_ms": {
+        "base": 0.758773,
+        "full": 0.739386
+      }
+    },
+    "curve1": {
+      "input": ["t", "t^7+t^8", "t^11+2*t^13", "t^15+t^17"],
+      "common_record": {
+        "contact_order": 7,
+        "finite": true,
+        "jet_degree": 34,
+        "method": "extended_tangent_jets",
+        "value": "33"
+      },
+      "samples_ns": {
+        "base": [402309, 396269, 400476, 379747, 382272],
+        "full": [418741, 385097, 392992, 374708, 370270]
+      },
+      "medians_ms": {
+        "base": 0.396269,
+        "full": 0.385097
+      }
+    },
+    "curve2": {
+      "input": ["t", "t^7+t^8", "t^10+t^11+t^13"],
+      "common_record": {
+        "contact_order": 7,
+        "finite": true,
+        "jet_degree": 33,
+        "method": "extended_tangent_jets",
+        "value": "18"
+      },
+      "samples_ns": {
+        "base": [262806, 261093, 265722, 262405, 256575],
+        "full": [253579, 256896, 258569, 3258082, 244842]
+      },
+      "medians_ms": {
+        "base": 0.262405,
+        "full": 0.256896
+      }
+    },
+    "p4": {
+      "input": ["x,y", "x^3+x*y^2", "y^3+x^4", "x^2*y+y^4", "x*y^2+y^5"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "jet_degree": 14,
+        "method": "extended_tangent_jets",
+        "value": "65"
+      },
+      "samples_ns": {
+        "base": [8670541, 11138041, 8763928, 5182625, 11289667],
+        "full": [7636359, 8051574, 7770633, 8408116, 10166967]
+      },
+      "medians_ms": {
+        "base": 8.763928,
+        "full": 8.051574
+      }
+    },
+    "p4b": {
+      "input": ["x,y", "x^3+x*y^2", "y^3+x^4", "x^2*y+y^5", "x*y^2+2*y^5+x^6"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "jet_degree": 14,
+        "method": "extended_tangent_jets",
+        "value": "77"
+      },
+      "samples_ns": {
+        "base": [11641542, 8563329, 11582821, 10548537, 10613079],
+        "full": [9693975, 7742670, 7714456, 10717967, 9712198]
+      },
+      "medians_ms": {
+        "base": 10.613079,
+        "full": 9.693975
+      }
+    },
+    "wide": {
+      "input": ["x,y", "x^2", "y^3", "(18446744073709551629/2305843009213693967)*((x+y)^5+(x+y)^7)"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 23,
+        "method": "extended_tangent_jets",
+        "value": "78"
+      },
+      "samples_ns": {
+        "base": [28685825, 30105516, 30160870, 29264568, 30047025],
+        "full": [23589933, 23567380, 26024810, 23582679, 23577659]
+      },
+      "medians_ms": {
+        "base": 30.047025,
+        "full": 23.582679
+      }
+    },
+    "shearA2": {
+      "input": ["x,y,z", "x", "y^2+x*z+x^2*y", "y*z", "z^2+y^3+x^2"],
+      "common_record": {
+        "contact_order": 2,
+        "finite": true,
+        "jet_degree": 11,
+        "method": "extended_tangent_jets",
+        "value": "18"
+      },
+      "samples_ns": {
+        "base": [26786429, 26827125, 23694289, 24380416, 23744294],
+        "full": [21273199, 21206563, 19131605, 22236537, 21266796]
+      },
+      "medians_ms": {
+        "base": 24.380416,
+        "full": 21.266796
+      }
+    },
+    "more3": {
+      "input": ["x,y,z", "x", "y^2+x*z", "z^2-x*y", "y^3+y^2*z+y*z^2-z^3+x*y*z"],
+      "common_record": {
+        "contact_order": 3,
+        "finite": true,
+        "last_weight": 7,
+        "method": "weighted_tangent_ranks",
+        "value": "33"
+      },
+      "samples_ns": {
+        "base": [4075846, 4056981, 4064575, 4045198, 4058253],
+        "full": [4049977, 4051069, 4050088, 4058464, 4054757]
+      },
+      "medians_ms": {
+        "base": 4.058253,
+        "full": 4.051069
+      }
+    }
+  },
+  "rational_comparison": {
+    "m78": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^5+(x+y)^7"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 23,
+        "method": "extended_tangent_jets",
+        "value": "78"
+      },
+      "samples_ns": {
+        "full": [6527876, 6531663, 7136766, 6666988, 4300561],
+        "AE_RATIONAL_ROWS": [7292650, 5867399, 7926066, 6625811, 5912374]
+      },
+      "medians_ms": {
+        "full": 6.531663,
+        "AE_RATIONAL_ROWS": 6.625811
+      }
+    },
+    "m234": {
+      "input": ["x,y", "x^2", "y^5", "(x+y)^5+(x+y)^7"],
+      "common_record": {
+        "contact_order": 5,
+        "finite": true,
+        "jet_degree": 41,
+        "method": "extended_tangent_jets",
+        "value": "234"
+      },
+      "samples_ns": {
+        "full": [162010069, 159237494, 80977011, 80361390, 80247154],
+        "AE_RATIONAL_ROWS": [168482190, 166053103, 84411868, 83444320, 82961719]
+      },
+      "medians_ms": {
+        "full": 80.977011,
+        "AE_RATIONAL_ROWS": 84.411868
+      }
+    },
+    "m445": {
+      "input": ["x,y", "x^2", "y^5", "(x+y)^7+(x+y)^10"],
+      "common_record": {
+        "contact_order": 6,
+        "finite": true,
+        "jet_degree": 59,
+        "method": "extended_tangent_jets",
+        "value": "445"
+      },
+      "samples_ns": {
+        "full": [211070917, 209803333, 209529776, 210631356, 210358161],
+        "AE_RATIONAL_ROWS": [318364519, 319502227, 319914837, 317155406, 320472990]
+      },
+      "medians_ms": {
+        "full": 210.358161,
+        "AE_RATIONAL_ROWS": 319.502227
+      }
+    },
+    "m402": {
+      "input": ["x,y", "x^2", "y^3", "(x+y)^11+(x+y)^13"],
+      "common_record": {
+        "contact_order": 4,
+        "finite": true,
+        "jet_degree": 62,
+        "method": "extended_tangent_jets",
+        "value": "402"
+      },
+      "samples_ns": {
+        "full": [258559512, 259049447, 257846456, 258725766, 259466484],
+        "AE_RATIONAL_ROWS": [798072130, 797621889, 795418810, 792683284, 794683522]
+      },
+      "medians_ms": {
+        "full": 258.725766,
+        "AE_RATIONAL_ROWS": 795.41881
+      }
+    }
+  },
+  "weighted_conditions": "Separate paired run, alternating order, same timer, CPU and repetition policy. Both builds log the weight profile. Only exact gives a certificate. Modular is a diagnostic over F_65521. The common profile gives coranks from first_weight through last_weight inclusive.",
+  "weighted": {
+    "B7": {
+      "input": ["x,y,z", "x", "y^2+x*z", "z^2+x*y", "y^7+y^6*z+y*z^6-z^7"],
+      "exact_record": {
+        "contact_order": 3,
+        "finite": true,
+        "last_weight": 27,
+        "method": "weighted_tangent_ranks",
+        "value": "837"
+      },
+      "common_profile": [0, 2, 3, 7, 9, 15, 19, 25, 29, 35, 39, 45, 47, 52, 52, 56, 54, 57, 53, 53, 46, 43, 33, 27, 16, 12, 5, 3, 0, 0, 0, 0, 0, 0, 0],
+      "first_weight": -7,
+      "samples_ns": {
+        "exact": [531190654, 463212648, 470581562, 463153707, 466671990],
+        "modular": [31589778, 21315859, 21110932, 21399076, 20981087]
+      },
+      "medians_ms": {
+        "exact": 466.67199,
+        "modular": 21.315859
+      },
+      "euler_lower_bounds": [0, 2, 3, 7, 9, 15, 19, 25, 29, 35, 39, 45, 47, 52, 52, 56, 54, 57, 53, 53, 46, 43, 33, 27, 14, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "B5": {
+      "input": ["x,y,z", "x", "y^2+x*z", "z^2+x*y", "y^5+y^4*z+y*z^4-z^5"],
+      "exact_record": {
+        "contact_order": 3,
+        "finite": true,
+        "last_weight": 17,
+        "method": "weighted_tangent_ranks",
+        "value": "252"
+      },
+      "common_profile": [0, 2, 3, 7, 10, 14, 17, 21, 22, 25, 24, 26, 23, 22, 16, 12, 5, 3, 0, 0, 0, 0, 0],
+      "first_weight": -5,
+      "samples_ns": {
+        "exact": [24105055, 24028731, 24366368, 24199724, 24264386],
+        "modular": [4056178, 4123075, 4142612, 4030030, 4053584]
+      },
+      "medians_ms": {
+        "exact": 24.199724,
+        "modular": 4.056178
+      }
+    },
+    "A3": {
+      "input": ["x,y,z", "x", "y^3+x*z+x^4*y", "y*z", "z^2+y^5"],
+      "exact_record": {
+        "contact_order": 3,
+        "finite": true,
+        "last_weight": 32,
+        "method": "weighted_tangent_ranks",
+        "value": "186"
+      },
+      "common_profile": [0, 0, 1, 1, 2, 3, 4, 4, 6, 6, 6, 7, 8, 8, 9, 9, 9, 9, 10, 10, 10, 9, 9, 8, 8, 7, 7, 5, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "first_weight": -10,
+      "samples_ns": {
+        "exact": [2036846, 2032898, 2012831, 2021978, 2032598],
+        "modular": [1396406, 1390055, 1398961, 1413559, 1367242]
+      },
+      "medians_ms": {
+        "exact": 2.032598,
+        "modular": 1.396406
+      }
+    },
+    "A4": {
+      "input": ["x,y,z", "x", "y^4+x*z+x^6*y", "y*z", "z^2+y^7"],
+      "exact_record": {
+        "contact_order": 4,
+        "finite": true,
+        "last_weight": 62,
+        "method": "weighted_tangent_ranks",
+        "value": "844"
+      },
+      "common_profile": [0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 7, 8, 10, 10, 10, 11, 12, 13, 14, 15, 17, 17, 17, 17, 18, 19, 21, 21, 22, 22, 22, 22, 22, 22, 24, 24, 24, 23, 23, 23, 23, 22, 22, 22, 22, 20, 19, 18, 18, 16, 15, 13, 13, 11, 9, 7, 6, 5, 4, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "first_weight": -14,
+      "samples_ns": {
+        "exact": [17991742, 17904317, 18091280, 17839765, 17756017],
+        "modular": [5062308, 5097936, 5020980, 5073830, 5024788]
+      },
+      "medians_ms": {
+        "exact": 17.904317,
+        "modular": 5.062308
+      }
+    }
+  },
+  "singular_conditions": "Singular 4.4.1 on logical CPU 0. Three fresh-process wall times in ms including startup, no warmup, 2 GiB address-space cap. Each script is supplied on stdin. The cutoff is 5 s for coDimMap and 8 s for the two successive module quotients. Only equal successive dimensions in the module script certify a result.",
+  "singular_command": ["Singular", "-q", "--no-rc", "--threads=1", "--flint-threads=1", "--random=47"],
+  "singular": {
+    "W18": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(t),(c,ds);\nideal f=t^4,t^7+t^9;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"ms": 37.148004, "out": "AE 7", "err": "", "code": 0},
+        {"ms": 30.655995, "out": "AE 7", "err": "", "code": 0},
+        {"ms": 30.268853, "out": "AE 7", "err": "", "code": 0}
+      ]
+    },
+    "dense": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=(x+y+x*y+y^2),(x+y+x*y+y^2)*(y+y^2)+(y+y^2)^7;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"ms": 2907.125646, "out": "AE 10", "err": "", "code": 0},
+        {"ms": 2631.642927, "out": "AE 10", "err": "", "code": 0},
+        {"ms": 2620.149865, "out": "AE 10", "err": "", "code": 0}
+      ]
+    },
+    "m78": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^3,(x+y)^5+(x+y)^7;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"ms": 3510.308131, "out": "AE 78", "err": "", "code": 0},
+        {"ms": 3503.323624, "out": "AE 78", "err": "", "code": 0},
+        {"ms": 3509.342057, "out": "AE 78", "err": "", "code": 0}
+      ]
+    },
+    "m164": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^3,(x+y)^7+(x+y)^10;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "m402": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^3,(x+y)^11+(x+y)^13;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "m445": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^5,(x+y)^7+(x+y)^10;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "m158": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^3,(x+y)^7+(x+y)^9;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "m234": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y),(c,ds);\nideal f=x^2,y^5,(x+y)^5+(x+y)^7;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "targB3": {
+      "script": "LIB \"classifyMapGerms.lib\";\nring r=0,(x,y,z),(c,ds);\nideal f=x,y^2+x*z,z^2-x*y,y^3+y^2*z+y*z^2-z^3+x^2;\nlist d=coDimMap(f);\nprint(\"AE \"+string(d[2]));\nquit;\n",
+      "trials": [
+        {"timeout_s": 5},
+        {"timeout_s": 5},
+        {"timeout_s": 5}
+      ]
+    },
+    "m78-module": {
+      "script": "ring R=0,(x,y),(ds,C);\nint a=2; int b=3; poly h=(x+y)^5+(x+y)^7;\nproc unpack(poly g,int pos)\n{\n  vector v;\n  intvec e;\n  while (g!=0)\n  {\n    e=leadexp(g);\n    v=v+leadcoef(g)*x^(e[1] div a)*y^(e[2] div b)*gen(1+(e[1]%a)*b+(e[2]%b)+pos*a*b);\n    g=g-lead(g);\n  }\n  return(v);\n}\nmodule T;\nint col=1;\nint i,j,k,pos;\npoly m;\nfor(i=0;i<a;i++){\n  for(j=0;j<b;j++){\n    m=x^i*y^j;\n    T[col]=unpack(m*a*x^(a-1),0)+unpack(m*diff(h,x),2);\n    T[col+1]=unpack(m*b*y^(b-1),1)+unpack(m*diff(h,y),2);\n    col=col+2;\n  }\n}\nm=1;\nfor(k=0;k<a*b;k++){\n  for(pos=0;pos<3;pos++){\n    T[col]=unpack(m,pos);\n    col++;\n  }\n  m=m*h;\n}\nint k0=10; module F=freemodule(3*a*b); module G=std(jet(T,k0-1)+maxideal(k0)*F); print(vdim(G)); G=std(jet(T,k0)+maxideal(k0+1)*F);\nprint(\"AE \"+string(vdim(G)));\nquit;\n",
+      "trials": [
+        {"ms": 125.292378, "out": "78\nAE 78", "err": "", "code": 0},
+        {"ms": 124.774561, "out": "78\nAE 78", "err": "", "code": 0},
+        {"ms": 127.664598, "out": "78\nAE 78", "err": "", "code": 0}
+      ]
+    },
+    "m164-module": {
+      "script": "ring R=0,(x,y),(ds,C);\nint a=2; int b=3; poly h=(x+y)^7+(x+y)^10;\nproc unpack(poly g,int pos)\n{\n  vector v;\n  intvec e;\n  while (g!=0)\n  {\n    e=leadexp(g);\n    v=v+leadcoef(g)*x^(e[1] div a)*y^(e[2] div b)*gen(1+(e[1]%a)*b+(e[2]%b)+pos*a*b);\n    g=g-lead(g);\n  }\n  return(v);\n}\nmodule T;\nint col=1;\nint i,j,k,pos;\npoly m;\nfor(i=0;i<a;i++){\n  for(j=0;j<b;j++){\n    m=x^i*y^j;\n    T[col]=unpack(m*a*x^(a-1),0)+unpack(m*diff(h,x),2);\n    T[col+1]=unpack(m*b*y^(b-1),1)+unpack(m*diff(h,y),2);\n    col=col+2;\n  }\n}\nm=1;\nfor(k=0;k<a*b;k++){\n  for(pos=0;pos<3;pos++){\n    T[col]=unpack(m,pos);\n    col++;\n  }\n  m=m*h;\n}\nint k0=16; module F=freemodule(3*a*b); module G=std(jet(T,k0-1)+maxideal(k0)*F); print(vdim(G)); G=std(jet(T,k0)+maxideal(k0+1)*F);\nprint(\"AE \"+string(vdim(G)));\nquit;\n",
+      "trials": [
+        {"ms": 451.785987, "out": "164\nAE 164", "err": "", "code": 0},
+        {"ms": 446.367055, "out": "164\nAE 164", "err": "", "code": 0},
+        {"ms": 444.557027, "out": "164\nAE 164", "err": "", "code": 0}
+      ]
+    },
+    "m158-module": {
+      "script": "ring R=0,(x,y),(ds,C);\nint a=2; int b=3; poly h=(x+y)^7+(x+y)^9;\nproc unpack(poly g,int pos)\n{\n  vector v;\n  intvec e;\n  while (g!=0)\n  {\n    e=leadexp(g);\n    v=v+leadcoef(g)*x^(e[1] div a)*y^(e[2] div b)*gen(1+(e[1]%a)*b+(e[2]%b)+pos*a*b);\n    g=g-lead(g);\n  }\n  return(v);\n}\nmodule T;\nint col=1;\nint i,j,k,pos;\npoly m;\nfor(i=0;i<a;i++){\n  for(j=0;j<b;j++){\n    m=x^i*y^j;\n    T[col]=unpack(m*a*x^(a-1),0)+unpack(m*diff(h,x),2);\n    T[col+1]=unpack(m*b*y^(b-1),1)+unpack(m*diff(h,y),2);\n    col=col+2;\n  }\n}\nm=1;\nfor(k=0;k<a*b;k++){\n  for(pos=0;pos<3;pos++){\n    T[col]=unpack(m,pos);\n    col++;\n  }\n  m=m*h;\n}\nint k0=16; module F=freemodule(3*a*b); module G=std(jet(T,k0-1)+maxideal(k0)*F); print(vdim(G)); G=std(jet(T,k0)+maxideal(k0+1)*F);\nprint(\"AE \"+string(vdim(G)));\nquit;\n",
+      "trials": [
+        {"timeout_s": 8},
+        {"timeout_s": 8},
+        {"timeout_s": 8}
+      ]
+    }
+  },
+  "regression": "Recorded via benchmarks/ae_compare_builds.py with tests.test_ae_filtered_jets appended to TEST_MODULES, plus the default 60 triples. 44 tests passed on the unmodified checkout. Compared 237 distinct inputs via original and experimental local_algebra, all records identical after removal of elapsed times. No timeouts."
+}

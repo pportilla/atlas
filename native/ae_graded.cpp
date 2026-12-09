@@ -1,6 +1,8 @@
+#include "device_rational.hpp"
 // Compute the extended tangent quotient as a graded vector space. See KERNEL.md.
 #include "ae_graded.hpp"
 #include "ae_graded_surface.hpp"
+#include "ae_projection.hpp"
 #include "ae_weighted_ranks.hpp"
 #include "local_monomial.hpp"
 #include "local_point_quotient.hpp"
@@ -35,7 +37,7 @@ std::optional<Powers> positive_grading(const Basis& map, size_t n) {
     for (size_t i = 0; i < differences.size(); ++i)
         for (size_t j = 0; j < n; ++j)
             fmpz_set_mpz(fmpz_mat_entry(equations, i, j), differences[i][j].get_mpz_t());
-    const slong nullity = fmpz_mat_nullspace(kernel, equations);
+    const slong nullity = rational::nullspace(kernel, equations);
     // Standard basis columns may have either sign. Their oriented sum handles
     // independent grading blocks without solving a rational feasibility LP.
     Powers weights(n);
@@ -145,9 +147,9 @@ std::optional<Basis> reduce_coordinate_scaling(const Basis& map) {
 }
 
 std::optional<Json::Value> ae_graded(const Basis& map, const std::vector<std::string>& names,
-                                     std::optional<unsigned> contact_order) {
+                                     std::optional<unsigned> contact_order, bool ranks_only) {
     const size_t n = names.size(), p = map.size(), base = n+p, width = base+p;
-    if (n == 2 && p == 3)
+    if (!ranks_only && n == 2 && p == 3)
         if (auto ranks = ae_graded_surface(map)) return ranks;
     // On small graphs or maps with a single nonlinear output, elimination is
     // usually cheaper and can certify infinity immediately. On larger graphs
@@ -165,6 +167,8 @@ std::optional<Json::Value> ae_graded(const Basis& map, const std::vector<std::st
     }
     const auto weights = positive_grading(map,n);
     if (!weights) return std::nullopt;
+    if (!ranks_only && n == 2 && p >= 3)
+        if (auto projected = ae_projection(map,*weights)) return projected;
     if (contact_order && ((width > 8 && nonlinear > 1) || width > max_graph_width)) {
         auto changed = expose_monomial_coordinate(map,n);
         if (!changed) changed = reduce_coordinate_scaling(map);
@@ -172,7 +176,7 @@ std::optional<Json::Value> ae_graded(const Basis& map, const std::vector<std::st
             if (auto ranks = ae_weighted_ranks(*changed,*weights,*contact_order)) return ranks;
         if (auto ranks = ae_weighted_ranks(map,*weights,*contact_order)) return ranks;
     }
-    if (width > max_graph_width) return std::nullopt;
+    if (ranks_only || width > max_graph_width) return std::nullopt;
 
     // Square-zero markers z_j encode vectors as sum(v_j*z_j).
     // Lex order x > y > z eliminates all source variables before the targets.

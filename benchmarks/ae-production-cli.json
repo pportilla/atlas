@@ -1,0 +1,401 @@
+{
+  "timestamp_utc": "2026-12-09T15:33:17.162465+00:00",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "cpu": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "affinity": [
+    0
+  ],
+  "atlas_native_sha256": "7e1f2ca68f05c6dd9f97dce05e0183145d02a2ffbdb18b455ac5906eb40d8281",
+  "atlas_cli_binary_sha256": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb",
+  "singular_version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "trials": 3,
+  "timeout_seconds": 90,
+  "conditions": "Fresh processes, one discarded run of each solver, alternating measured order, CPU, QQ, single germ at the origin. Atlas prints the complete CLI JSON. Singular loads classifyMapGerms.lib, uses (c,ds), calls coDimMap(f), and prints entry 2. All runs check finite status and codimension.",
+  "cases": {
+    "immersion": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x+y^2",
+          "y",
+          "x^3"
+        ]
+      },
+      "finite": true,
+      "value": 0,
+      "method": "regular_map",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.98232,
+          3.835453,
+          3.649291
+        ],
+        "singular": [
+          135.53954,
+          135.798601,
+          137.529869
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.835453,
+        "singular": 135.798601
+      },
+      "singular_over_atlas": 35.40614394179775
+    },
+    "univariate": {
+      "input": {
+        "variables": [
+          "t"
+        ],
+        "components": [
+          "t^12+t^17"
+        ]
+      },
+      "finite": true,
+      "value": 10,
+      "method": "univariate_order",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.687524,
+          3.627941,
+          3.554803
+        ],
+        "singular": [
+          19.772559,
+          19.587449,
+          19.642222
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.627941,
+        "singular": 19.642222
+      },
+      "singular_over_atlas": 5.414151442925891
+    },
+    "scalar-separated": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x^4+y^5"
+        ]
+      },
+      "finite": true,
+      "value": 11,
+      "method": "separated_jacobian",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.506903,
+          3.577475,
+          3.492916
+        ],
+        "singular": [
+          19.401338,
+          19.398782,
+          19.627003
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.506903,
+        "singular": 19.401338
+      },
+      "singular_over_atlas": 5.532328096899173
+    },
+    "scalar-mixed": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x^4+y^5+x^2*y^3"
+        ]
+      },
+      "finite": true,
+      "value": 10,
+      "method": "jacobian_target_powers",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.663979,
+          3.843439,
+          4.202817
+        ],
+        "singular": [
+          20.803565,
+          21.225492,
+          20.630228
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.843439,
+        "singular": 20.803565
+      },
+      "singular_over_atlas": 5.412747541979981
+    },
+    "monomial-curve": {
+      "input": {
+        "variables": [
+          "t"
+        ],
+        "components": [
+          "t^3",
+          "t^5",
+          "t^7"
+        ]
+      },
+      "finite": true,
+      "value": 7,
+      "method": "monomial_curve_semigroup",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.608614,
+          3.681702,
+          3.555203
+        ],
+        "singular": [
+          24.703209,
+          24.59262,
+          24.990643
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.608614,
+        "singular": 24.703209
+      },
+      "singular_over_atlas": 6.845622446734397
+    },
+    "crosscap": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x",
+          "y^2",
+          "x*y"
+        ]
+      },
+      "finite": true,
+      "value": 0,
+      "method": "double_cover_hypersurface",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.992971,
+          4.248232,
+          3.910304
+        ],
+        "singular": [
+          129.37479,
+          127.77018,
+          127.100705
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.992971,
+        "singular": 127.77018
+      },
+      "singular_over_atlas": 31.998774847100066
+    },
+    "higher-order-double-cover": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x",
+          "y^2",
+          "y^3+x^12*y"
+        ]
+      },
+      "finite": true,
+      "value": 11,
+      "method": "double_cover_hypersurface",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.819062,
+          4.89874,
+          4.424315
+        ],
+        "singular": [
+          249.575955,
+          251.355977,
+          251.137705
+        ]
+      },
+      "median_ms": {
+        "atlas": 4.424315,
+        "singular": 251.137705
+      },
+      "singular_over_atlas": 56.76307066743666
+    },
+    "plane-graded": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x",
+          "x*y+y^5"
+        ]
+      },
+      "finite": true,
+      "value": 3,
+      "method": "graded_graph",
+      "fresh_wall_ms": {
+        "atlas": [
+          4.636516,
+          3.909993,
+          3.773045
+        ],
+        "singular": [
+          35.297916,
+          35.058595,
+          34.933177
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.909993,
+        "singular": 35.058595
+      },
+      "singular_over_atlas": 8.96640863551418
+    },
+    "plane-coordinate-change": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x+y^2",
+          "(x+y^2)*y+y^5"
+        ]
+      },
+      "finite": true,
+      "value": 3,
+      "method": "extended_tangent_jets",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.70658,
+          4.327763,
+          4.376194
+        ],
+        "singular": [
+          46.951282,
+          47.462367,
+          47.049677
+        ]
+      },
+      "median_ms": {
+        "atlas": 4.327763,
+        "singular": 47.049677
+      },
+      "singular_over_atlas": 10.871592783615924
+    },
+    "space-graded": {
+      "input": {
+        "variables": [
+          "x",
+          "y",
+          "z"
+        ],
+        "components": [
+          "x",
+          "y",
+          "z^5+x*z+y*z^2"
+        ]
+      },
+      "finite": true,
+      "value": 1,
+      "method": "graded_graph",
+      "fresh_wall_ms": {
+        "atlas": [
+          3.838539,
+          4.849457,
+          4.225339
+        ],
+        "singular": [
+          479.776343,
+          485.255228,
+          480.818882
+        ]
+      },
+      "median_ms": {
+        "atlas": 4.225339,
+        "singular": 480.818882
+      },
+      "singular_over_atlas": 113.79415521452835
+    },
+    "positive-dimensional-contact": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "x^2+x^3*y",
+          "x*y+x*y^4"
+        ]
+      },
+      "finite": false,
+      "value": null,
+      "method": "ramified_axis",
+      "fresh_wall_ms": {
+        "atlas": [
+          4.501431,
+          3.773636,
+          3.676332
+        ],
+        "singular": [
+          41.367648,
+          41.333914,
+          42.148313
+        ]
+      },
+      "median_ms": {
+        "atlas": 3.773636,
+        "singular": 41.367648
+      },
+      "singular_over_atlas": 10.962278290751943
+    },
+    "dense-plane-coordinate-change": {
+      "input": {
+        "variables": [
+          "x",
+          "y"
+        ],
+        "components": [
+          "(x+y+x*y+y^2)",
+          "(x+y+x*y+y^2)*(y+y^2)+(y+y^2)^7"
+        ]
+      },
+      "finite": true,
+      "value": 10,
+      "method": "extended_tangent_jets",
+      "fresh_wall_ms": {
+        "atlas": [
+          5.446004,
+          6.250673,
+          5.764105
+        ],
+        "singular": [
+          2641.476215,
+          2657.114496,
+          2635.041464
+        ]
+      },
+      "median_ms": {
+        "atlas": 5.764105,
+        "singular": 2641.476215
+      },
+      "singular_over_atlas": 458.2630286922255
+    }
+  }
+}

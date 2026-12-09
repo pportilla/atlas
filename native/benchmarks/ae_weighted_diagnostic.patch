@@ -1,0 +1,128 @@
+--- a/ae_weighted_quotient.cpp
++++ b/ae_weighted_quotient.cpp
+@@ -21,7 +21,7 @@
+ // Bound the bit size of minors used in fraction-free elimination. A minor
+ // selects at most r columns. Hadamard bounds its determinant by the product
+ // of their Euclidean norms, including when a few columns have large entries.
+-bool bounded_minors(const fmpz_mat_t matrix) {
++[[maybe_unused]] bool bounded_minors(const fmpz_mat_t matrix) {
+     constexpr slong limit = 40000;
+     const slong r = std::min(matrix->r,matrix->c);
+     if (!r) return true;
+@@ -44,7 +44,7 @@
+
+ // A free variable often contributes just one inherited dual column. Charge
+ // and multiply only the nonzero entries of its change-of-basis matrix.
+-void compose_dual(fmpz_mat_t result, const fmpz_mat_t previous,
++[[maybe_unused]] void compose_dual(fmpz_mat_t result, const fmpz_mat_t previous,
+                   const fmpz_mat_t kernel, int fresh, size_t& updates) {
+     for (slong j = 0; j < previous->c; ++j) for (slong k = 0; k < result->c; ++k) {
+         const auto* factor = fmpz_mat_entry(kernel,fresh+j,k);
+@@ -58,7 +58,7 @@
+ }
+
+ // Scaling a dual vector by a nonzero rational leaves its span unchanged.
+-void remove_column_content(fmpz_mat_t matrix) {
++[[maybe_unused]] void remove_column_content(fmpz_mat_t matrix) {
+     fmpz_t content;
+     fmpz_init(content);
+     for (slong j = 0; j < matrix->c; ++j) {
+@@ -115,40 +115,36 @@
+     fmpz_clear_readonly(coefficient);
+ }
+
++// Diagnostic only. Return modular coranks, with no rational certification.
++// Never enable the exact logger with this translation unit.
++#ifdef AE_LOG_EXACT
++#error AE_LOG_EXACT requires the original weighted quotient
++#endif
+ int WeightedQuotient::finish() {
+     const int rows = relations_->r, width = relations_->c;
+     const int columns = dual_->r+fresh_;
+-    if (width && rows >= width) {
+-        // Full rank modulo one prime proves that the rational dual is zero.
+-        constexpr ulong prime = 65521;
+-        nmod_mat_t mod;
+-        nmod_mat_init(mod,rows,width,prime);
+-        fmpz_mat_get_nmod_mat(mod,relations_);
+-        const bool full = (modular::offered(mod) ? modular::rank(mod) : modular_rank_in_place<prime>(mod)) == width;
+-        nmod_mat_clear(mod);
+-        if (full) {
+-            Matrix next(columns,0);
+-            fmpz_mat_swap(next.value,dual_);
+-            return 0;
+-        }
+-    }
+-    reserve(width,width);
+-    if (!bounded_minors(relations_)) throw WeightedRankLimit{};
+-    Matrix kernel(width,width);
+-    const int nullity = width ? fmpz_mat_nullspace(kernel.value,relations_) : 0;
+-    reserve(columns,nullity);
++    constexpr ulong prime = 65521;
++    nmod_mat_t mod, kernel, previous, inherited, product;
++    nmod_mat_init(mod,rows,width,prime);
++    nmod_mat_init(kernel,width,width,prime);
++    fmpz_mat_get_nmod_mat(mod,relations_);
++    const int nullity = width ? modular::nullspace(kernel,mod) : 0;
++    nmod_mat_init(previous,dual_->r,dual_->c,prime);
++    fmpz_mat_get_nmod_mat(previous,dual_);
++    nmod_mat_window_init(inherited,kernel,fresh_,0,width,nullity);
++    nmod_mat_init(product,dual_->r,nullity,prime);
++    if (nullity && dual_->c && dual_->r) modular::mul(product,previous,inherited);
+     Matrix next(columns,nullity);
+-    if (nullity) {
+-        // In coordinates on the old ambient space and fresh columns, the
+-        // null vectors are (old_dual * inherited_part, fresh_part).
+-        compose_dual(next.value,dual_,kernel.value,fresh_,updates_left_);
+-        for (int i = 0; i < fresh_; ++i) for (int k = 0; k < nullity; ++k)
+-            fmpz_set(fmpz_mat_entry(next.value,dual_->r+i,k),fmpz_mat_entry(kernel.value,i,k));
+-        remove_column_content(next.value);
+-        if (std::abs(fmpz_mat_max_bits(next.value)) > 4096) throw WeightedRankLimit{};
++    for (int i = 0; i < columns; ++i) for (int j = 0; j < nullity; ++j) {
++        const auto v = i<dual_->r ? nmod_mat_entry(product,i,j) : nmod_mat_entry(kernel,i-dual_->r,j);
++        fmpz_set_ui(fmpz_mat_entry(next.value,i,j),v);
+     }
+     fmpz_mat_swap(next.value,dual_);
++    nmod_mat_clear(product);
++    nmod_mat_window_clear(inherited);
++    nmod_mat_clear(previous);
++    nmod_mat_clear(kernel);
++    nmod_mat_clear(mod);
+     return nullity;
+ }
+-
+ }
+--- a/ae_weighted_ranks.cpp
++++ b/ae_weighted_ranks.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio>
+ #include "ae_weighted_ranks.hpp"
+ #include "ae_weighted_quotient.hpp"
+ #include "device_matrix.hpp"
+@@ -270,7 +271,9 @@
+                     state->quotient.add(row,state->ids[j].at(representative(e)),c);
+                 ++row;
+             }
+-        return state->quotient.finish();
++        const int part = state->quotient.finish();
++        std::fprintf(stderr, "w %d rows %d cols %d part %d\n", weight, rows, state->columns, part);
++        return part;
+     }
+ };
+
+@@ -327,9 +330,15 @@
+             // contact certificate. This descends to the normal quotient.
+             if (w >= largest_generator && zeros >= largest_degree) {
+                 Json::Value result(Json::objectValue);
++#ifdef AE_LOG_EXACT
+                 result["finite"] = true;
+                 result["value"] = std::to_string(dimension);
+                 result["method"] = "weighted_tangent_ranks";
++#else
++                result["finite"] = Json::nullValue;
++                result["modular_sum"] = std::to_string(dimension);
++                result["method"] = "uncertified_modular_diagnostic";
++#endif
+                 result["last_weight"] = w;
+                 result["contact_order"] = contact_order;
+                 return result;

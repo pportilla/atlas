@@ -12,6 +12,7 @@ the complete JSON records, without the elapsed-time fields:
 
 A pair whose finiteness and value agree but whose proof fields differ, such
 as `method` or `last_weight`, is reported separately from a disagreement.
+A new certificate that resolves an earlier lower bound is listed separately.
 An input that times out in either build is reported and not compared.
 """
 import argparse
@@ -28,7 +29,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 TEST_MODULES = ("tests.test_ae_graded", "tests.test_ae_special", "tests.test_ae_literature",
                 "tests.test_ae_codimension_interface", "tests.test_ae_coordinate_changes",
-                "tests.test_ae_coprime_reference")
+                "tests.test_ae_coprime_reference", "tests.test_ae_filtered_jets")
 
 
 def record(output, triples):
@@ -98,7 +99,7 @@ def compare(old, new, inputs, timeout, jobs):
         after = run(new, item, timeout)
         return item, before, after, middle - start, time.perf_counter() - middle
 
-    counts = dict(identical=0, same_value_other_proof=0, different=0, timeouts=0)
+    counts = dict(identical=0, same_value_other_proof=0, resolved=0, different=0, timeouts=0)
     with ThreadPoolExecutor(jobs) as pool:
         for item, before, after, old_s, new_s in pool.map(both, items):
             label = json.dumps(item["components"])
@@ -108,6 +109,14 @@ def compare(old, new, inputs, timeout, jobs):
                       f" new={'timeout' if 'timeout' in after else f'{new_s:.3f}s'} {after.get('result', '')}")
             elif before == after:
                 counts["identical"] += 1
+            elif (before.get("result", {}).get("finite", False) is None
+                  and "lower_bound" in before["result"]
+                  and after.get("result", {}).get("finite") is not None
+                  and (after["result"]["finite"] is False
+                       or int(after["result"]["value"]) >= int(before["result"]["lower_bound"]))):
+                counts["resolved"] += 1
+                print(f"RESOLVED {label}\n  old: {json.dumps(before['result'])}\n"
+                      f"  new: {json.dumps(after['result'])}")
             elif "result" in before and "result" in after and \
                     (before["result"].get("finite"), before["result"].get("value")) == \
                     (after["result"].get("finite"), after["result"].get("value")):

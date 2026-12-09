@@ -43,6 +43,9 @@ bool offered(const fmpz_mat_t A);
 // fmpz_mat_rref: R / den is the reduced row echelon form; returns the rank.
 // The representation (R, den) may differ from FLINT's by a common factor.
 slong rref(fmpz_mat_t R, fmpz_t den, const fmpz_mat_t A);
+// Write an integral basis of the rational nullspace in the first
+// nullity columns of an n by n matrix, where n is the width of A.
+slong nullspace(fmpz_mat_t kernel, const fmpz_mat_t A);
 slong rank(const fmpz_mat_t A);
 void det(fmpz_t d, const fmpz_mat_t A);
 

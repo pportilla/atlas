@@ -78,7 +78,7 @@ KERNEL_SOURCES := trace_levels.cpp groebner.cpp f4_trace.cpp ideal.cpp ideal_ari
   atlas_incidence.cpp graph_centre_incidence.cpp graph_regular.cpp torus_sections.cpp fan_surface.cpp owned_chart_incidence.cpp chart_gluing.cpp marked_chart_geometry.cpp ordered_ideals.cpp monomial_resolution.cpp component_projection.cpp component_geometry.cpp finite_sheet_incidence.cpp identity_divisor.cpp monomial_quotient.cpp rational_arithmetic.cpp \
   triton_kernels.cpp triton_rank.cpp triton_trace.cpp triton_polynomial.cpp triton_matrix.cpp device_runtime.cpp device_matrix.cpp device_rational.cpp device_resultant.cpp monodromy.cpp point_geometry.cpp \
   quotient_ring.cpp quotient_ideal.cpp quotient_packed.cpp quotient_inverse.cpp quotient_finite_inverse.cpp ideal_powers.cpp ideal_power_principal.cpp ideal_powers_packed.cpp ideal_powers_dense.cpp ideal_powers_echelon.cpp ideal_powers_content.cpp ideal_powers_monomial.cpp localization.cpp localization_membership.cpp localization_special.cpp normalization.cpp normalization_content.cpp normalization_special.cpp primary_decomposition.cpp primary_special.cpp polynomial_factors.cpp resolution_tangents.cpp \
-  ae_codimension.cpp ae_special.cpp ae_graded.cpp ae_graded_surface.cpp ae_weighted_ranks.cpp ae_weighted_quotient.cpp ae_surface_coordinates.cpp \
+  ae_codimension.cpp ae_line.cpp ae_special.cpp ae_graded.cpp ae_graded_surface.cpp ae_projection.cpp ae_weighted_ranks.cpp ae_weighted_quotient.cpp ae_surface_coordinates.cpp \
   resolution_candidate.cpp canonical_obstruction.cpp smooth_point_order.cpp graph_verify_entry.cpp fan_verification.cpp local_operations.cpp local_basis.cpp local_division.cpp local_io.cpp local_power_coordinates.cpp local_dimension_graph.cpp \
   local_point_basis.cpp local_point_normal_form.cpp local_parameter_basis.cpp local_quotient_initial.cpp local_quotient_jets.cpp local_point_quotient.cpp
 # The canonical blowup stage composes the operations above in one call.
@@ -103,11 +103,12 @@ $(GROEBNER_LIB): $(KERNEL_OBJECTS)
 
 
 .PHONY: test-verify
-test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_ae_weighted_quotient build/test_chart_expr build/test_jacobian_resources build/test_jacobian_lifetime
+test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_jet_module build/test_ae_weighted_quotient build/test_chart_expr build/test_jacobian_resources build/test_jacobian_lifetime
 	./build/test_groebner_verify
 	./build/test_f4_trace
 	./build/test_local_dimension_graph
 	./build/test_small_prime_rank
+	./build/test_jet_module
 	./build/test_ae_weighted_quotient
 	./build/test_chart_expr
 	./build/test_membership_certificate
@@ -131,8 +132,12 @@ build/test_membership_certificate: test_membership_certificate.cpp membership_ce
 build/test_chart_expr: test_chart_expr.cpp chart_expr.hpp local_io.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs flint jsoncpp)
 
-build/test_ae_weighted_quotient: test_ae_weighted_quotient.cpp ae_weighted_ranks.hpp ae_graded.hpp local_io.hpp $(GROEBNER_LIB)
+build/test_ae_weighted_quotient: test_ae_weighted_quotient.cpp ae_weighted_ranks.hpp ae_weighted_quotient.hpp ae_graded.hpp ae_codimension.hpp ae_projection.hpp local_io.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs jsoncpp)
+
+build/test_jet_module: test_jet_module.cpp jet_module.hpp local_basis.hpp
+	@mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint) $< -o $@ $(LDFLAGS) -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs flint)
 
 build/test_small_prime_rank: test_small_prime_rank.cpp small_prime_rank.hpp
 	@mkdir -p build

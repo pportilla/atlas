@@ -10,7 +10,7 @@ $\mathcal A_e$-codimension. Constant vector fields on both spaces take part.
 
 For the cusp, substitution from the target produces the constants and all powers of $t$ of degree at least two. Thus only $(t,0)$ and $(0,t)$ survive the target vector fields. The derivative $(2t,3t^2)$ kills the first direction modulo those fields. Its multiples by $t$ have order at least two in both entries, so the second direction survives. The quotient has dimension one. [David Mond, *Some Open Problems in the Theory of Singularities of Mappings* (2015), §1.1](https://www.journalofsingularities.com/volume12/mond.pdf)
 
-For more complicated germs, the sections below describe how Atlas certifies that the tangent quotient has the reported dimension. [Native dispatcher and filtered jets](ae_codimension.cpp#L577) · [Public interface cases](../tests/test_ae_codimension_interface.py) · [Timing reports](../benchmarks/map-germ-timings.md)
+For more complicated germs, the sections below describe how Atlas certifies that the tangent quotient has the reported dimension. [Native dispatcher and filtered jets](ae_codimension.cpp) · [Public interface cases](../tests/test_ae_codimension_interface.py) · [Timing reports](../benchmarks/map-germ-timings.md)
 
 ## Filtered jets
 
@@ -51,7 +51,114 @@ it can delay or prevent a certificate but never changes a reported value.
 After a screen finds a tail from $d$, the next jet degree is $d+k-1$, the
 first that can certify. Otherwise the degree grows by a quarter. Screens have
 their own work allowance. When it runs out, the result is a lower bound from
-the last exact jets. [Screen and exact check](ae_codimension.cpp#L528)
+the last exact jets. [Screen and exact check](ae_codimension.cpp)
+
+### Module standard bases in a finite jet
+
+Only the **source** part $df\,R^n$ of the extended tangent space is closed
+under arbitrary source multiplication. Atlas computes its standard basis in
+$(R/\mathfrak m^{D+1})^p$ over the rationals or the screening field.
+The first term has least total degree, with ties broken by monomial and then
+component. A surviving monomial shift preserves this order. A shift that kills
+the first term kills the whole row.
+
+For each normalized head the [module implementation](jet_module.hpp) records
+a generator and a multiplier for every as yet uncovered multiple. It builds
+the corresponding row only when reduction needs it. Two heads can cancel only
+in the same component. In that case the algorithm reduces their difference
+at the least common multiple, processing each new head in turn. Every other
+overlap is a shift of one of these pairs. If the overlap lies beyond $D$,
+both rows vanish. Otherwise a resolved pair expresses the cancellation using
+strictly later terms. Repeating this argument terminates in the finite order,
+so the marked columns are exactly the leading columns of the whole module.
+See [Greuel and Pfister, §2.3](https://link.springer.com/book/10.1007/978-3-540-73542-7)
+for the module criterion. If the pair computation exceeds its work allowance,
+Atlas discards the partial basis and retries by successive source multiplication.
+
+The target span still uses only products of the $f_j$. A product with
+$b_j\operatorname{ord}(f_j)>D$ vanishes. For small exponent ranges this gives
+a mixed-radix index for the visited products. Larger ranges use a sparse set.
+For a curve with minimum order $m>1$, $(f)=(t^m)$ gives a contact bound
+immediately. When $p>1$ the degree $m-1$ layer has at most one derivative
+direction and no nonconstant target terms. A full tail of length $m$ therefore
+requires $D\ge 2m-1$. Atlas can skip early checkpoints without changing the
+finite-length test.
+
+### Proving infinity on a line
+
+Restriction to a nonzero rational line $x=tv$ maps $R$ onto $\mathbb Q[[t]]$.
+Suppose all nonzero powers occurring in the restricted $f_j$ have a common
+divisor $d>1$. Set $u=t^d$ and $S=\mathbb Q[[u]]$. The restricted target
+fields lie in $S^p$. Enlarging them to all of $S^p$ and removing residue
+zero gives a quotient of $N$ presented over $S$ by the columns
+
+$$
+t^a(\partial_i f)(tv),\qquad 0\le a<d,\quad 1\le i\le n,
+$$
+
+projected onto residues $1,\ldots,d-1$ in each component. This follows from
+the free basis $1,t,\ldots,t^{d-1}$ of $\mathbb Q[[t]]$ over $S$.
+If the restriction is zero any $d>1$ works. Rank below $p(d-1)$ over
+$\mathbb Q(u)$ leaves positive free rank in the quotient and proves
+$\dim_{\mathbb Q}N=\infty$.
+
+The [restriction test](ae_line.cpp) uses the complete input polynomials.
+The sum $h$ of the largest degrees in each matrix row bounds the degree of
+every maximal row minor. Rank deficiency at $h+1$ distinct rational points
+proves that all these minors vanish identically. A rank drop at an isolated
+point is insufficient. The search tries coordinate lines and, in two
+variables, selected rational directions including zeros of homogeneous parts.
+Failure to find a line, excessive work or a full-rank specialization leaves
+the other certificates available.
+
+For $f=(x^2+y^3,y^3+x^4,x^4y+xy^4+y^6)$, restrict to $y=0$. The functional
+$v_2-2x^2v_1$ kills both derivative columns and sends all target fields to
+even series. Its odd part therefore maps $N$ onto $x\mathbb Q[[x^2]]$.
+An independent [Singular calculation](../benchmarks/ae_mixed_module.sing)
+checks infinite length using the full module over $\mathbb Q[[x^2,y^3]]$.
+
+### Reusing a jet and bounding the exact rank
+
+Write $c_j$ for the rational jet length through degree $j$, with $c_{-1}=0$.
+An earlier exact computation with first full layer $e$ has already proved
+$c_{e-1}$, even if its own degree was larger. If this equals the modular
+upper bound at $D$ and $e+k\le D+1$, monotonicity forces every intervening
+length to agree. No rank calculation at the new prefix is needed.
+
+The screens can also reuse rows. If $D-D'=r\operatorname{ord}(g)$ for a
+component $g$, multiplication by $g^r$ kills the ambiguity of an old jet
+through $D'$. It carries the old target span modulo $df$ to the span of
+all current products containing at least $r$ copies of $g$. This subspace
+is stable under all target multipliers. The sparse algorithm reduces its
+rows against the current Jacobian and extends only the remaining products.
+It retains the original column numbering and requires no dense dual.
+
+For a new exact prefix, let $d_j=\operatorname{ord}(f_j)$ on nonzero
+components. With $E$ the ordinary Euler vector field, the defect
+$u=E(f)-(d_j f_j)_j$ represents $-(d_j f_j)_j$ modulo $df$. In one slot
+$s$, replace all $f^b f_s e_s$ by $f^b u$. The other slots remain unrestricted,
+so this operation preserves the span in both directions. The defect starts
+strictly later in every nonzero slot.
+
+Bound the list by counting monomials of weighted order at most the cutoff
+using the $d_j$. Generate one sorted path per monomial, pruning only zero
+Jacobian remainders. After clearing denominators the solver eliminates
+higher-order rows first, cancelling common integer factors. If $r$ pivots
+and $s$ unexamined rows remain, the final rank is at most $r+s$. Reaching
+the modular rank bound this way suffices. Exceeding any list, storage,
+coefficient or work limit discards the attempt. The original online closure
+then has its full remaining allowance.
+
+### Target-adic certificate
+
+For a proved contact order $k$, iterating the contact inclusion gives
+$\mathfrak m^{kt}M\subset I^tM$. Through degree $kt-1$ add all $f^b e_j$
+with $|b|=t$ and their **source** multiples to the Jacobian before taking
+the ordinary target span. The result is exactly $a_t=\dim N/(y)^t N$.
+After the source-jet search exhausts its allowance the solver can compare
+this rational length with a modular upper bound on $a_{t+1}$. Equality
+forces $(y)^t N=(y)^{t+1}N$. Nakayama gives $(y)^t N=0$. One equal pair
+of ordinary source-jet lengths would give no such conclusion.
 
 ## Weighted tangent ranks
 
@@ -62,32 +169,49 @@ tangent rows are $x^a\partial_i f$ with $|a|_w=q+w_i$. The target rows are
 $f^b e_j$ with $|b|_d=q+d_j$. These span the full extended tangent space in
 that weight. The matrix corank over $\mathbb Q$ is therefore $\dim N_q$.
 Clearing denominators by an invertible target scaling makes the rows integral.
-Maximal rank modulo one prime proves maximal rational rank. Every other rank
-is computed exactly over the integers.
+Maximal rank modulo one prime proves maximal rational rank. A positive
+modular corank alone does not determine the rational corank.
 
 Euler's identity $\sum_i w_i x_i\partial_i f=(d_j f_j)_j$ removes redundant
 rows. Fix a target position $s$. For each target monomial $f^b$ of weight
 $q$, the row $f^b f_s e_s$ is a linear combination of source Jacobian rows
 and rows in the other target positions, since $d_s$ is nonzero.
 
-When one target component is a nonzero multiple of a monomial $g=x^a$, let
-$h$ be its weight. Multiplication by $g$ embeds the ambient space at weight
-$q-h$ into the space at weight $q$, and carries tangent relations to tangent
-relations. Each column retains its component and its monomial with all
-powers of $g$ divided out. At fixed weight this labels columns uniquely.
-The new columns are exactly the monomials not divisible by $g$. The only
-new relations needed are derivatives with multipliers not divisible by $g$
-and target rows omitting the selected target variable. Euler's identity
-still removes rows in a different target position.
+Choose a nonzero component $g$ of weight $h$ with leading monomial $m$.
+Normalize it to be monic in the coefficient field. Division by $g$ gives
+$R_t=gR_{t-h}\oplus\langle x^a:|a|_w=t,\ m\nmid x^a\rangle$.
+At fixed weight the column $g^r x^a$ is uniquely labelled by $a$. The
+power $r$ is implicit. Division rewrites $m$ as $g-(g-m)$ using strictly
+smaller monomials, and memoizes the expansion. In each residue modulo $h$
+the new relations need only the source multipliers outside $(m)$ and the
+target products omitting the chosen variable. Euler elimination uses a
+different target slot. Only the ambient embedding needs to be injective.
 
-For each residue modulo $h$, the kernel keeps a basis for the annihilator
-of the preceding tangent space. Inherited vector fields are evaluated on
-this basis. The new monomials contribute independent coordinates. Computing
-the right nullspace of the new relations on these two sets of coordinates
-therefore gives the exact dual of the current normal space. A full-column-rank
-modular image certifies a zero piece directly. In every other case the kernel
-computes an integral nullspace spanning the rational kernel and carries it
-forward in the original monomial coordinates. A homogeneous component
+For the modular pass the old dual and the fresh coordinates form the
+columns of the next relation matrix. Let $C_q$ be the original number of
+columns and $T_q$ the original number of rows after Euler elimination.
+If the resulting modular corank equals $\max(0,C_q-T_q)$ the rational
+corank is proved. The size of an inherited modular dual cannot replace
+this original row count. At exceptional weights the solver can reconstruct
+a reduced dual on the original monomials by CRT. Its integer columns must
+reduce to nonzero scalings of the independent modular columns and annihilate
+every original Jacobian and target generator over $\mathbb Q$. Incompatible
+primes or unsuccessful reconstruction give no answer.
+
+When $p=n+1$, another exact check uses the signed maximal minors $\Delta_j$
+of $df$. All must vanish at zero and their joint gcd must be a nonzero
+constant. The determinantal height bound then gives grade two. By
+[Hilbert–Burch](https://www.math.ens.psl.eu/~benoist/refs/Eisenbud.pdf#page=501),
+the Jacobian cokernel identifies with $J=(\Delta_j)$ by the signed-minor
+map. Its weight-$q$ dimension is $C_q-\sum_i H_R(q+w_i)$. Compute the rank
+of the scalar products $\Delta_j f^b$ in degree $q+\sum_jd_j-\sum_iw_i$
+and subtract it from this dimension. The scalar projection carries the
+dual in the whole polynomial ring and accounts for $R/J$ at the requested
+weights. This argument uses the grading throughout.
+
+The integral monomial projection and full matrices remain independent
+fallbacks. Narrow boundaries can use the integral projection first.
+A homogeneous component
 $c x_i+H$ with $H$ independent of $x_i$ can supply a monomial after the
 bounded source substitution $x_i\mapsto x_i-H/c$. This automorphism preserves
 the grading and the contact certificate. Before exact elimination, the kernel
@@ -163,27 +287,61 @@ calculation reuses these products across rows and weights. It reduces entries
 as pivots are encountered and skips the zero suffix of each pivot row.
 A full-rank minor modulo the prime certifies full rank over $\mathbb Q$,
 so modular ranks alone prove the zero pieces of the tail below. Atlas
-looks for that tail first, modulo 65521. The search ends at weight
-$abc+\max(a,b)$ or when a piece exceeds the matrix bound. If no tail has
-been proved by then, the pieces left unproved are ranked again modulo 65519,
-since one prime can lower the ranks of every piece of a map. Once a tail is
-proved, Atlas constructs the integer matrix of each piece still unproved,
-in order of weight, and computes its exact rank with the surviving columns
-in their original order, stopping at the first tail proved over
-$\mathbb Q$. An unlucky prime can only postpone the modular proof. Maps of
-infinite codimension therefore never reach the exact ranks in this
-calculation, and graph elimination decides their codimension.
+first tries a high window ending at $abc+\max(a,b)-a-b-c-2$, an estimate
+that has no role in the proof. Every weight in it must be proved zero.
+An unsuccessful probe leaves the scan through $abc+\max(a,b)$ available.
+The solver tries 65521 and can retry unproved ranks with 65519. A search
+limit or a modular rank drop cannot prove infinite dimension.
 
 The remaining quotient $N$ is generated over $S$ by the residue monomials in
 each position. Their maximum weight is $W=a+b-2-\min(a,b,c)$. For $w>W$,
 $N_w=x^aN_{w-a}+y^bN_{w-b}$. Consequently $\max(a,b)$ consecutive zero
 pieces ending at or above $W$ prove that every higher piece vanishes. The
-reported dimension is the sum through this certified tail, and
-`last_weight` records the last weight computed. The positive grading gives
+reported dimension follows from the surface formula below, with the exact
+sum through a proved tail available as a fallback. The field `last_weight`
+records the end of the proved window. The positive grading gives
 the same finite dimension for the completed germ at the origin. Three
 powers of distinct rational linear forms can also be put into the coordinate
 projection by a linear source change and independent target rescalings.
 [Native rank computation](ae_graded_surface.cpp) · [Independent rational reference](../tests/test_ae_coprime_reference.py)
+
+### Support over a finite projection
+
+For a positively graded binary map, the [projection solver](ae_projection.cpp)
+tries parameter pairs $g_a,g_b$ of degrees $d_a,d_b$. It echelonizes their
+monomial multiples with a transformation block. If all layers in a window
+of length $\max(w_1,w_2)$ above $d_a+d_b-w_1-w_2$ vanish in the closed
+fibre, every later one vanishes by induction. The pair is a regular
+sequence. The standard monomials lift to a free basis over
+$S=\mathbb Q[g_a,g_b]$ of rank $d_a d_b/(w_1w_2)$, also checked directly.
+The recorded reductions express all products in that basis. The solver
+can also use the resulting contact bound for a weighted tail test.
+
+The presentation over $S$ takes the Jacobian on the free basis and the
+powers of the remaining components in each position. Cayley–Hamilton
+bounds each extra exponent by the free rank minus one. On each chart
+$g_a=1$ or $g_b=1$ the entries belong to $\mathbb Q[t]$. Euclidean row
+operations test surjectivity over that ring. A nonunit pivot ideal gives a
+geometric point of support away from the origin. Its weighted orbit proves
+infinite length. Every nonzero orbit meets a chart, so surjectivity on
+both proves finite length. Resource limits leave graph elimination available.
+
+### Length of a finite weighted surface germ
+
+Only after a proof of finiteness for $n=2,p=3$, use Mond's equality and
+[the dimension-two image Milnor formula](https://arxiv.org/pdf/1810.09002#page=9).
+Extending the rational coefficients to $\mathbb C$ preserves the finite
+ranks. Set $s=w_1+w_2$, $P=w_1w_2$, $u=d_1d_2d_3/P$,
+$c_1=\sum d_i-s$ and $c_2=\sum_{i<j}d_id_j-sc_1-P$. Then
+
+$$
+\dim N=\frac{3s(c_1-u)+u^2-c_1^2-c_2}{6P}.
+$$
+
+The evaluation is rational and must yield a nonnegative integer. The two
+maps $(x^2,y^4,(x+y)^3)$ and $(x^2,y^4,(x+y)^3+2xy^2)$ illustrate the
+need for a separate certificate. The first has infinite length and the
+second has length 69.
 
 ## Multiplicity-two maps into a hypersurface
 

@@ -175,6 +175,35 @@ slong rref(fmpz_mat_t R, fmpz_t den, const fmpz_mat_t A) {
     return fmpz_mat_rref(R, den, A);
 }
 
+slong nullspace(fmpz_mat_t kernel, const fmpz_mat_t A) {
+    const slong n = A->c;
+    if (kernel->r != n || kernel->c != n)
+        throw std::invalid_argument("A nullspace needs a square output with the input column count.");
+    Echelon reduced(A->r,n);
+    const auto rank = rref(reduced.numerators,reduced.den,A);
+    fmpz_mat_zero(kernel);
+    if (!rank) {
+        fmpz_mat_one(kernel);
+        return n;
+    }
+    // Each free coordinate is set to the common denominator in turn.
+    // The corresponding pivot coordinates are the negated RREF column.
+    std::vector<slong> pivots;
+    slong count = 0;
+    for (slong j = 0; j < n; ++j) {
+        const slong i = pivots.size();
+        if (i < rank && !fmpz_is_zero(fmpz_mat_entry(reduced.numerators,i,j))) {
+            pivots.push_back(j);
+            continue;
+        }
+        fmpz_set(fmpz_mat_entry(kernel,j,count),reduced.den);
+        for (slong k = 0; k < i; ++k)
+            fmpz_neg(fmpz_mat_entry(kernel,pivots[k],count),fmpz_mat_entry(reduced.numerators,k,j));
+        ++count;
+    }
+    return count;
+}
+
 slong rank(const fmpz_mat_t A) {
     if (offered(A)) {
         Echelon e(0, fmpz_mat_ncols(A));

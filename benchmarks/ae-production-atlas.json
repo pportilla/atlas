@@ -1,0 +1,2018 @@
+{
+  "utc": "2026-12-09T15:31:33.724224+00:00",
+  "cpu": 0,
+  "trials": 5,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {
+    "baseline": {
+      "bench_ae_codimension": "73d4e5d4a82f04aca8931a028292bb20f4e839a258407b2f5c39786587553ba1",
+      "libgroebner.so": "c782f14101bef60b554521971052f4eb71923c6c8da6cb9109ef6699fc986b7b",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    },
+    "production": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "7e1f2ca68f05c6dd9f97dce05e0183145d02a2ffbdb18b455ac5906eb40d8281",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    }
+  },
+  "singular_version": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "conditions": "One warm-up, then alternating builds. Kernel excludes parsing. CLI includes startup and JSON. CPU, QQ, origin. Each call limited to 30 seconds.",
+  "cases": {
+    "m78": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^5+(x+y)^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          6.973789,
+          6.906713,
+          6.927061,
+          6.857549,
+          6.924857
+        ],
+        "production": [
+          5.365122,
+          5.397042,
+          5.400378,
+          5.357377,
+          5.378577
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          11.204549,
+          10.959145,
+          10.943676,
+          10.885336,
+          10.88775
+        ],
+        "production": [
+          9.589889,
+          9.588196,
+          9.250659,
+          9.338174,
+          9.329127
+        ]
+      }
+    },
+    "m158": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^9"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 35,
+          "method": "extended_tangent_jets",
+          "value": "158"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 35,
+          "method": "extended_tangent_jets",
+          "value": "158"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          62.321167,
+          62.334281,
+          41.265665,
+          41.170887,
+          41.505458
+        ],
+        "production": [
+          42.765939,
+          42.705725,
+          28.463099,
+          28.426009,
+          28.423875
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          66.455965,
+          47.953655,
+          44.543876,
+          44.868409,
+          45.054841
+        ],
+        "production": [
+          47.301484,
+          46.975187,
+          32.03265,
+          31.555599,
+          31.643154
+        ]
+      }
+    },
+    "m164": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^7+(x+y)^10"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 35,
+          "method": "extended_tangent_jets",
+          "value": "164"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 35,
+          "method": "extended_tangent_jets",
+          "value": "164"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          29.02504,
+          29.106053,
+          29.136691,
+          29.062241,
+          29.090965
+        ],
+        "production": [
+          19.843392,
+          19.819788,
+          19.902884,
+          19.847209,
+          20.145974
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          32.271782,
+          32.513258,
+          32.280669,
+          32.194586,
+          33.33556
+        ],
+        "production": [
+          22.986016,
+          23.085985,
+          22.910574,
+          22.949898,
+          23.142923
+        ]
+      }
+    },
+    "m234": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^5",
+        "(x+y)^5+(x+y)^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 5,
+          "finite": true,
+          "jet_degree": 41,
+          "method": "extended_tangent_jets",
+          "value": "234"
+        },
+        "baseline": {
+          "contact_order": 5,
+          "finite": true,
+          "jet_degree": 41,
+          "method": "extended_tangent_jets",
+          "value": "234"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          105.470679,
+          106.062958,
+          105.071115,
+          105.13745,
+          104.917555
+        ],
+        "production": [
+          84.654079,
+          84.363551,
+          83.942866,
+          84.44267,
+          84.928457
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          109.34183,
+          109.218798,
+          108.549724,
+          108.47862,
+          109.476484
+        ],
+        "production": [
+          88.766776,
+          87.770935,
+          88.176842,
+          88.222207,
+          88.790802
+        ]
+      }
+    },
+    "m445": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^5",
+        "(x+y)^7+(x+y)^10"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 6,
+          "finite": true,
+          "jet_degree": 59,
+          "method": "extended_tangent_jets",
+          "value": "445"
+        },
+        "baseline": {
+          "contact_order": 6,
+          "finite": true,
+          "jet_degree": 59,
+          "method": "extended_tangent_jets",
+          "value": "445"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          516.013392,
+          515.919946,
+          516.580072,
+          518.991196,
+          517.254335
+        ],
+        "production": [
+          163.549114,
+          162.019585,
+          162.361892,
+          162.231536,
+          164.793363
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          521.674683,
+          522.757668,
+          522.052597,
+          521.37123,
+          523.270537
+        ],
+        "production": [
+          167.235555,
+          165.826064,
+          167.355892,
+          167.623297,
+          166.592561
+        ]
+      }
+    },
+    "m402": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^11+(x+y)^13"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 62,
+          "method": "extended_tangent_jets",
+          "value": "402"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 62,
+          "method": "extended_tangent_jets",
+          "value": "402"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          2130.012925,
+          2221.14576,
+          2238.527823,
+          2271.690638,
+          2137.425122
+        ],
+        "production": [
+          255.366761,
+          257.381685,
+          268.174577,
+          264.873363,
+          249.35045
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          2163.674571,
+          2224.469566,
+          2298.0106,
+          2146.262431,
+          2157.749873
+        ],
+        "production": [
+          262.638623,
+          258.98875,
+          265.834117,
+          274.740205,
+          253.654548
+        ]
+      }
+    },
+    "trans78": {
+      "input": [
+        "x,y",
+        "(x+2*y^2)^2",
+        "y^3",
+        "(x+2*y^2+y)^5+(x+2*y^2+y)^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          17.301772,
+          17.379109,
+          17.228775,
+          17.292094,
+          17.292725
+        ],
+        "production": [
+          13.766516,
+          13.713306,
+          13.690333,
+          13.740778,
+          13.709168
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          20.662569,
+          20.459796,
+          20.385055,
+          20.407878,
+          20.367662
+        ],
+        "production": [
+          17.674477,
+          16.851733,
+          16.808421,
+          16.767534,
+          17.347299
+        ]
+      }
+    },
+    "targ78": {
+      "input": [
+        "x,y",
+        "(x+y)^5+(x+y)^7+x^4",
+        "x^2",
+        "y^3"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          7.214073,
+          7.160612,
+          7.193244,
+          7.409782,
+          7.221397
+        ],
+        "production": [
+          5.241889,
+          5.164763,
+          5.268519,
+          5.313564,
+          5.208566
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          10.845881,
+          10.264112,
+          10.380122,
+          10.938246,
+          10.479008
+        ],
+        "production": [
+          8.317156,
+          8.231213,
+          8.386456,
+          8.904135,
+          8.417917
+        ]
+      }
+    },
+    "targB3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2-x*y",
+        "y^3+y^2*z+y*z^2-z^3+x^2"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 10,
+          "method": "extended_tangent_jets",
+          "value": "33"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 10,
+          "method": "extended_tangent_jets",
+          "value": "33"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          28.031915,
+          28.027957,
+          28.040571,
+          27.836045,
+          27.908873
+        ],
+        "production": [
+          23.867561,
+          23.924548,
+          24.132061,
+          23.90411,
+          23.867391
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          31.03719,
+          31.747211,
+          31.122131,
+          31.649506,
+          31.035406
+        ],
+        "production": [
+          27.064478,
+          27.006308,
+          27.299753,
+          26.962535,
+          27.189174
+        ]
+      }
+    },
+    "dense": {
+      "input": [
+        "x,y",
+        "(x+y+x*y+y^2)",
+        "(x+y+x*y+y^2)*(y+y^2)+(y+y^2)^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 6,
+          "finite": true,
+          "jet_degree": 32,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        },
+        "baseline": {
+          "contact_order": 6,
+          "finite": true,
+          "jet_degree": 32,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          1.722573,
+          1.733594,
+          1.730538,
+          1.722163,
+          1.723415
+        ],
+        "production": [
+          1.787846,
+          1.763139,
+          1.772377,
+          1.814216,
+          1.77413
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.752474,
+          4.781309,
+          5.833937,
+          4.759448,
+          4.769066
+        ],
+        "production": [
+          4.751533,
+          4.759107,
+          4.750371,
+          4.784285,
+          4.742526
+        ]
+      }
+    },
+    "W18": {
+      "input": [
+        "t",
+        "t^4",
+        "t^7+t^9"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 10,
+          "method": "extended_tangent_jets",
+          "value": "7"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 16,
+          "method": "extended_tangent_jets",
+          "value": "7"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.083347,
+          0.083898,
+          0.081013,
+          0.084089,
+          0.082405
+        ],
+        "production": [
+          0.082405,
+          0.078288,
+          0.07976,
+          0.074711,
+          0.080873
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          2.98668,
+          3.020083,
+          3.022507,
+          3.65908,
+          3.038067
+        ],
+        "production": [
+          3.675701,
+          2.956443,
+          3.641617,
+          2.974346,
+          2.997891
+        ]
+      }
+    },
+    "B7": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          466.357122,
+          466.074338,
+          464.745739,
+          465.813406,
+          464.182606
+        ],
+        "production": [
+          251.136082,
+          255.59937,
+          249.922199,
+          250.402727,
+          249.3828
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          471.458235,
+          470.777339,
+          474.628101,
+          475.281154,
+          471.176453
+        ],
+        "production": [
+          253.873191,
+          255.061385,
+          254.31254,
+          254.855645,
+          254.208043
+        ]
+      }
+    },
+    "A4": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^4+x*z+x^6*y",
+        "y*z",
+        "z^2+y^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "last_weight": 62,
+          "method": "weighted_tangent_ranks",
+          "value": "844"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "last_weight": 62,
+          "method": "weighted_tangent_ranks",
+          "value": "844"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          16.82405,
+          16.747766,
+          16.816035,
+          17.000995,
+          16.725815
+        ],
+        "production": [
+          15.385594,
+          15.369885,
+          15.380454,
+          15.601782,
+          15.932828
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          20.15487,
+          20.67401,
+          20.517946,
+          20.14961,
+          20.635778
+        ],
+        "production": [
+          18.68769,
+          18.627226,
+          19.759374,
+          18.839907,
+          19.217129
+        ]
+      }
+    },
+    "s115": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(x+y)^5"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "last_weight": 21,
+          "method": "graded_tangent_ranks",
+          "value": "115"
+        },
+        "baseline": {
+          "finite": true,
+          "last_weight": 21,
+          "method": "graded_tangent_ranks",
+          "value": "115"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.146837,
+          0.142619,
+          0.14271,
+          0.139143,
+          0.137019
+        ],
+        "production": [
+          0.12203,
+          0.112052,
+          0.117381,
+          0.114676,
+          0.130306
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          3.19316,
+          3.194853,
+          3.123338,
+          3.116655,
+          3.091709
+        ],
+        "production": [
+          3.136764,
+          3.10346,
+          3.075277,
+          3.073133,
+          3.051993
+        ]
+      }
+    },
+    "mixed1": {
+      "input": [
+        "x,y",
+        "x^2+x*y+y^3",
+        "y^3+x^4",
+        "x^5+2*x*y^4+y^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 24,
+          "method": "extended_tangent_jets",
+          "value": "77"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 24,
+          "method": "extended_tangent_jets",
+          "value": "77"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          48.858143,
+          48.983569,
+          48.880084,
+          48.975675,
+          49.144724
+        ],
+        "production": [
+          41.408114,
+          41.450775,
+          41.366987,
+          41.616178,
+          41.180375
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          52.435919,
+          52.156681,
+          52.309159,
+          52.320582,
+          52.811689
+        ],
+        "production": [
+          44.950965,
+          44.997593,
+          45.445819,
+          44.574224,
+          44.608238
+        ]
+      }
+    },
+    "mixed2": {
+      "input": [
+        "x,y",
+        "x^2+y^3",
+        "y^3+x^4",
+        "x^4*y+x*y^4+y^6"
+      ],
+      "records": {
+        "production": {
+          "finite": null,
+          "jet_degree": 32,
+          "lower_bound": 175,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        },
+        "baseline": {
+          "finite": null,
+          "jet_degree": 32,
+          "lower_bound": 175,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          3275.649068,
+          3256.288007,
+          3279.882472,
+          3300.503302,
+          3272.464013
+        ],
+        "production": [
+          3334.720157,
+          3319.612408,
+          3549.376641,
+          3522.896626,
+          3330.494447
+        ]
+      },
+      "cli_ms": {
+        "baseline": [],
+        "production": []
+      }
+    },
+    "mixed3": {
+      "input": [
+        "x,y",
+        "x^2+y^3",
+        "x*y+y^3",
+        "x^2*y+2*y^5+x^3*y"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 17,
+          "method": "extended_tangent_jets",
+          "value": "22"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 17,
+          "method": "extended_tangent_jets",
+          "value": "22"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          68.830288,
+          68.939304,
+          68.805751,
+          68.721893,
+          68.961576
+        ],
+        "production": [
+          65.612091,
+          65.217406,
+          65.567416,
+          65.634724,
+          65.160078
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          71.897721,
+          72.58052,
+          72.083382,
+          72.776661,
+          72.202817
+        ],
+        "production": [
+          69.081623,
+          69.098544,
+          69.592117,
+          68.78349,
+          69.126477
+        ]
+      }
+    },
+    "mixed4": {
+      "input": [
+        "x,y",
+        "x^2+y^3",
+        "y^2+x^3",
+        "x^3+x*y^2+x^2*y-y^3+x^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 8,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 8,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.409604,
+          0.403401,
+          0.415073,
+          0.427568,
+          0.398593
+        ],
+        "production": [
+          0.415805,
+          0.422037,
+          0.442976,
+          0.403893,
+          0.429901
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          3.515488,
+          4.105372,
+          3.410631,
+          3.370935,
+          4.06185
+        ],
+        "production": [
+          3.467578,
+          3.392877,
+          4.094081,
+          3.397025,
+          3.401934
+        ]
+      }
+    },
+    "mixed5": {
+      "input": [
+        "x,y",
+        "x^2+2*x*y+4*y^2",
+        "y^3+x^3",
+        "x^5+2*y^5+x*y^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 21,
+          "method": "extended_tangent_jets",
+          "value": "73"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 21,
+          "method": "extended_tangent_jets",
+          "value": "73"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          8.39893,
+          8.40938,
+          8.427524,
+          8.432384,
+          8.432554
+        ],
+        "production": [
+          3.381807,
+          3.301244,
+          3.322404,
+          3.315301,
+          3.328635
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          11.53899,
+          11.487222,
+          11.435455,
+          11.525685,
+          12.090391
+        ],
+        "production": [
+          6.419702,
+          6.324543,
+          6.922413,
+          6.938763,
+          6.344982
+        ]
+      }
+    },
+    "plane1": {
+      "input": [
+        "x,y",
+        "x^3+x*y+y^6",
+        "x^2+y^4+x*y^2+y^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 16,
+          "method": "extended_tangent_jets",
+          "value": "8"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 16,
+          "method": "extended_tangent_jets",
+          "value": "8"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.400306,
+          0.421396,
+          0.40266,
+          0.421005,
+          0.421897
+        ],
+        "production": [
+          0.450911,
+          0.450882,
+          0.420614,
+          0.410054,
+          0.412349
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.019611,
+          3.414558,
+          3.37841,
+          3.420048,
+          4.081908
+        ],
+        "production": [
+          3.349505,
+          3.323716,
+          4.041843,
+          3.359565,
+          3.383609
+        ]
+      }
+    },
+    "plane2": {
+      "input": [
+        "x,y",
+        "x^3+x*y+y^5",
+        "y^3+2*x*y+x^4"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 10,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 16,
+          "method": "extended_tangent_jets",
+          "value": "10"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          3.218598,
+          3.253554,
+          3.236261,
+          3.265316,
+          3.266649
+        ],
+        "production": [
+          0.538066,
+          0.530512,
+          0.546101,
+          0.542614,
+          0.55067
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          6.270872,
+          6.291991,
+          6.295418,
+          6.253048,
+          6.267946
+        ],
+        "production": [
+          3.508085,
+          3.485792,
+          4.17259,
+          3.502294,
+          4.186246
+        ]
+      }
+    },
+    "plane3": {
+      "input": [
+        "x,y",
+        "x",
+        "x*y+y^9+x^2*y^3+y^10"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 8,
+          "finite": true,
+          "jet_degree": 32,
+          "method": "extended_tangent_jets",
+          "value": "12"
+        },
+        "baseline": {
+          "contact_order": 8,
+          "finite": true,
+          "jet_degree": 32,
+          "method": "extended_tangent_jets",
+          "value": "12"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.755206,
+          0.81519,
+          0.76789,
+          0.784822,
+          0.747952
+        ],
+        "production": [
+          0.934294,
+          0.937981,
+          0.946848,
+          0.938502,
+          0.952709
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          3.825013,
+          3.795147,
+          3.810626,
+          3.791129,
+          3.800177
+        ],
+        "production": [
+          4.016434,
+          3.938167,
+          3.960379,
+          3.904794,
+          3.893423
+        ]
+      }
+    },
+    "curve1": {
+      "input": [
+        "t",
+        "t^7+t^8",
+        "t^11+2*t^13",
+        "t^15+t^17"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 7,
+          "finite": true,
+          "jet_degree": 34,
+          "method": "extended_tangent_jets",
+          "value": "33"
+        },
+        "baseline": {
+          "contact_order": 7,
+          "finite": true,
+          "jet_degree": 34,
+          "method": "extended_tangent_jets",
+          "value": "33"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.385778,
+          0.375159,
+          0.376251,
+          0.37106,
+          0.381119
+        ],
+        "production": [
+          0.373385,
+          0.387131,
+          0.395728,
+          0.409844,
+          0.400626
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.083261,
+          3.37864,
+          4.085846,
+          3.398368,
+          3.509778
+        ],
+        "production": [
+          3.379842,
+          3.340989,
+          3.319799,
+          3.280855,
+          4.046772
+        ]
+      }
+    },
+    "curve2": {
+      "input": [
+        "t",
+        "t^7+t^8",
+        "t^10+t^11+t^13"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 7,
+          "finite": true,
+          "jet_degree": 33,
+          "method": "extended_tangent_jets",
+          "value": "18"
+        },
+        "baseline": {
+          "contact_order": 7,
+          "finite": true,
+          "jet_degree": 33,
+          "method": "extended_tangent_jets",
+          "value": "18"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.269599,
+          0.273035,
+          0.26462,
+          0.272875,
+          0.264449
+        ],
+        "production": [
+          0.269609,
+          0.26457,
+          0.272816,
+          0.268597,
+          0.273125
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          3.27252,
+          3.924391,
+          3.733291,
+          3.913351,
+          3.938237
+        ],
+        "production": [
+          3.21992,
+          3.900786,
+          3.226342,
+          3.246571,
+          3.757717
+        ]
+      }
+    },
+    "p4": {
+      "input": [
+        "x,y",
+        "x^3+x*y^2",
+        "y^3+x^4",
+        "x^2*y+y^4",
+        "x*y^2+y^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 14,
+          "method": "extended_tangent_jets",
+          "value": "65"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 14,
+          "method": "extended_tangent_jets",
+          "value": "65"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          5.316991,
+          5.429213,
+          5.296432,
+          5.392523,
+          5.533871
+        ],
+        "production": [
+          4.566183,
+          4.503103,
+          4.502963,
+          4.506991,
+          4.571482
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          8.526201,
+          8.523125,
+          8.380997,
+          8.449886,
+          9.401774
+        ],
+        "production": [
+          8.273954,
+          7.52452,
+          7.552412,
+          7.541361,
+          7.739315
+        ]
+      }
+    },
+    "p4b": {
+      "input": [
+        "x,y",
+        "x^3+x*y^2",
+        "y^3+x^4",
+        "x^2*y+y^5",
+        "x*y^2+2*y^5+x^6"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 14,
+          "method": "extended_tangent_jets",
+          "value": "77"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "jet_degree": 14,
+          "method": "extended_tangent_jets",
+          "value": "77"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          5.804711,
+          6.142359,
+          6.007013,
+          6.051097,
+          6.105098
+        ],
+        "production": [
+          5.347989,
+          5.256196,
+          5.446946,
+          5.564789,
+          5.38545
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          8.904586,
+          9.485863,
+          9.601752,
+          10.537088,
+          9.703905
+        ],
+        "production": [
+          8.321665,
+          8.622843,
+          9.282208,
+          9.282629,
+          10.799634
+        ]
+      }
+    },
+    "wide": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^3",
+        "(18446744073709551629/2305843009213693967)*((x+y)^5+(x+y)^7)"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "jet_degree": 23,
+          "method": "extended_tangent_jets",
+          "value": "78"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          15.451488,
+          15.199974,
+          15.590771,
+          15.265747,
+          15.291026
+        ],
+        "production": [
+          10.587223,
+          10.601389,
+          10.621327,
+          10.390923,
+          10.653949
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          18.982957,
+          18.833275,
+          19.298764,
+          18.74071,
+          18.653665
+        ],
+        "production": [
+          13.862408,
+          14.110917,
+          14.015136,
+          14.139632,
+          14.072073
+        ]
+      }
+    },
+    "shearA2": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z+x^2*y",
+        "y*z",
+        "z^2+y^3+x^2"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 2,
+          "finite": true,
+          "jet_degree": 11,
+          "method": "extended_tangent_jets",
+          "value": "18"
+        },
+        "baseline": {
+          "contact_order": 2,
+          "finite": true,
+          "jet_degree": 11,
+          "method": "extended_tangent_jets",
+          "value": "18"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          13.318821,
+          13.395806,
+          13.335914,
+          13.158728,
+          13.057127
+        ],
+        "production": [
+          8.979957,
+          8.938109,
+          8.846666,
+          8.969908,
+          8.756345
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          16.653909,
+          17.169121,
+          16.618563,
+          16.291966,
+          16.133887
+        ],
+        "production": [
+          12.36511,
+          12.20607,
+          12.015209,
+          12.049284,
+          11.866669
+        ]
+      }
+    },
+    "more3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2-x*y",
+        "y^3+y^2*z+y*z^2-z^3+x*y*z"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 7,
+          "method": "weighted_tangent_ranks",
+          "value": "33"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 7,
+          "method": "weighted_tangent_ranks",
+          "value": "33"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          1.051776,
+          1.088906,
+          1.052638,
+          1.051476,
+          1.058368
+        ],
+        "production": [
+          0.971355,
+          1.003515,
+          0.957779,
+          0.946918,
+          0.960424
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.115632,
+          4.103349,
+          4.594857,
+          4.122014,
+          4.15734
+        ],
+        "production": [
+          4.004061,
+          3.972732,
+          4.610727,
+          3.971429,
+          3.956902
+        ]
+      }
+    },
+    "B5": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^5+y^4*z+y*z^4-z^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          23.776159,
+          23.892168,
+          23.83505,
+          24.138854,
+          23.698933
+        ],
+        "production": [
+          16.478929,
+          16.412703,
+          16.533912,
+          16.518623,
+          16.478447
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          27.079286,
+          27.131034,
+          28.070608,
+          27.246262,
+          27.253315
+        ],
+        "production": [
+          19.877727,
+          19.683481,
+          20.230764,
+          19.691806,
+          19.674382
+        ]
+      }
+    },
+    "A3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^3+x*z+x^4*y",
+        "y*z",
+        "z^2+y^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 32,
+          "method": "weighted_tangent_ranks",
+          "value": "186"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 32,
+          "method": "weighted_tangent_ranks",
+          "value": "186"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          1.582589,
+          1.533717,
+          1.549086,
+          1.530369,
+          1.528557
+        ],
+        "production": [
+          1.539146,
+          1.502827,
+          1.502658,
+          1.507818,
+          1.518457
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          5.2693,
+          4.586982,
+          5.199208,
+          4.566052,
+          4.57543
+        ],
+        "production": [
+          4.551906,
+          4.524604,
+          4.490008,
+          4.500549,
+          4.529423
+        ]
+      }
+    },
+    "projection-infinite": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^4",
+        "(x+y)^3"
+      ],
+      "records": {
+        "production": {
+          "finite": false,
+          "method": "graded_finite_projection",
+          "value": null
+        },
+        "baseline": {
+          "finite": false,
+          "method": "graded_graph",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          8.954439,
+          9.219991,
+          9.173133,
+          9.103081,
+          9.114021
+        ],
+        "production": [
+          1.78419,
+          1.727162,
+          1.791202,
+          1.730178,
+          1.765564
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          12.187374,
+          12.39702,
+          12.411218,
+          12.117803,
+          12.107563
+        ],
+        "production": [
+          4.708301,
+          4.719572,
+          4.81373,
+          4.774115,
+          4.762012
+        ]
+      }
+    },
+    "projection-finite": {
+      "input": [
+        "x,y",
+        "x^2",
+        "y^4",
+        "(x+y)^3+2*x*y^2"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "69"
+        },
+        "baseline": {
+          "finite": true,
+          "method": "graded_graph",
+          "value": "69"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          12.113335,
+          12.155684,
+          12.117904,
+          12.151888,
+          12.173148
+        ],
+        "production": [
+          0.533257,
+          0.527907,
+          0.52921,
+          0.507008,
+          0.573533
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          15.257222,
+          15.907209,
+          15.297688,
+          15.790498,
+          16.029579
+        ],
+        "production": [
+          3.53748,
+          3.515429,
+          3.545856,
+          3.552569,
+          3.706069
+        ]
+      }
+    },
+    "weighted-cusp": {
+      "input": [
+        "x,y",
+        "x^2",
+        "x*y+y^3",
+        "x^6*y+y^13"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 5,
+          "finite": true,
+          "last_weight": 68,
+          "method": "weighted_tangent_ranks",
+          "value": "433"
+        },
+        "baseline": {
+          "finite": true,
+          "method": "graded_graph",
+          "value": "433"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          308.678384,
+          297.861958,
+          307.004543,
+          308.548318,
+          307.817729
+        ],
+        "production": [
+          1.647702,
+          1.600983,
+          1.671757,
+          1.591495,
+          1.672969
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          308.578876,
+          303.754485,
+          307.417923,
+          312.537722,
+          305.156643
+        ],
+        "production": [
+          5.715604,
+          4.847263,
+          5.082779,
+          4.811877,
+          5.656171
+        ]
+      }
+    },
+    "surface-5182": {
+      "input": [
+        "x,y",
+        "x^4",
+        "y^5",
+        "(x+y)^9"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "last_weight": 165,
+          "method": "graded_tangent_ranks",
+          "value": "5182"
+        },
+        "baseline": {
+          "finite": true,
+          "last_weight": 165,
+          "method": "graded_tangent_ranks",
+          "value": "5182"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          5.668314,
+          5.635612,
+          5.597039,
+          5.65586,
+          5.6188
+        ],
+        "production": [
+          1.420793,
+          1.400995,
+          1.40312,
+          1.379284,
+          1.41919
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          8.836737,
+          8.741567,
+          8.72168,
+          8.735666,
+          8.735657
+        ],
+        "production": [
+          5.094911,
+          4.394739,
+          4.972911,
+          4.429816,
+          4.366446
+        ]
+      }
+    },
+    "surface-7090": {
+      "input": [
+        "x,y",
+        "x^3",
+        "y^7",
+        "(x+y)^10"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "last_weight": 195,
+          "method": "graded_tangent_ranks",
+          "value": "7090"
+        },
+        "baseline": {
+          "finite": true,
+          "last_weight": 195,
+          "method": "graded_tangent_ranks",
+          "value": "7090"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          9.623784,
+          9.613704,
+          9.644392,
+          9.675471,
+          9.725305
+        ],
+        "production": [
+          2.65852,
+          2.679991,
+          2.8175,
+          2.715267,
+          2.694348
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          13.167966,
+          12.565098,
+          12.612888,
+          12.545411,
+          12.564306
+        ],
+        "production": [
+          5.652454,
+          5.67183,
+          5.919599,
+          5.733597,
+          5.700174
+        ]
+      }
+    }
+  }
+}
