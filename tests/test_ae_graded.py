@@ -6,6 +6,43 @@ from tests.test_local_algebra_singular import calculate
 
 
 class AeGradedTests(unittest.TestCase):
+    def test_weighted_scalar_image_in_two_residues(self):
+        # Source weights (2,1,1) and component degrees (2,3,3,4).
+        # The previous integral dual calculation gives 799. Shifting by
+        # the first output preserves each of two independent residue classes.
+        components = ["x", "y^3+x*z", "z^3+x*y", "y^4+y*z^3+2*y^3*z-z^4"]
+        for f in (components, [components[3] + "+7*x^2", *components[:3]]):
+            with self.subTest(components=f):
+                result = calculate("ae-codimension", variables=("x", "y", "z"), components=f)
+                self.assertEqual((result["finite"], result["value"], result["last_weight"]), (True, 799, 30))
+
+    def test_weighted_scalar_image_survives_bad_specialization(self):
+        # Scale y,z by the screening prime and compensate in the three
+        # nonlinear target slots of Bhat5. At that prime the two quadrics
+        # acquire a common factor. The rational answer is unchanged.
+        result = calculate("ae-codimension", variables=("x", "y", "z"), components=[
+            "x", "65521*y^2+x*z", "65521*z^2+x*y", "y^5+y^4*z+y*z^4-z^5",
+        ])
+        self.assertEqual((result["finite"], result["value"], result["last_weight"]), (True, 252, 17))
+
+    def test_weighted_dependencies_after_target_changes(self):
+        # Reorder positions, add a homogeneous target polynomial, and
+        # introduce a rational scaling wider than a machine word.
+        result = calculate("ae-codimension", variables=("x", "y", "z"), components=[
+            "y^7+y^6*z+y*z^6-z^7+7*x^7", "z^2+x*y", "x", "18446744073709551617/13*(y^2+x*z)",
+        ])
+        self.assertEqual((result["method"], result["value"], result["contact_order"], result["last_weight"]),
+                         ("weighted_tangent_ranks", 837, 3, 27))
+
+    def test_weighted_pivot_keeps_high_powers_sparse(self):
+        # Isolating y from x+y expands the last component. Isolating x
+        # leaves that component unchanged and restores the original map.
+        result = calculate("ae-codimension", variables=("x", "y", "z"), components=[
+            "x+y", "y^2+(x+y)*z", "z^2+(x+y)*y", "y^7+y^6*z+y*z^6-z^7",
+        ])
+        self.assertEqual((result["method"], result["finite"], result["value"], result["last_weight"]),
+                         ("weighted_tangent_ranks", True, 837, 27))
+
     def test_powers_of_three_lines(self):
         # Independent finite-module lengths, including permutations with even c.
         for (a, b, c), expected in [

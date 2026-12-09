@@ -72,46 +72,62 @@ bool has_source(const Powers& e, size_t n) {
 std::optional<Basis> expose_monomial_coordinate(const Basis& map, size_t n) {
     if (std::any_of(map.begin(),map.end(),[](const auto& f) { return f.size() == 1; }))
         return std::nullopt;
+    // Several variables can be isolated from one output. Picking the
+    // first can expand a high power in another component. The number of
+    // exponent multisets bounds the terms before collecting like powers.
+    const Polynomial* best = nullptr;
+    size_t i = n, least = 3001;
     for (const auto& f : map) {
         if (f.size() < 2) continue;
-        for (const auto& [linear,c] : f) {
+        for (const auto& entry : f) {
+            const auto& linear = entry.first;
             if (total_degree(linear) != 1) continue;
-            const size_t i = std::find(linear.begin(),linear.end(),1)-linear.begin();
-            auto depends_on_i = [&](const auto& t) { return t.first != linear && t.first[i] != 0; };
-            if (std::any_of(f.begin(),f.end(),depends_on_i)) continue;
-
-            // Bound the expansion before forming any powers of x_i-h/c.
+            const size_t axis = std::find(linear.begin(),linear.end(),1)-linear.begin();
+            auto depends = [&](const auto& t) { return t.first != linear && t.first[axis] != 0; };
+            if (std::any_of(f.begin(),f.end(),depends)) continue;
             size_t work = 0;
-            for (const auto& g : map) for (const auto& [e,a] : g) {
-                mpz_class count;
-                const auto k = e[i].get_ui();  // degree was checked by the caller
-                mpz_bin_uiui(count.get_mpz_t(),k+f.size()-1,k);
-                if (count > 3000-work || mpz_sizeinbase(a.get_num_mpz_t(),2) > 512 ||
-                    mpz_sizeinbase(a.get_den_mpz_t(),2) > 512) return std::nullopt;
-                work += count.get_ui();
-            }
-            Polynomial image = f;
-            for (auto& [e,a] : image) {
-                if (e == linear) a = 1;
-                else a = -a/c;
-            }
-            std::map<mpz_class,Polynomial> powers;
-            Basis changed;
             for (const auto& g : map) {
-                // substitute eliminates its input axis. A placeholder for the
-                // new coordinate leaves the other axes in their original slots.
-                Polynomial lifted;
                 for (const auto& [e,a] : g) {
-                    Powers term = e;
-                    term.insert(term.begin()+i+1,0);
-                    lifted.emplace(std::move(term),a);
+                    if (mpz_sizeinbase(a.get_num_mpz_t(),2) > 512 ||
+                        mpz_sizeinbase(a.get_den_mpz_t(),2) > 512) return std::nullopt;
+                    const auto k = e[axis].get_ui();  // degree checked by the caller
+                    mpz_class count;
+                    mpz_bin_uiui(count.get_mpz_t(),k+f.size()-1,k);
+                    if (count >= least-work) { work = least; break; }
+                    work += count.get_ui();
                 }
-                changed.push_back(primary::substitute(lifted,i,image,n,powers));
+                if (work == least) break;
             }
-            return changed;
+            if (work < least) {
+                least = work;
+                best = &f;
+                i = axis;
+            }
         }
     }
-    return std::nullopt;
+    if (!best) return std::nullopt;
+    Powers linear(n);
+    linear[i] = 1;
+    const auto& c = best->at(linear);
+    Polynomial image = *best;
+    for (auto& [e,a] : image) {
+        if (e == linear) a = 1;
+        else a = -a/c;
+    }
+    std::map<mpz_class,Polynomial> powers;
+    Basis changed;
+    for (const auto& g : map) {
+        // substitute eliminates its input axis. A placeholder for the
+        // new coordinate leaves the other axes in their original slots.
+        Polynomial lifted;
+        for (const auto& [e,a] : g) {
+            Powers term = e;
+            term.insert(term.begin()+i+1,0);
+            lifted.emplace(std::move(term),a);
+        }
+        changed.push_back(primary::substitute(lifted,i,image,n,powers));
+    }
+    return changed;
 }
 
 // A large diagonal source scaling can inflate the minors of every weight

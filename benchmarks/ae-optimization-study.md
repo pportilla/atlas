@@ -1,6 +1,6 @@
 # Optimizing extended map-germ codimension
 
-The [latest comparison](#module-standard-bases-and-the-mixed-germ) resolves the mixed germ and revisits all six regressions from the [first production comparison](#production-results). The [algorithm notes](../native/map-germ-algorithms.md) describe the mathematical guarantees.
+The [latest weighted comparison](#weighted-ranks-on-sharland-b7) investigates Sharland B7. The [preceding module comparison](#module-standard-bases-and-the-mixed-germ) resolves the mixed germ and revisits all six regressions from the [first production comparison](#production-results). The [algorithm notes](../native/map-germ-algorithms.md) describe the mathematical guarantees.
 
 ## Original experiments
 
@@ -314,3 +314,99 @@ python3 benchmarks/ae_compare_builds.py compare "$PREVIOUS" native/build /tmp/ae
 ```
 
 The 52 AE tests passed. Of 250 distinct recorded inputs, 244 matched the previous records after timings were removed. The other six changed from a lower bound to proven infinity. They comprise the mixed germ, three coordinate changes and two further examples with common divisors three and four. An additional 54 generated inputs matched exactly. The [native module test](../native/test_jet_module.cpp) checked the pivot sets and containment of exhaustive multiples in 288 seeded examples over the rationals and the field with seven elements. The native verification and boundary checks passed. The two physical device targets stopped at their availability checks because no usable Triton device was present.
+
+## Weighted ranks on Sharland B7
+
+### Where the time went
+
+The small increase in the preceding comparison did not reproduce consistently.
+In a [15-pair repeat](ae-weighted-diagnosis.json) on CPU 4, the first production
+build took 251.180 ms and the module build took 251.299 ms (+0.05%).
+The module build won eight pairs. The weighted solver was unchanged between
+those builds. The earlier increases are consistent with timing variability.
+
+The expensive part was reproducible. For [Sharland’s example](https://arxiv.org/pdf/1202.4992#page=6)
+only [weights 17–20](#evidence-from-a-published-corank-two-example) need
+more than the modular rank and the Euler lower bound. To certify these four
+pieces, the preceding scalar solver carried an exact dual through 30 layers,
+with entries reaching 1,077 bits. In one instrumented run, solving for those
+duals took 152 ms and composing and normalizing them took another 135 ms.
+The modular quotient steps took 37 ms. These diagnostic stage times include
+instrumentation and are separate from the comparison below.
+
+The [new calculation](../native/map-germ-algorithms.md#reusing-scalar-relations-across-weights)
+checks the grade of the maximal minors over the rationals, then screens the
+scalar target products modulo a prime. When the bounds differ it reduces the
+outstanding products exactly, retaining sparse primitive polynomials. A
+proved relation eliminates all multiples of its leading target term in the
+same position. Separate residue classes retain their own pivots. A failed
+grade check or exhausted work budget leaves the previous solvers available.
+
+The [contact argument](../native/map-germ-algorithms.md#choosing-the-projection-and-certifying-the-tail)
+shortens the zero test. For B7, weights 21 and 22 prove that all later
+pieces vanish. The certified record is unchanged at dimension 837, contact
+order 3 and last weight 27. The solver also compares expansion bounds before
+isolating a coordinate. On the source shear replacing x with x+y, isolating x
+leaves the seventh powers intact.
+
+### Atlas build comparison
+
+The baseline is `e8ded9d`. Its library hash matches the production build in
+the [module comparison](ae-module-atlas.json). Each run used fresh processes,
+one discarded warm-up per build, alternating order, rational arithmetic at
+the origin and a 2 GiB address-space limit per process. The three runs used
+separate physical cores of the same Ryzen 7 6800H. Compare medians within
+each run. Kernel times exclude parsing. The JSON files also give individual
+CLI times including startup and JSON output, input expressions, records and
+binary hashes. All comparisons in this section used Atlas alone.
+
+The [36-case run](ae-weighted-atlas.json) used seven trials per build on CPU 5
+with a 30-second limit. B7 fell from **295.907 to 115.731 ms (2.56×)**, and
+its CLI median fell from 302.126 to 118.775 ms. All 36 records agreed after
+removing timings. Twenty kernel medians fell. The 16 higher medians were
+`m234`, `m402`, `targ78`, `W18`, `mixed1`, `plane1`, `plane2`, `plane3`,
+`curve1`, `curve2`, `p4`, `wide`, `shearA2`, `A3`, `projection-infinite`
+and `surface-5182`. The largest absolute increase was 1.031 ms for `m402`
+(+0.44%). The largest relative increase was 4.30% for `W18` (+0.0044 ms).
+Only `A3` used weighted tangent ranks, and its increase reversed in the
+focused run.
+
+The [weighted run](ae-weighted-focus.json) used nine trials per build on
+CPU 8 with a 30-second limit. All nine records agreed.
+
+| Input | Dimension | Previous kernel ms | New kernel ms | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| B7 | 837 | 290.873 | 114.834 | 2.53× |
+| B7-minus | 837 | 290.274 | 112.852 | 2.57× |
+| B7-target | 837 | 305.456 | 151.692 | 2.01× |
+| B5 | 252 | 18.045 | 10.499 | 1.72× |
+| B3 | 33 | 0.9456 | 0.9459 | 1.00× |
+| two-residues | 799 | 175.737 | 84.862 | 2.07× |
+| quintic | 252 | 22.356 | 12.010 | 1.86× |
+| A3 | 186 | 1.579 | 1.556 | 1.01× |
+| A4 | 844 | 16.638 | 9.492 | 1.75× |
+
+B3 rose by 0.03%. In the separate [source shear run](ae-weighted-shear.json)
+on CPU 0 the baseline exceeded 10 seconds on all three kernel trials. The
+new median was 118.711 ms with dimension 837. The shear is invertible, so
+the unsheared example supplies the expected answer. A timed-out baseline
+has no record or speed ratio, and the runner skips its CLI call.
+
+### Repeating the weighted runs
+
+Set `BASE` to the saved build directory for `e8ded9d`, including
+`libgroebner.so`, `bench_ae_codimension` and `local_algebra`. Adjust CPU
+numbers for the host.
+
+```sh
+make -C native -f groebner.mk build/bench_ae_codimension build/local_algebra test-verify
+python3 benchmarks/ae_production.py atlas --baseline "$BASE" --cpu 5 --trials 7 --output /tmp/weighted-atlas.json
+python3 benchmarks/ae_production.py atlas --baseline "$BASE" --cpu 8 --trials 9 --cases B7 B7-minus B7-target B5 B3 two-residues quintic A3 A4 --output /tmp/weighted-focus.json
+python3 benchmarks/ae_production.py atlas --baseline "$BASE" --cpu 0 --atlas-timeout 10 --trials 3 --cases B7-shear --output /tmp/weighted-shear.json
+```
+
+All 250 recorded inputs and 54 additional generated inputs gave identical
+records across the two builds after removing timings. All 54 Atlas AE tests,
+native verification and the native boundary checks passed. The physical
+device targets stopped at their availability checks because no usable
+Triton device was present.

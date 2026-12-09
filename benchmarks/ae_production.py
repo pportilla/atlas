@@ -37,6 +37,16 @@ RESOLVED = {"mixed2": {"finite": False, "value": None}}
 FOCUS = ("mixed2", "mixed4", "plane3", "curve1", "curve2")
 MIXED_MODULE = Path(__file__).with_name("ae_mixed_module.sing")
 
+# Additional controls for --cases. Keep the default Atlas suite unchanged.
+WEIGHTED_CONTROLS = {
+    "B7-minus": (["x,y,z", "x", "y^2+x*z", "z^2-x*y", "y^7+y^6*z+y*z^6-z^7"], 837),
+    "B7-target": (["x,y,z", "y^7+y^6*z+y*z^6-z^7+7*x^7", "z^2+x*y", "x", "y^2+x*z"], 837),
+    "B7-shear": (["x,y,z", "x+y", "y^2+(x+y)*z", "z^2+(x+y)*y", "y^7+y^6*z+y*z^6-z^7"], 837),
+    "B3": (["x,y,z", "x", "y^2+x*z", "z^2-x*y", "y^3+y^2*z+y*z^2-z^3"], 33),
+    "two-residues": (["x,y,z", "x", "y^3+x*z", "z^3+x*y", "y^4+y*z^3+2*y^3*z-z^4"], 799),
+    "quintic": (["x,y,z", "x", "y^2+x*z", "z^2+x*y", "y^5+3*y^4*z-y*z^4+2*z^5"], 252),
+}
+
 
 def cases():
     for key, case in {**STUDY["kernel"], **STUDY["weighted"]}.items():
@@ -45,28 +55,36 @@ def cases():
         yield name, inputs, {"finite": answer >= 0, "value": str(answer) if answer >= 0 else None}
 
 
-def wall_cli(build, inputs):
+def wall_cli(build, inputs, timeout):
     command = [build / "local_algebra", "./atlas", "algebra", "ae-codimension",
                "--vars", inputs[0], "--order", "grevlex", "--compute", "cpu", "--json"]
     for component in inputs[1:]:
         command.extend(("--component", component))
     start = time.monotonic_ns()
-    run = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
+    run = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=timeout, check=True)
     wall = (time.monotonic_ns() - start) / 1e6
     result = json.loads(run.stdout)["result"]
     return wall, result
 
 
-def compare(builds, inputs, expected, trials, prior=None):
+def compare(builds, inputs, expected, trials, prior=None, timeout=30):
     times = {key: [] for key in builds}
     wall = {key: [] for key in builds}
     records = {}
     for trial in range(trials + 1):
         for key in list(builds)[::1 if trial % 2 else -1]:
             build = builds[key]
-            done = subprocess.run([build / "bench_ae_codimension", "1", "solve-once"],
-                                  input="\n".join(inputs) + "\n", capture_output=True,
-                                  text=True, check=True, timeout=30)
+            try:
+                done = subprocess.run([build / "bench_ae_codimension", "1", "solve-once"],
+                                      input="\n".join(inputs) + "\n", capture_output=True,
+                                      text=True, check=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                if key != "baseline":
+                    raise
+                if trial:
+                    times[key].append(None)
+                    wall[key].append(None)
+                continue
             record = json.loads(done.stdout)
             elapsed = record.pop("elapsed_ns") / 1e6
             reference = prior if key == "baseline" and prior and record["finite"] is None else expected
@@ -79,7 +97,7 @@ def compare(builds, inputs, expected, trials, prior=None):
                 raise ValueError(("inconsistent record", key, inputs, record))
             # For long inconclusive runs avoid doing the entire solve twice.
             if expected["finite"] is not None:
-                total, cli = wall_cli(build, inputs)
+                total, cli = wall_cli(build, inputs, timeout)
                 if cli["finite"] != record["finite"] or str(cli["value"]) != str(record["value"]):
                     raise ValueError((key, cli, record))
             if trial:
@@ -132,6 +150,7 @@ def main():
     parser.add_argument("--production", type=Path, default=ROOT / "native/build")
     parser.add_argument("--cpu", type=int, default=0)
     parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--atlas-timeout", type=int, default=30, help="Seconds per Atlas process")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cases", nargs="+")
     args = parser.parse_args()
@@ -150,22 +169,27 @@ def main():
               "cpu_model": next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                                 if line.startswith("model name")),
               "memory_limit_bytes": 2**31, "sha256": hashes(),
-              "singular_version": subprocess.check_output(["Singular", "--version"], text=True).splitlines()[0],
               "conditions": ("One warm-up, then alternating builds. Kernel excludes parsing. CLI includes "
-                             "startup and JSON. CPU, QQ, origin. Each call limited to 30 seconds."
+                             f"startup and JSON. CPU, QQ, origin. Each call limited to {args.atlas_timeout} seconds. "
+                             "Null baseline kernel time denotes timeout and the corresponding CLI call is skipped."
                              if atlas else "Fresh Singular, QQ at the origin. coDimMap limit 5 s, "
                              "module limit 8 s. Null denotes timeout. No warm-up."),
               "cases": {}}
+    if not atlas:
+        report["singular_version"] = subprocess.check_output(["Singular", "--version"], text=True).splitlines()[0]
     available = {name: (inputs, expected) for name, inputs, expected in cases()}
     keys = list(available) if atlas else [
         *STUDY["singular"], *EXTRA, *STUDY["weighted"], *MODULE_CASES, *FOCUS, "mixed2-module"]
+    if atlas:
+        for key, (inputs, answer) in WEIGHTED_CONTROLS.items():
+            available[key] = inputs, {"finite": True, "value": str(answer)}
     for key in args.cases or keys:
         name = key.removesuffix("-module")
         inputs, prior = available[name]
         expected = RESOLVED.get(name, prior)
         if atlas:
-            row = compare(builds, inputs, expected, args.trials, prior)
-            medians = [statistics.median(v) for v in row["kernel_ms"].values()]
+            row = compare(builds, inputs, expected, args.trials, prior, args.atlas_timeout)
+            medians = [None if None in v else statistics.median(v) for v in row["kernel_ms"].values()]
         else:
             samples = references(key, inputs, expected, args.trials)
             row = {"input": inputs, "finite": expected["finite"], "expected": expected["value"], "wall_ms": samples}

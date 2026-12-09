@@ -90,6 +90,7 @@ Call sites using L3:
 - `analyze` in [jacobian_ring.cpp](jacobian_ring.cpp): the echelon forms of graded maps and their transposes.
 - [ae_graded_surface.cpp](ae_graded_surface.cpp), [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp), [ae_line.cpp](ae_line.cpp) and [euler.cpp](euler.cpp) use exact ranks. The line restriction test checks polynomial minors by exact specialization.
 - [ae_projection.cpp](ae_projection.cpp) uses the certified echelon form for parameter reductions. [ae_graded.cpp](ae_graded.cpp) and [ae_weighted_quotient.cpp](ae_weighted_quotient.cpp) use its rational nullspace for gradings and integral duals.
+- The scalar screen in [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp) uses the same L2 nullspace and multiplication calls in the weighted quotient. The integral dual remains a fallback when a sparse reduction exceeds its budget.
 - `matrix_analysis` and `square_determinant` in [point_geometry.cpp](point_geometry.cpp): the public `matrix_analysis`, used when the device takes the matrix.
 - `rational_echelon` in [centre_maximum.cpp](centre_maximum.cpp): the echelon forms that find the equations vanishing on a lifted curve germ, in two coordinates and in all of them by increasing degree, for the locus of maximal order near the fibre.
 
@@ -139,6 +140,7 @@ These operations have no device form. The CPU computes them under every policy:
 
 - F4 elimination.
 - The Buchberger engine over Q.
+- Sparse polynomial reductions of signed Jacobian minors and their target multiples in [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp). Each exact dependency changes which later monomials require reduction.
 - The multi-prime lift and rational reconstruction of Gröbner coefficients, beyond `crt_pair`.
 - Hilbert numerators and monomial staircases.
 - Polynomial gcd and factorization, apart from the linear-factor screen.

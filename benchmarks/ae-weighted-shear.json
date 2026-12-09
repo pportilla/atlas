@@ -1,0 +1,64 @@
+{
+  "utc": "2026-12-09T16:16:09.326439+00:00",
+  "cpu": 0,
+  "trials": 3,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {
+    "baseline": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "efa3c41f9c18bca1fe60d983c78b8188156786497f72eb33d12af968ac9ebca8",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    },
+    "production": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "91f174d526f4af25dd2c0d27ed2d513a95643198d5da372dc60abaceef8cb508",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    }
+  },
+  "conditions": "One warm-up, then alternating builds. Kernel excludes parsing. CLI includes startup and JSON. CPU, QQ, origin. Each call limited to 10 seconds. Null baseline kernel time denotes timeout and the corresponding CLI call is skipped.",
+  "cases": {
+    "B7-shear": {
+      "input": [
+        "x,y,z",
+        "x+y",
+        "y^2+(x+y)*z",
+        "z^2+(x+y)*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          null,
+          null,
+          null
+        ],
+        "production": [
+          124.324237,
+          118.710544,
+          103.048303
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          null,
+          null,
+          null
+        ],
+        "production": [
+          130.142235,
+          134.478183,
+          107.019023
+        ]
+      }
+    }
+  }
+}

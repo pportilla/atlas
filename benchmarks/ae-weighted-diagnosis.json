@@ -1,0 +1,119 @@
+{
+  "utc": "2026-12-09T16:01:47.260508+00:00",
+  "cpu": 4,
+  "trials": 15,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {
+    "baseline": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "7e1f2ca68f05c6dd9f97dce05e0183145d02a2ffbdb18b455ac5906eb40d8281",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    },
+    "production": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "efa3c41f9c18bca1fe60d983c78b8188156786497f72eb33d12af968ac9ebca8",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    }
+  },
+  "conditions": "One warm-up, then alternating builds. Kernel excludes parsing. CLI includes startup and JSON. CPU, QQ, origin. Each call limited to 30 seconds.",
+  "cases": {
+    "B7": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          249.414711,
+          252.227222,
+          249.489372,
+          250.365056,
+          255.096682,
+          250.130413,
+          250.260789,
+          249.947758,
+          251.857003,
+          251.180004,
+          251.16724,
+          251.536108,
+          251.73367,
+          252.039989,
+          261.655999
+        ],
+        "production": [
+          251.232373,
+          251.360375,
+          249.101239,
+          248.585075,
+          250.353484,
+          250.640506,
+          252.307093,
+          249.492117,
+          251.298829,
+          251.805426,
+          256.195747,
+          251.005215,
+          252.461124,
+          252.568297,
+          252.361817
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          254.965614,
+          254.336456,
+          255.854493,
+          255.22819,
+          256.122108,
+          255.90091,
+          256.187682,
+          258.201405,
+          254.679072,
+          256.596915,
+          256.645056,
+          255.574654,
+          256.090018,
+          274.790352,
+          257.849701
+        ],
+        "production": [
+          253.097396,
+          255.178857,
+          257.580021,
+          254.672481,
+          258.159275,
+          269.967886,
+          256.081231,
+          258.577866,
+          255.362664,
+          262.150343,
+          258.069275,
+          262.082094,
+          256.072304,
+          259.76613,
+          254.744216
+        ]
+      }
+    }
+  }
+}

@@ -77,8 +77,8 @@ int main() {
         std::cerr << "Unexpected polynomial shift quotient\n";
         return 1;
     }
-    // The first modular shift vanishes. The fallback must still prove
-    // the answer over QQ, including coefficients wider than a machine word.
+    // The first modular shift would vanish before primitive normalization.
+    // The result must remain exact for coefficients wider than a machine word.
     Basis bad;
     for (const char* f : {"1152921504606847009/18446744073709551617*x", "y^2+x*z",
                           "z^2-x*y", "y^3+y^2*z+y*z^2-z^3"})

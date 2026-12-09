@@ -1,0 +1,679 @@
+{
+  "utc": "2026-12-09T16:16:09.336499+00:00",
+  "cpu": 8,
+  "trials": 9,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {
+    "baseline": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "efa3c41f9c18bca1fe60d983c78b8188156786497f72eb33d12af968ac9ebca8",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    },
+    "production": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "91f174d526f4af25dd2c0d27ed2d513a95643198d5da372dc60abaceef8cb508",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    }
+  },
+  "conditions": "One warm-up, then alternating builds. Kernel excludes parsing. CLI includes startup and JSON. CPU, QQ, origin. Each call limited to 30 seconds. Null baseline kernel time denotes timeout and the corresponding CLI call is skipped.",
+  "cases": {
+    "B7": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          297.300089,
+          294.122918,
+          281.084734,
+          282.775507,
+          291.248469,
+          293.851196,
+          290.873241,
+          290.629351,
+          289.934378
+        ],
+        "production": [
+          114.600351,
+          113.926469,
+          111.23784,
+          111.749296,
+          114.896841,
+          114.833962,
+          114.846206,
+          115.427213,
+          116.645454
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          304.697661,
+          290.617708,
+          285.696233,
+          285.229862,
+          302.731688,
+          301.225412,
+          292.384626,
+          297.534382,
+          296.565752
+        ],
+        "production": [
+          119.045226,
+          114.309902,
+          115.932798,
+          115.772585,
+          119.326517,
+          119.668583,
+          119.237119,
+          120.118864,
+          120.008576
+        ]
+      }
+    },
+    "B7-minus": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2-x*y",
+        "y^7+y^6*z+y*z^6-z^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          308.613196,
+          277.68847,
+          284.036088,
+          291.715883,
+          291.381099,
+          285.12834,
+          298.452576,
+          287.400733,
+          290.274139
+        ],
+        "production": [
+          120.326045,
+          120.293383,
+          111.719771,
+          117.972209,
+          112.795993,
+          112.173458,
+          112.512829,
+          112.85228,
+          113.000028
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          311.074103,
+          284.876916,
+          281.546987,
+          292.139642,
+          295.446037,
+          299.144603,
+          299.494854,
+          294.800759,
+          292.270509
+        ],
+        "production": [
+          129.716401,
+          118.949806,
+          115.005326,
+          122.693226,
+          117.503114,
+          120.064341,
+          117.518723,
+          119.128985,
+          117.860679
+        ]
+      }
+    },
+    "B7-target": {
+      "input": [
+        "x,y,z",
+        "y^7+y^6*z+y*z^6-z^7+7*x^7",
+        "z^2+x*y",
+        "x",
+        "y^2+x*z"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 27,
+          "method": "weighted_tangent_ranks",
+          "value": "837"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          305.455833,
+          299.594883,
+          314.856788,
+          296.142243,
+          319.701667,
+          300.409662,
+          312.449191,
+          297.114569,
+          320.153412
+        ],
+        "production": [
+          155.137152,
+          146.123768,
+          151.675263,
+          153.384522,
+          147.050809,
+          151.692275,
+          151.971823,
+          148.587511,
+          158.820628
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          306.240845,
+          311.657275,
+          315.197381,
+          304.645642,
+          328.004098,
+          313.853703,
+          317.580763,
+          320.178999,
+          327.453779
+        ],
+        "production": [
+          152.077242,
+          152.524016,
+          160.231373,
+          158.899156,
+          152.91259,
+          159.310003,
+          153.670612,
+          152.000798,
+          152.496424
+        ]
+      }
+    },
+    "B5": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^5+y^4*z+y*z^4-z^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          18.117878,
+          18.020104,
+          18.231203,
+          18.074757,
+          18.045121,
+          18.031075,
+          18.144238,
+          17.870522,
+          17.887443
+        ],
+        "production": [
+          10.499299,
+          10.591474,
+          10.540608,
+          10.5156,
+          10.369615,
+          10.42489,
+          10.358584,
+          10.581013,
+          10.453894
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          22.498913,
+          22.762801,
+          23.547293,
+          22.521535,
+          22.455541,
+          22.059723,
+          21.926091,
+          21.632696,
+          22.014648
+        ],
+        "production": [
+          14.893759,
+          14.819138,
+          15.36578,
+          15.174649,
+          13.910843,
+          14.302152,
+          14.241287,
+          14.543849,
+          14.050247
+        ]
+      }
+    },
+    "B3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2-x*y",
+        "y^3+y^2*z+y*z^2-z^3"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 7,
+          "method": "weighted_tangent_ranks",
+          "value": "33"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 7,
+          "method": "weighted_tangent_ranks",
+          "value": "33"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          0.976384,
+          0.905029,
+          0.953511,
+          0.945596,
+          0.927322,
+          0.960544,
+          0.912263,
+          0.969791,
+          0.929515
+        ],
+        "production": [
+          0.941208,
+          0.977075,
+          0.969511,
+          0.924997,
+          0.915419,
+          0.945896,
+          0.994108,
+          0.917593,
+          0.969892
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.284382,
+          4.094173,
+          4.27808,
+          4.133066,
+          4.689046,
+          4.748839,
+          4.258323,
+          4.268642,
+          4.145309
+        ],
+        "production": [
+          4.292326,
+          4.303989,
+          4.062352,
+          4.216554,
+          4.180776,
+          4.090175,
+          4.705237,
+          4.101476,
+          4.312676
+        ]
+      }
+    },
+    "two-residues": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^3+x*z",
+        "z^3+x*y",
+        "y^4+y*z^3+2*y^3*z-z^4"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 5,
+          "finite": true,
+          "last_weight": 30,
+          "method": "weighted_tangent_ranks",
+          "value": "799"
+        },
+        "baseline": {
+          "contact_order": 5,
+          "finite": true,
+          "last_weight": 30,
+          "method": "weighted_tangent_ranks",
+          "value": "799"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          173.452383,
+          172.422738,
+          180.419661,
+          172.391679,
+          172.388764,
+          179.173859,
+          175.736998,
+          182.149078,
+          179.497851
+        ],
+        "production": [
+          86.070458,
+          84.018392,
+          84.862136,
+          82.21732,
+          84.53059,
+          86.158785,
+          86.833479,
+          86.442631,
+          83.559445
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          178.494606,
+          182.515891,
+          180.841148,
+          178.030359,
+          174.415793,
+          188.999917,
+          181.148237,
+          188.806141,
+          181.165751
+        ],
+        "production": [
+          89.500065,
+          88.800364,
+          87.909351,
+          87.49624,
+          89.763704,
+          90.309074,
+          92.183844,
+          90.814137,
+          87.914881
+        ]
+      }
+    },
+    "quintic": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^2+x*z",
+        "z^2+x*y",
+        "y^5+3*y^4*z-y*z^4+2*z^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 17,
+          "method": "weighted_tangent_ranks",
+          "value": "252"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          22.34411,
+          22.992014,
+          22.828946,
+          22.418501,
+          22.28539,
+          22.439651,
+          22.326037,
+          22.315607,
+          22.355762
+        ],
+        "production": [
+          12.056561,
+          12.095464,
+          12.068523,
+          11.94456,
+          11.943979,
+          12.067802,
+          11.86001,
+          12.009843,
+          11.97141
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          26.353753,
+          27.665791,
+          27.675199,
+          26.588417,
+          26.546949,
+          26.421281,
+          26.195164,
+          26.111345,
+          25.981801
+        ],
+        "production": [
+          15.836099,
+          16.222599,
+          16.44555,
+          16.014836,
+          15.758884,
+          15.577701,
+          15.531724,
+          16.031328,
+          15.613138
+        ]
+      }
+    },
+    "A3": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^3+x*z+x^4*y",
+        "y*z",
+        "z^2+y^5"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 32,
+          "method": "weighted_tangent_ranks",
+          "value": "186"
+        },
+        "baseline": {
+          "contact_order": 3,
+          "finite": true,
+          "last_weight": 32,
+          "method": "weighted_tangent_ranks",
+          "value": "186"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          1.547432,
+          1.568001,
+          1.537534,
+          1.629267,
+          1.578913,
+          1.620571,
+          1.642382,
+          1.523467,
+          1.579844
+        ],
+        "production": [
+          1.653824,
+          1.607395,
+          1.552983,
+          1.628506,
+          1.543425,
+          1.539037,
+          1.555688,
+          1.554456,
+          1.640479
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          4.890005,
+          4.944759,
+          4.864126,
+          4.750231,
+          4.90297,
+          4.784316,
+          4.72266,
+          4.793042,
+          4.781461
+        ],
+        "production": [
+          4.701349,
+          4.816807,
+          5.000534,
+          4.771882,
+          4.885918,
+          4.703393,
+          4.878774,
+          4.969666,
+          4.725064
+        ]
+      }
+    },
+    "A4": {
+      "input": [
+        "x,y,z",
+        "x",
+        "y^4+x*z+x^6*y",
+        "y*z",
+        "z^2+y^7"
+      ],
+      "records": {
+        "production": {
+          "contact_order": 4,
+          "finite": true,
+          "last_weight": 62,
+          "method": "weighted_tangent_ranks",
+          "value": "844"
+        },
+        "baseline": {
+          "contact_order": 4,
+          "finite": true,
+          "last_weight": 62,
+          "method": "weighted_tangent_ranks",
+          "value": "844"
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          16.638304,
+          16.618226,
+          16.527665,
+          16.796834,
+          16.854603,
+          17.316736,
+          16.628005,
+          16.667669,
+          16.625139
+        ],
+        "production": [
+          9.511905,
+          9.388371,
+          9.300706,
+          9.31319,
+          9.492088,
+          9.545939,
+          9.522044,
+          9.465918,
+          9.591716
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          20.640313,
+          20.270404,
+          20.209429,
+          20.478216,
+          20.511259,
+          20.642317,
+          20.895956,
+          20.361676,
+          20.793442
+        ],
+        "production": [
+          13.341077,
+          12.797029,
+          13.228645,
+          13.516758,
+          12.976738,
+          13.215229,
+          13.449742,
+          13.405047,
+          12.819922
+        ]
+      }
+    }
+  }
+}

@@ -29,7 +29,8 @@ using WorkLimit = WeightedRankLimit;
 
 // Positive weights and the degree bound ensure each exponent fits in a byte.
 // Within those bounds, multiplying two monomials is carry-free packed addition.
-static_assert(degree_limit < 256);
+// The componentwise divisibility check also needs the high bit free.
+static_assert(degree_limit < 128);
 using Packed = std::uint64_t;
 using IntegerPolynomial = std::unordered_map<Packed,mpz_class>;
 Packed variable(int axis) { return Packed{1} << (8*axis); }
@@ -113,15 +114,20 @@ struct WeightedRanks {
         // quotient. Clear denominators so every rank row is integral.
         for (size_t j = 0; j < map.size(); ++j) {
             const auto& component = input[j];
-            mpz_class den = 1;
+            mpz_class den = 1, content = 0;
             for (const auto& [e,c] : component) {
                 if (mpz_sizeinbase(c.get_den_mpz_t(),2) > coefficient_bits ||
                     mpz_sizeinbase(c.get_num_mpz_t(),2) > coefficient_bits) throw WorkLimit{};
                 den = lcm(den,c.get_den());
+                if (content != 1) content = gcd(content,c.get_num());
                 if (mpz_sizeinbase(den.get_mpz_t(),2) > coefficient_bits) throw WorkLimit{};
             }
+            if (!content) throw WorkLimit{};
+            // The common numerator factor divides every cleared coefficient.
+            // Remove it before taking powers or reducing at a screening prime.
             for (const auto& [e,c] : component) {
                 mpz_class coefficient = c.get_num() * (den / c.get_den());
+                if (content != 1) mpz_divexact(coefficient.get_mpz_t(),coefficient.get_mpz_t(),content.get_mpz_t());
                 if (mpz_sizeinbase(coefficient.get_mpz_t(),2) > coefficient_bits) throw WorkLimit{};
                 const Packed monomial = pack(e);
                 map[j].emplace(monomial,coefficient);
@@ -408,7 +414,7 @@ struct ProjectedRanks {
 // For a (n+1)-by-n Jacobian of grade two, Hilbert--Burch identifies
 // coker(df) with the ideal of signed maximal minors. The scalar images
 // below use that identification only in homogeneous pieces.
-struct ScalarRanks {
+struct SignedMinors {
     WeightedRanks& r;
     int shift = 0;
     std::vector<IntegerPolynomial> minors;
@@ -427,7 +433,7 @@ struct ScalarRanks {
         }
     }
 
-    explicit ScalarRanks(WeightedRanks& ranks) : r(ranks) {
+    explicit SignedMinors(WeightedRanks& ranks) : r(ranks) {
         const size_t n = r.weights.size(), p = r.map.size();
         if (n+1 != p || n > 5) throw WorkLimit{};
         for (int d : r.degrees) shift += d;
@@ -476,7 +482,12 @@ struct ScalarRanks {
         fmpz_mpoly_ctx_clear(ctx);
         if (!valid) throw WorkLimit{};
     }
+};
 
+// The integral dual also works when the scalar screen or sparse
+// reductions exceed their own budgets.
+struct ScalarRanks : SignedMinors {
+    using SignedMinors::SignedMinors;
     // Work in the entire scalar ring, where multiplication by a monomial
     // shift has the same boundary as before. Subtract dim(R/J) only at
     // the requested weights. Intermediate scalar duals may be larger
@@ -533,6 +544,166 @@ struct ScalarRanks {
 
 };
 
+// Work over the scalar image of the target throughout the sweep. The
+// screen gives an upper bound on the normal dimension. When that fails
+// to prove equality, replay the outstanding products over the integers.
+struct ScalarStaircase : SignedMinors {
+    const ProjectedRanks& projected;
+    size_t euler;
+    // Multiplication by a monomial component g embeds the scalar image
+    // at q-h into that at q. Stripping the largest power of g gives the
+    // same column labels at both weights. Old leading terms remain valid
+    // even if multiplication on the quotient has a kernel.
+    using Row = std::vector<std::pair<int,mpz_class>>;
+    struct Generator {
+        size_t component;
+        Packed exponent;
+        Row terms;
+    };
+    std::vector<std::vector<Packed>> dependencies;
+    struct State {
+        WeightedQuotient screen;
+        std::unordered_map<Packed,int> ids;
+        std::vector<Generator> pending;
+        std::vector<Row> pivots;
+        int rank = 0;
+        State(size_t& cells, size_t& updates) : screen(cells,updates,prime) {}
+    };
+    size_t cells = 1200000, updates = 12000000, reductions = 24000000;
+    std::vector<std::unique_ptr<State>> states;
+
+    ScalarStaircase(WeightedRanks& data, const ProjectedRanks& projection)
+        : SignedMinors(data), projected(projection), euler(projection.euler_axis),
+          dependencies(r.map.size()), states(r.degrees[projection.target_axis]) {
+        for (size_t j = 0; j < r.map.size(); ++j)
+            if (j != projected.target_axis && r.degrees[j] > r.degrees[euler]) euler = j;
+    }
+
+    // Divide by the common content only at a new head or after substantial
+    // growth. All nonzero scalings preserve the span over QQ.
+    static void primitive(std::vector<mpz_class>& v, int end) {
+        mpz_class divisor = 0;
+        for (int j = end-1; j >= 0 && divisor != 1; --j)
+            if (v[j]) mpz_gcd(divisor.get_mpz_t(),divisor.get_mpz_t(),v[j].get_mpz_t());
+        if (!divisor) return;
+        if (v[end-1] < 0) divisor = -divisor;
+        if (divisor != 1) for (int j = 0; j < end; ++j) if (v[j])
+            mpz_divexact(v[j].get_mpz_t(),v[j].get_mpz_t(),divisor.get_mpz_t());
+    }
+
+    // Integer polynomial reduction, newest columns first. Each sparse
+    // reducer is primitive and never needs to be changed by later rows.
+    // The accumulator can fill in, so store its coefficients contiguously.
+    bool insert(State& state, std::vector<mpz_class>& v) {
+        for (int i = static_cast<int>(v.size())-1; i >= 0; --i) {
+            if (!v[i]) continue;
+            auto& pivot = state.pivots[i];
+            const size_t cost = i+1+pivot.size();
+            if (cost > reductions) throw WorkLimit{};
+            reductions -= cost;
+            if (pivot.empty()) {
+                primitive(v,i+1);
+                for (int j = i; j >= 0; --j) if (v[j]) {
+                    if (!cells || mpz_sizeinbase(v[j].get_mpz_t(),2) > coefficient_bits) throw WorkLimit{};
+                    --cells;
+                    pivot.emplace_back(j,std::move(v[j]));
+                }
+                ++state.rank;
+                return true;
+            }
+            mpz_class multiplier = std::move(v[i]);
+            const auto& leading = pivot.front().second;
+            if (leading != 1) {
+                const mpz_class common = gcd(leading,multiplier);
+                if (common != 1) mpz_divexact(multiplier.get_mpz_t(),multiplier.get_mpz_t(),common.get_mpz_t());
+                if (common != leading) {
+                    const mpz_class scale = leading/common;
+                    for (int j = 0; j < i; ++j) if (v[j]) {
+                        v[j] *= scale;
+                        if (mpz_size(v[j].get_mpz_t()) > 2*coefficient_bits/GMP_NUMB_BITS) throw WorkLimit{};
+                    }
+                }
+            }
+            for (size_t j = 1; j < pivot.size(); ++j) {
+                const auto& [column,c] = pivot[j];
+                mpz_submul(v[column].get_mpz_t(),multiplier.get_mpz_t(),c.get_mpz_t());
+                if (mpz_size(v[column].get_mpz_t()) > 2*coefficient_bits/GMP_NUMB_BITS) throw WorkLimit{};
+            }
+            if (i && mpz_sizeinbase(multiplier.get_mpz_t(),2) > 1024) primitive(v,i);
+        }
+        return false;
+    }
+
+    // A dependent target term is the leading term of a syzygy. Every
+    // multiple in the same slot can be skipped, even in a different
+    // weight residue. Exponents are <= 96, so the first underflow always
+    // sets a high bit in this packed componentwise divisibility test.
+    bool redundant(const Generator& row) const {
+        for (Packed m : dependencies[row.component])
+            if (!((row.exponent-m) & 0x8080808080808080ULL)) return true;
+        return false;
+    }
+
+    int piece(int q) {
+        const auto axis = projected.target_axis;
+        const int h = r.degrees[axis];
+        auto& slot = states[(q%h+h)%h];
+        if (!slot) slot = std::make_unique<State>(cells,updates);
+        State& state = *slot;
+        for (const auto& m : r.source.layer(q+shift))
+            if (projected.representative(m.powers) == m.powers)
+                state.ids.emplace(m.powers,state.ids.size());
+        const int width = state.ids.size();
+        const size_t begin = state.pending.size();
+        for (size_t j = 0; j < r.map.size(); ++j)
+            for (const auto& m : r.target.layer(q+r.degrees[j])) {
+                if (m.powers & (255*variable(axis))) continue;
+                if (j == euler && (m.powers & (255*variable(j)))) continue;
+                IntegerPolynomial image;
+                accumulate(image,r.image(m),minors[j]);
+                state.pending.push_back({j,m.powers,{}});
+                auto& row = state.pending.back().terms;
+                for (auto& [a,c] : image) if (c != 0)
+                    row.emplace_back(state.ids.at(projected.representative(a)),std::move(c));
+            }
+        // A translation-invariant order in each weight: more powers of g
+        // come first (the inherited boundaries), then fewer of the Euler
+        // variable, then position and packed exponent. Euler replaces every
+        // omitted term by earlier terms, even after target multiplication.
+        std::sort(state.pending.begin()+begin,state.pending.end(),[&](const Generator& a, const Generator& b) {
+            const Packed mask = 255*variable(euler);
+            if ((a.exponent & mask) != (b.exponent & mask)) return (a.exponent & mask) < (b.exponent & mask);
+            if (a.component != b.component) return a.component < b.component;
+            return a.exponent < b.exponent;
+        });
+        // The signed-minor identification was proved over QQ. Reduction
+        // of these integral products only needs to bound their rank. No
+        // assumption on the grade of the specialized minors is needed.
+        state.screen.begin(state.pending.size()-begin,width);
+        for (size_t i = begin; i < state.pending.size(); ++i)
+            for (const auto& [column,c] : state.pending[i].terms) state.screen.add(i-begin,column,c);
+        const int rank = width-state.screen.finish();
+        int dim = 0;
+        for (int d : r.degrees) dim += r.source.layer(q+d).size();
+        for (int a : r.weights) dim -= r.source.layer(q+a).size();
+        if (dim-rank == r.lower_bound(q)) return dim-rank;
+
+        // Only an unresolved piece needs integer reductions. Earlier
+        // boundaries embed into the current space with zero padding.
+        state.pivots.resize(width);
+        for (auto& row : state.pending) {
+            if (redundant(row)) continue;
+            if (static_cast<size_t>(width) > reductions) throw WorkLimit{};
+            reductions -= width;
+            std::vector<mpz_class> v(width);
+            for (auto& [column,c] : row.terms) v[column] = std::move(c);
+            if (!insert(state,v)) dependencies[row.component].push_back(row.exponent);
+        }
+        state.pending.clear();
+        return dim-state.rank;
+    }
+};
+
 // Only ranks strictly below the uncompressed row/column bound need a
 // reverse inequality. Lift their duals with CRT. Incompatible choices of
 // free columns can delay or defeat reconstruction, never certify a rank.
@@ -584,7 +755,22 @@ struct Lift {
     }
 };
 
-std::optional<std::pair<int,int>> selective(WeightedRanks& ranks, size_t axis, int largest, int bound) {
+// Let I be generated by the components of ordinary order at most k.
+// In M/IM, the contact inclusion gives m^k M = m^(k+1) M, hence zero
+// by Nakayama. Above the generator bound only degrees of I are needed
+// to propagate a zero tail. Report the end of the full certified window,
+// including any pieces proved zero by this induction.
+struct Tail {
+    int largest, bound, needed = 1;
+
+    std::optional<int> end(int weight, int zeros) const {
+        if (weight < bound || zeros < needed) return std::nullopt;
+        return weight+std::max(0,largest-zeros);
+    }
+};
+
+std::optional<std::pair<int,int>> selective(WeightedRanks& ranks, size_t axis, const Tail& tail) {
+    const int largest = tail.largest;
     const bool surface = ranks.weights.size() == 2 && ranks.degrees.size() == 3;
     std::vector<Lift> pending;
     std::optional<ScalarRanks> scalar;
@@ -624,8 +810,8 @@ std::optional<std::pair<int,int>> selective(WeightedRanks& ranks, size_t axis, i
             auto it = std::find_if(pending.begin(),pending.end(),[&](const auto& a){return a.weight == w;});
             if (it != pending.end() && it->count == part && it->verify(ranks,projected.dual(w,part),p))
                 pending.erase(it);
-            if (attempt == 0 && w >= bound && zeros >= largest) {
-                last = w;
+            if (const auto end = tail.end(w,zeros); attempt == 0 && end) {
+                last = *end;
                 if (surface) {
                     const auto length = finite_surface_length(
                         Powers(ranks.weights.begin(),ranks.weights.end()),
@@ -651,6 +837,7 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
         map.size() > sizeof(Packed) || !contact_order || contact_order > degree_limit)
         return std::nullopt;
     std::vector<int> weights, degrees;
+    int needed = 1;
     for (const auto& w : grading) {
         if (w <= 0 || w > degree_limit) return std::nullopt;
         weights.push_back(w.get_ui());
@@ -658,6 +845,7 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
     for (const auto& f : map) {
         if (f.empty()) return std::nullopt;
         mpz_class degree = 0;
+        bool low_order = false;
         for (const auto& term : f) {
             const auto& powers = term.first;
             if (powers.size() != weights.size()) return std::nullopt;
@@ -668,14 +856,21 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
             }
             if (current <= 0 || current > degree_limit || (degree && degree != current))
                 return std::nullopt;
+            if (!low_order) {
+                unsigned order = 0;
+                for (const auto& e : powers) order += e.get_ui();  // bounded by current
+                low_order = order <= contact_order;
+            }
             degree = std::move(current);
         }
         degrees.push_back(degree.get_ui());
+        if (low_order) needed = std::max(needed,degrees.back());
     }
     const int largest_degree = *std::max_element(degrees.begin(),degrees.end());
     const int largest_generator = (static_cast<int>(contact_order)-1) *
         *std::max_element(weights.begin(),weights.end()) - *std::min_element(degrees.begin(),degrees.end());
     if (largest_generator + largest_degree > degree_limit) return std::nullopt;
+    const Tail tail{largest_degree,largest_generator,needed};
     std::optional<size_t> shift;
     for (size_t j = 0; j < map.size(); ++j)
         if (map[j].size() == 1 && (!shift || degrees[j] < degrees[*shift])) shift = j;
@@ -692,7 +887,7 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
     // Narrow boundaries already have cheap exact duals. Estimate the
     // number of fresh columns two target degrees out using the Hilbert
     // series of R/(g), without constructing the monomials.
-    bool narrow = false;
+    bool narrow = false, prefer_scalar = false;
     if (shift && weights.size() > 2 && 3*largest_degree <= degree_limit) {
         std::vector<size_t> counts(3*largest_degree+1);
         counts[0] = 1;
@@ -703,7 +898,13 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
             const int k = 2*largest_degree+d;
             boundary += counts[k]-counts[k-degrees[*shift]];
         }
-        narrow = boundary <= 16;
+        // Even a narrow boundary can carry a large inherited dual. Use
+        // the largest source layer in the same pilot range as a second
+        // estimate. These cutoffs only choose the first exact method.
+        const auto largest_layer = *std::max_element(counts.begin(),counts.end());
+        prefer_scalar = weights.size() <= 5 && map.size() == weights.size()+1 &&
+                        (boundary >= 40 || largest_layer > 64);
+        narrow = boundary <= 16 && !prefer_scalar;
     }
     const auto try_selective = [&]() -> std::optional<Json::Value> {
         if (map.size() <= 1) return std::nullopt;
@@ -711,8 +912,22 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
             size_t axis = shift.value_or(0);
             if (!shift) for (size_t j = 1; j < map.size(); ++j)
                 if (degrees[j]*map[j].size() < degrees[axis]*map[axis].size()) axis = j;
+            if (prefer_scalar) try {
+                WeightedRanks data(map,weights,degrees,true);
+                ProjectedRanks projected(data,axis);
+                ScalarStaircase scalar(data,projected);
+                int total = 0, zeros = 0;
+                for (int q = -std::max(largest_degree,scalar.shift); q+scalar.shift <= degree_limit; ++q) {
+                    const int part = scalar.piece(q);
+                    total += part;
+                    zeros = part ? 0 : zeros+1;
+                    if (auto end = tail.end(q,zeros)) return result(total,*end);
+                }
+            } catch (const WorkLimit&) {
+                // Restart the vector calculation with independent budgets.
+            }
             WeightedRanks ranks(map,weights,degrees,true);
-            if (auto certified = selective(ranks,axis,largest_degree,largest_generator))
+            if (auto certified = selective(ranks,axis,tail))
                 return result(certified->first,certified->second);
         } catch (const WorkLimit&) {
             // A bad leading coefficient or exhausted lift has no effect on other routes.
@@ -734,11 +949,7 @@ std::optional<Json::Value> ae_weighted_ranks(const Basis& map, const Powers& gra
             const int part = projected ? projected->piece(w) : ranks.piece(w);
             dimension += part;
             zeros = part ? 0 : zeros+1;
-            // Above largest_generator, M_w = sum f_j M_(w-d_j) by the
-            // contact certificate. This descends to the normal quotient.
-            if (w >= largest_generator && zeros >= largest_degree) {
-                return result(dimension,w);
-            }
+            if (auto end = tail.end(w,zeros)) return result(dimension,*end);
         }
     } catch (const WorkLimit&) {
         continue;
