@@ -374,9 +374,10 @@ FiniteLocus bounded_locus(const Variables& given, const Ideal& eqs, const Ideal&
 }  // namespace
 
 FiniteLocus finite_locus(const Variables& given, const Ideal& equations, const Ideal& units,
-                         const CertificateCaps& caps) {
+                         const CertificateCaps& caps, std::optional<std::chrono::milliseconds> budget) {
+    if (!budget) return bounded_locus(given, equations, units, caps);
     try {
-        atlas::DeadlineScope tentative(std::chrono::steady_clock::now() + std::chrono::milliseconds(12));
+        atlas::DeadlineScope tentative(std::chrono::steady_clock::now() + *budget);
         return bounded_locus(given, equations, units, caps);
     } catch (const atlas::Expired&) {
         check(caps);  // the caller's deadline is now restored
