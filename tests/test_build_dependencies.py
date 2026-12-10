@@ -54,18 +54,27 @@ esac
         self.pkg_config.chmod(0o755)
         self.compiler_called = self.root / "compiler-called"
         self.compiler = self.root / "test-compiler"
+        # Preprocessing is the Boost header probe; anything else is a compiler job.
         self.compiler.write_text("""#!/bin/sh
+case " $* " in
+    *" -E "*)
+        case "$ATLAS_TEST_BOOST" in
+            missing) exit 1 ;;
+            local) case " $* " in *" -I/atlas-test-boost/include "*) exit 0 ;; *) exit 1 ;; esac ;;
+            *) exit 0 ;;
+        esac ;;
+esac
 : > "$ATLAS_TEST_COMPILER_CALLED"
 exit 91
 """)
         self.compiler.chmod(0o755)
 
     def make(self, *goals, version="3.4.0", native_makefile=None,
-             dry_run=False, pkg_config=None):
+             dry_run=False, pkg_config=None, boost="present"):
         environment = os.environ.copy()
         for name in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "GNUMAKEFLAGS"):
             environment.pop(name, None)
-        environment.update(PKG_CONFIG=str(self.pkg_config), ATLAS_TEST_FLINT=version,
+        environment.update(PKG_CONFIG=str(self.pkg_config), ATLAS_TEST_FLINT=version, ATLAS_TEST_BOOST=boost,
                            ATLAS_TEST_COMPILER_CALLED=str(self.compiler_called))
         command = ["make", "--no-print-directory", "-j16"]
         if dry_run:
@@ -147,6 +156,43 @@ exit 91
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn("-Wl,-rpath,/atlas-test-flint/lib", result.stdout)
         self.assert_old_flint_rejected(self.make(pkg_config=self.pkg_config))
+
+    def assert_missing_boost_rejected(self, result):
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Boost", result.stdout)
+        self.assertIn("boost/multiprecision/cpp_int.hpp", result.stdout)
+        self.assertIn("docs/installation.md", result.stdout)
+        self.assertFalse(self.compiler_called.exists(), result.stdout)
+
+    def test_missing_boost_stops_every_groebner_build_before_compiling(self):
+        self.assert_missing_boost_rejected(self.make(version="3.6.0", boost="missing"))
+        self.assertFalse((self.native / "build").exists())
+        for goal in ("all", "groebner", "gpu", "test", "bench", "check-docs", "check-deps"):
+            with self.subTest(goal=goal):
+                self.assert_missing_boost_rejected(self.make(goal, version="3.6.0", boost="missing"))
+        self.assert_missing_boost_rejected(
+            self.make(native_makefile="groebner.mk", version="3.6.0", boost="missing"))
+
+    def test_builds_without_the_groebner_library_do_not_need_boost(self):
+        for goal in ("plane", "jung", "newton"):
+            with self.subTest(goal=goal):
+                result = self.make(goal, version="3.6.0", boost="missing", dry_run=True)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("Boost", result.stdout)
+
+    def test_dependency_check_reports_boost(self):
+        result = self.make("check-deps", version="3.6.0")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("finds the Boost headers", result.stdout)
+
+    def test_checkout_settings_can_point_the_build_at_boost(self):
+        self.assert_missing_boost_rejected(self.make("check-deps", version="3.6.0", boost="local"))
+        (self.native / "config.local.mk").write_text("CPPFLAGS += -I/atlas-test-boost/include\n")
+        result = self.make("check-deps", version="3.6.0", boost="local")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        result = self.make(native_makefile="groebner.mk", version="3.6.0", boost="local", dry_run=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("-I/atlas-test-boost/include", result.stdout)
 
     def test_chart_expression_test_links_selected_flint(self):
         result = self.make("build/test_chart_expr", native_makefile="groebner.mk",

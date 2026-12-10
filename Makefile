@@ -7,11 +7,17 @@ FLINT_GOALS := all plane jung newton groebner gpu test test-gpu test-triton test
 ifneq ($(filter $(FLINT_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
 include native/check-flint.mk
 endif
+# Every goal that builds the Groebner library also needs the Boost headers.
+BOOST_GOALS := $(filter-out plane jung newton,$(FLINT_GOALS))
+ifneq ($(filter $(BOOST_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
+include native/check-boost.mk
+endif
 
 .PHONY: all ordinary plane jung chain toric newton groebner gpu test check-deps check-native-boundary test-gpu test-triton test-device-parity bench docs check-docs clean test-cohomology bench-cohomology
 all: ordinary plane jung chain toric newton groebner
 check-deps:
 	@echo "FLINT $(ATLAS_FLINT_VERSION) meets the minimum version $(ATLAS_FLINT_MIN_VERSION)."
+	@echo "$(CXX) finds the Boost headers."
 ordinary:
 	$(MAKE) -C native
 plane:

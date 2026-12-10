@@ -4,12 +4,12 @@ Choose [Build Atlas](#build-atlas) to run the examples on Linux, or [Build the m
 
 ## Build Atlas
 
-You will need Python 3.10 or later, a C++17 compiler, GNU Make, pkg-config, and the development libraries for GMP (including gmpxx), FLINT, JsonCpp and Normaliz. The CPU runtime uses the Python standard library. On Debian or Ubuntu, install the prerequisites and check the version of FLINT.
+You will need Python 3.10 or later, a C++17 compiler, GNU Make, pkg-config, the development libraries for GMP (including gmpxx), FLINT, JsonCpp and Normaliz, and the Boost headers. Atlas uses only the header-only Boost.Multiprecision, so no Boost library is linked. The CPU runtime uses the Python standard library. On Debian or Ubuntu, install the prerequisites and check the version of FLINT.
 
 ```sh
 sudo apt update
 sudo apt install git build-essential pkg-config python3 libgmp-dev libmpfr-dev \
-    libflint-dev libjsoncpp-dev libnormaliz-dev
+    libflint-dev libjsoncpp-dev libnormaliz-dev libboost-dev
 pkg-config --modversion flint
 ```
 
@@ -23,7 +23,7 @@ cd atlas
 make -j4
 ```
 
-`make` automatically checks the FLINT version before starting any compiler jobs, including parallel builds. A missing or older FLINT installation stops the build with a message explaining how to select a supported version. Run `make check-deps` to check FLINT without compiling; set `PKG_CONFIG=/path/to/pkg-config` if you use a different pkg-config executable. `make clean` and `make docs` remain available without FLINT.
+`make` automatically checks the FLINT version and the Boost headers before starting any compiler jobs, including parallel builds. A missing or older FLINT installation, or a compiler that cannot find `boost/multiprecision/cpp_int.hpp`, stops the build with a message explaining what to install. Without root access, unpack a [Boost release](https://www.boost.org/releases/latest/) and add `-I` and its directory to `CPPFLAGS`, for example with `CPPFLAGS += -I$(HOME)/boost_1_89_0` in the checkout's [settings file](#use-a-local-flint-installation). Run `make check-deps` to check FLINT and Boost without compiling; set `PKG_CONFIG=/path/to/pkg-config` if you use a different pkg-config executable. `make clean` and `make docs` remain available without FLINT.
 
 In this directory, `./atlas` opens the mathematical prompt and `./atlas --help` lists the command-line interfaces. Take the [tour](tour.md) or [run an Atlas script](tutorial/prompt-and-scripts.md#run-or-save-a-calculation).
 

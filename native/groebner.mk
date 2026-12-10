@@ -1,4 +1,5 @@
 include check-flint.mk
+include check-boost.mk
 
 CXX ?= c++
 CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -Wpedantic
