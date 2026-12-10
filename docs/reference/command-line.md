@@ -12,6 +12,7 @@ Run `./atlas` from the repository directory. Without arguments it opens the Atla
 | `./atlas algebra OPERATION …` | Compute with polynomials and ideals over $\mathbb Q$. |
 | `./atlas serve` | Start the web workspace and the HTTP API. |
 | `./atlas devices` | List the GPU devices that Atlas can use. |
+| `./atlas update` | Pull the latest Atlas and Resolution Zoo, then rebuild Atlas. |
 
 ## Open the prompt
 
@@ -83,3 +84,7 @@ The ring is given by `--vars` in order, with `--order lex` or `--order grevlex` 
 ## List devices
 
 `./atlas devices` lists the Triton and OpenCL GPU devices that passed an exact integer probe on this machine. [Select a device](http-and-compute.md#select-a-device)
+
+## Update Atlas
+
+`./atlas update` fast-forwards your clone and the Resolution Zoo checkout, then rebuilds Atlas. `--clean` rebuilds every object and `-j N` sets the number of compiler jobs. [Update Atlas](../installation.md#update-atlas)

@@ -209,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_parser():
     from .algebra_cli import register_parser
-    parser=argparse.ArgumentParser(prog='atlas',description='Exact rational ideal arithmetic and local hypersurface resolutions.')
+    parser=argparse.ArgumentParser(prog='atlas',description='Exact rational ideal arithmetic and local hypersurface resolutions.',
+                               epilog='Run atlas update to pull the latest Atlas and rebuild it.')
     sub=parser.add_subparsers(dest='command',required=True)
     parser.command_names = sub.choices
     register_parser(sub)

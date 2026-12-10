@@ -25,7 +25,7 @@ make -j4
 
 `make` automatically checks the FLINT version before starting any compiler jobs, including parallel builds. A missing or older FLINT installation stops the build with a message explaining how to select a supported version. Run `make check-deps` to check FLINT without compiling; set `PKG_CONFIG=/path/to/pkg-config` if you use a different pkg-config executable. `make clean` and `make docs` remain available without FLINT.
 
-After changing the FLINT installation or its selection through pkg-config, run `make clean` before rebuilding so every object uses the selected version.
+After changing the FLINT installation or its selection through pkg-config, run `make clean` before rebuilding, or `./atlas update --clean`, so every object uses the selected version.
 
 In this directory, `./atlas` opens the mathematical prompt and `./atlas --help` lists the command-line interfaces. Take the [tour](tour.md) or [run an Atlas script](tutorial/prompt-and-scripts.md#run-or-save-a-calculation).
 
@@ -37,7 +37,25 @@ To browse resolution records at `./atlas serve` or run `zoo_search` at the promp
 git clone https://github.com/pportilla/resolution-zoo.git ../resolution-zoo
 ```
 
-Atlas reads this checkout offline. Run `git -C ../resolution-zoo pull --ff-only` to update it. If you keep the data elsewhere, set `ATLAS_ZOO_DIR` to that checkout's absolute path before starting Atlas. The solver itself can run independently of the catalogue. [Catalogue format and regeneration](thematic/resolution-records.md#resolution-zoo-catalogue)
+Atlas reads this checkout offline, and [`./atlas update`](#update-atlas) pulls it along with Atlas. If you keep the data elsewhere, set `ATLAS_ZOO_DIR` to that checkout's absolute path before starting Atlas. The solver itself can run independently of the catalogue. [Catalogue format and regeneration](thematic/resolution-records.md#resolution-zoo-catalogue)
+
+## Update Atlas
+
+Run `./atlas update` in your clone to bring Atlas up to date. It pulls the branch you are on from its upstream, pulls the [Resolution Zoo](#install-the-resolution-zoo) checkout that Atlas reads, and rebuilds Atlas with `make`.
+
+```sh
+./atlas update
+```
+
+Both pulls only fast-forward. If the clone has local commits, or uncommitted changes that the new version would overwrite, the update stops before building and leaves the clone as it was. A Zoo checkout that cannot fast-forward is reported and left unchanged, and Atlas is still rebuilt. The build runs one job per processor, up to eight; choose the number with `-j N`. After changing the FLINT installation, `./atlas update --clean` rebuilds every object.
+
+If the build needs settings of its own, such as a compiler toolset or a FLINT installation outside the system directories, put them in a shell file and name it in `ATLAS_BUILD_ENV`. The update reads that file before running `make`.
+
+```sh
+ATLAS_BUILD_ENV=$HOME/atlas-build.env ./atlas update
+```
+
+The exit status is 0 when Atlas is updated and built, 1 when the pull or the build fails, and 2 for an invalid argument. `./atlas update --help` summarizes the options.
 
 ## Build the manual
 
