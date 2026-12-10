@@ -23,7 +23,7 @@ class BuildDependencyTests(unittest.TestCase):
         # Keep the actual build rules, but no source or output is needed to
         # check rejection and dry-run acceptance of the dependency version.
         for source in (ROOT / "native").iterdir():
-            if source.is_file():
+            if source.is_file() and source.name != "config.local.mk":
                 destination = self.native / source.name
                 if source.name == "Makefile" or source.suffix == ".mk":
                     shutil.copy2(source, destination)
@@ -65,15 +65,16 @@ exit 91
         environment = os.environ.copy()
         for name in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "GNUMAKEFLAGS"):
             environment.pop(name, None)
-        environment.update(ATLAS_TEST_FLINT=version,
+        environment.update(PKG_CONFIG=str(self.pkg_config), ATLAS_TEST_FLINT=version,
                            ATLAS_TEST_COMPILER_CALLED=str(self.compiler_called))
         command = ["make", "--no-print-directory", "-j16"]
         if dry_run:
             command.append("-n")
         if native_makefile:
             command.extend(["-f", native_makefile])
-        command.extend([f"PKG_CONFIG={pkg_config or self.pkg_config}",
-                        f"CXX={self.compiler}", f"PYTHON={sys.executable}", *goals])
+        if pkg_config:
+            command.append(f"PKG_CONFIG={pkg_config}")
+        command.extend([f"CXX={self.compiler}", f"PYTHON={sys.executable}", *goals])
         return subprocess.run(command, cwd=self.native if native_makefile else self.root,
                               env=environment, text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, timeout=15)
@@ -132,6 +133,20 @@ exit 91
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertFalse(self.compiler_called.exists(), result.stdout)
         self.assertFalse((self.native / "build").exists())
+
+    def test_checkout_settings_select_flint_for_preflight_and_native_builds(self):
+        (self.native / "config.local.mk").write_text(
+            f"PKG_CONFIG := env ATLAS_TEST_FLINT=3.6.0 {self.pkg_config}\n"
+            "LDFLAGS += -Wl,-rpath,/atlas-test-flint/lib\n")
+        result = self.make("check-deps")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("FLINT 3.6.0", result.stdout)
+        for makefile in (None, "plane.mk"):
+            with self.subTest(makefile=makefile):
+                result = self.make(native_makefile=makefile, dry_run=True)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("-Wl,-rpath,/atlas-test-flint/lib", result.stdout)
+        self.assert_old_flint_rejected(self.make(pkg_config=self.pkg_config))
 
     def test_chart_expression_test_links_selected_flint(self):
         result = self.make("build/test_chart_expr", native_makefile="groebner.mk",

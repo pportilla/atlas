@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 /build/
 /native/build
+/native/config.local.mk
 .venv/
 .pytest_cache/
 .ruff_cache/

@@ -13,7 +13,7 @@ sudo apt install git build-essential pkg-config python3 libgmp-dev libmpfr-dev \
 pkg-config --modversion flint
 ```
 
-Atlas requires FLINT 3.6 or later. The `apt` command installs your distribution's version, which may be older; `pkg-config --modversion flint` only reports the version it finds. If that version is too old, install FLINT 3.6.0, the version tested with Atlas. If pkg-config still finds the older installation, set `PKG_CONFIG_PATH` to the directory containing the newer installation's `flint.pc` file and use that environment for the build. [FLINT releases](https://flintlib.org/downloads.html) · [FLINT build instructions](https://flintlib.org/doc/guide/getting-started/building.html)
+Atlas requires FLINT 3.6 or later. If your distribution ships an older version, install FLINT 3.6.0, the version tested with Atlas. You can install it under your home directory and [select it for this checkout](#use-a-local-flint-installation). [FLINT releases](https://flintlib.org/downloads.html) · [FLINT build instructions](https://flintlib.org/doc/guide/getting-started/building.html)
 
 Clone the repository and compile Atlas.
 
@@ -25,9 +25,27 @@ make -j4
 
 `make` automatically checks the FLINT version before starting any compiler jobs, including parallel builds. A missing or older FLINT installation stops the build with a message explaining how to select a supported version. Run `make check-deps` to check FLINT without compiling; set `PKG_CONFIG=/path/to/pkg-config` if you use a different pkg-config executable. `make clean` and `make docs` remain available without FLINT.
 
-After changing the FLINT installation or its selection through pkg-config, run `make clean` before rebuilding, or `./atlas update --clean`, so every object uses the selected version.
-
 In this directory, `./atlas` opens the mathematical prompt and `./atlas --help` lists the command-line interfaces. Take the [tour](tour.md) or [run an Atlas script](tutorial/prompt-and-scripts.md#run-or-save-a-calculation).
+
+### Use a local FLINT installation
+
+For a single shell, set `PKG_CONFIG_PATH` to the directory containing the newer `flint.pc`. To keep the selection across builds and let Atlas find the shared library at runtime, create `native/config.local.mk` in your checkout. For example, if you installed FLINT under `$HOME/.local/share/atlas/deps-3.6.0` with `flint.pc` in `lib/pkgconfig`, use
+
+```makefile
+ATLAS_PREFIX := $(HOME)/.local/share/atlas/deps-3.6.0
+PKG_CONFIG ?= env PKG_CONFIG_PATH="$(ATLAS_PREFIX)/lib/pkgconfig:$(PKG_CONFIG_PATH)" pkg-config
+LDFLAGS += -Wl,-rpath,$(ATLAS_PREFIX)/lib
+```
+
+Adjust the paths to match your installation. If Normaliz or e-antic links against FLINT, use builds compatible with the same FLINT library. Git ignores the settings file. Both the top-level and native builds read it, so use `make check-deps` to see which version Atlas selects. After switching versions, rebuild every native object.
+
+```sh
+make check-deps
+make clean
+make -j4
+```
+
+To pull the latest sources and perform the same clean rebuild with the checkout's FLINT settings, run `./atlas update --clean`.
 
 ## Install the Resolution Zoo
 

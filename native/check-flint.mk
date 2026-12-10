@@ -1,5 +1,7 @@
 # Check while reading the Makefile so parallel builds cannot start compiler
 # jobs before an incompatible dependency is rejected.
+# Read the same checkout-specific settings from the root and native builds.
+-include $(dir $(lastword $(MAKEFILE_LIST)))config.local.mk
 PKG_CONFIG ?= pkg-config
 ATLAS_FLINT_MIN_VERSION := 3.6
 
