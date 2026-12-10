@@ -87,6 +87,7 @@ KERNEL_SOURCES += finite_locus.cpp membership_certificate.cpp canonical_blowup.c
 KERNEL_SOURCES += weighted_resolution.cpp plane_arrangement.cpp hyperplane_arrangement.cpp
 KERNEL_SOURCES += monodromy_local_b.cpp monodromy_weyl.cpp monodromy_transverse.cpp
 KERNEL_SOURCES += triton_factor_division.cpp hensel_factors.cpp modular_batch.cpp finite_field_batch.cpp
+KERNEL_SOURCES += prime_localization.cpp affine_ideal_resolution.cpp extension_polynomials.cpp extension_factors.cpp finite_extension.cpp prime_field.cpp prime_cusp.cpp prime_ideals.cpp prime_rees.cpp prime_crossings.cpp prime_resolution.cpp prime_witness_enumeration.cpp
 KERNEL_SOURCES += absolute_factorization.cpp polynomial_gcd.cpp polynomial_gcd_image.cpp rational_factor_fallback.cpp
 KERNEL_SOURCES += point_jet.cpp chart_transition.cpp finite_saturation.cpp jacobian_ring.cpp
 KERNEL_OBJECTS := $(patsubst %.cpp,build/kernel/%.o,$(KERNEL_SOURCES))
@@ -104,7 +105,8 @@ $(GROEBNER_LIB): $(KERNEL_OBJECTS)
 
 
 .PHONY: test-verify
-test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_jet_module build/test_ae_weighted_quotient build/test_chart_expr build/test_jacobian_resources build/test_jacobian_lifetime
+test-verify: build/test_prime_witness build/test_point_jet build/bench_point_jet build/test_finite_locus build/test_membership_certificate build/test_groebner_verify build/test_f4_trace build/test_local_dimension_graph build/test_small_prime_rank build/test_jet_module build/test_ae_weighted_quotient build/test_chart_expr build/test_jacobian_resources build/test_jacobian_lifetime
+	./build/test_prime_witness
 	./build/test_groebner_verify
 	./build/test_f4_trace
 	./build/test_local_dimension_graph
@@ -117,6 +119,9 @@ test-verify: build/test_point_jet build/bench_point_jet build/test_finite_locus 
 	./build/test_point_jet
 	./build/test_jacobian_resources
 	./build/test_jacobian_lifetime
+
+build/test_prime_witness: test_prime_witness.cpp prime_witness_enumeration.hpp $(GROEBNER_LIB)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags flint jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs flint jsoncpp)
 
 build/test_jacobian_resources: test_jacobian_resources.cpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp) $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner $(shell $(PKG_CONFIG) --libs jsoncpp)

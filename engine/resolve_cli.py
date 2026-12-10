@@ -53,7 +53,7 @@ def needs_exhaustive_search(request, status, result):
         if result.get("status") == "inconclusive":
             return True
         complex_status = result.get("dual_complex", {}).get("status")
-        if result.get("engine") != "weighted" and complex_status != "complete":
+        if result.get("engine") not in ("weighted", "prime-field-rees", "finite-field-rees", "affine-ideal-rees") and complex_status != "complete":
             return True
     if result.get("monodromy_check", {}).get("status") == "unresolved":
         return True
@@ -115,7 +115,11 @@ def show(r, *, zetas_only=False):
         print(f"{r['summary']} {r['diagnostic']['description']} Run without --quick to resolve it.")
         return
     print(f"{r['status'].upper()}  {r['summary']}\n{r['engine']} · {r['mode']} · {r['elapsed_ms']:g} ms")
-    print(f"{r['polynomial']} = 0 at the origin in ({', '.join(r['variables'])})")
+    if 'generators' in r:
+        label = f"Ideal at prime ({', '.join(r['prime']) or '0'})" if 'prime' in r else 'Global affine ideal'
+        print(f"{label} ({', '.join(r['generators'])}) in {r['base_field']}[{', '.join(r['variables'])}]")
+    else:
+        print(f"{r['polynomial']} = 0 at the origin in ({', '.join(r['variables'])})")
     if 'monodromy_zeta' in r:
         show_zeta(r['monodromy_zeta'])
     if zetas_only:
@@ -137,6 +141,7 @@ def show(r, *, zetas_only=False):
     weighted=bool(dual['vertices']) and all('genus' in v and 'self_intersection' in v for v in dual['vertices'])
     print("  Vertices:", ', '.join(v['id']+(f" (genus {v['genus']}, self-intersection {v['self_intersection']})"
                                             if weighted else '') for v in dual['vertices']) or 'none')
+    if dual.get('reason'): print(" ", dual['reason'])
     if r.get('invariants'):
         inv=r['invariants']
         print(f"  K^2 = {inv['K2']}, Euler characteristic {inv['euler_characteristic']}, "
@@ -157,14 +162,25 @@ def show(r, *, zetas_only=False):
         if c.get('ambient_ideal'): print('  Ambient chart:',', '.join(f'{eq} = 0' for eq in c['ambient_ideal']))
         print('  Strict transform:',', '.join(f'{eq} = 0' for eq in equations) or 'whole chart')
         print('  Map:',', '.join(f'{v} = {e}' for v,e in c['map'].items()))
-        print('  Exceptional:',', '.join(f"{e['id']}: {e['equation']} = 0" for e in c['exceptional']) or 'none')
+        if c.get('local_exceptional') and not c['exceptional']:
+            print('  Local exceptional equations:', ', '.join(f"{e['equation']} = 0" for e in c['local_exceptional']))
+        else: print('  Exceptional:',', '.join(f"{e['id']}: {e['equation']} = 0" for e in c['exceptional']) or 'none')
         if c.get('exclude_points'): print('  Exclude points:',c['exclude_points'])
     if r['charts']: print('\nUse --json for full chart domains, certificates, and incidence data.')
 
 
 def add_resolution_options(calc):
-    calc.add_argument('polynomial')
+    calc.add_argument('polynomial', nargs='?')
+    calc.add_argument('--scope', choices=['global_affine', 'at_prime', 'germ_at_origin'], help='geometric scope of the input')
+    calc.add_argument('--prime-gen', action='append', metavar='POLYNOMIAL', help='generator of the localization prime, repeat for each generator')
+    calc.add_argument('--gen', action='append', metavar='POLYNOMIAL',
+                      help='generator of an affine ideal over QQ or a finite field, repeat for each generator')
     calc.add_argument('--vars',required=True,metavar='x,y[,z,...]')
+    field = calc.add_mutually_exclusive_group()
+    field.add_argument('--field-order', type=int, metavar='Q', help='resolve over GF(Q), with coefficient generator a by default')
+    calc.add_argument('--field-generator', metavar='NAME', help='name of the extension-field generator')
+    calc.add_argument('--field-modulus', metavar='C0,C1,...,1', help='coefficients of the monic modulus, constant first')
+    field.add_argument('--characteristic', type=int, metavar='P', help='resolve over the prime field GF(P)')
     calc.add_argument('--mode',choices=['embedded','intrinsic'],default=None,
                       help='embedded (default) or intrinsic; method jung resolves the surface itself (intrinsic)')
     calc.add_argument('--method',choices=['auto','weighted','jung'],default='auto',
@@ -199,7 +215,7 @@ def _seconds_argument(text):
 
 
 def calculate_resolution(polynomial, variables, *, mode, search, compute=None, monodromy=False, method="auto",
-                         zetas_only=False, seconds=None, job=run_job):
+                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None, job=run_job):
     """Resolve in a worker: (status, record). `seconds` is the budget of a quick search and implies one."""
     if mode is None:
         mode = 'intrinsic' if method == 'jung' else 'embedded'
@@ -209,9 +225,22 @@ def calculate_resolution(polynomial, variables, *, mode, search, compute=None, m
         except ValueError as error:
             return 400, {'error': str(error)}
         search = 'quick'
-    request = dict(polynomial=polynomial, variables=variables, mode=mode, search=search, compute=compute)
+    request = dict(variables=variables, mode=mode, search=search, compute=compute)
+    request['generators' if isinstance(polynomial, list) else 'polynomial'] = polynomial
     if seconds is not None:
         request['seconds'] = seconds
+    if scope is not None:
+        request["scope"] = scope
+    if prime is not None:
+        request["prime"] = prime
+        if prime_order is not None:
+            request["prime_order"] = prime_order
+    if ideal_order is not None:
+        request["ideal_order"] = ideal_order
+    if characteristic is not None:
+        request['characteristic'] = characteristic
+    if coefficient_field is not None:
+        request['coefficient_field'] = coefficient_field
     if monodromy:
         request['monodromy'] = True
     if zetas_only:
@@ -238,7 +267,7 @@ def session_decimals(unlimited):
 def resolution_arguments(argv):
     if '--' not in argv:
         # Protect a leading unary minus even when flags precede the polynomial.
-        options={'--vars','--mode','--method','--compute','--gpu','--quick','--exhaustive','--seconds','--json','--monodromy','--zetas-only','--help','-h'}
+        options={'--prime-gen','--scope','--gen','--vars','--characteristic','--field-order','--field-generator','--field-modulus','--mode','--method','--compute','--gpu','--quick','--exhaustive','--seconds','--json','--monodromy','--zetas-only','--help','-h'}
         for pos, token in enumerate(argv):
             if token.startswith('-') and token.partition('=')[0] not in options:
                 argv=[*argv[:pos],*argv[pos+1:],'--',token]
@@ -249,6 +278,23 @@ def resolution_arguments(argv):
 def run_resolution(args, calculate=calculate_resolution):
     try:
         options = {'method': args.method} if getattr(args, 'method', 'auto') != 'auto' else {}
+        if getattr(args, 'prime_gen', None) is not None:
+            options['prime'] = args.prime_gen
+        if getattr(args, "scope", None) is not None:
+            options["scope"] = args.scope
+        if getattr(args, "characteristic", None) is not None:
+            options["characteristic"] = args.characteristic
+        order = getattr(args, "field_order", None)
+        if order is not None or getattr(args, "field_generator", None) is not None or getattr(args, "field_modulus", None) is not None:
+            from .finite_fields import GF
+            try:
+                if order is None:
+                    raise ValueError("Supply --field-order with a field generator or modulus.")
+                modulus = [int(c) for c in args.field_modulus.split(",")] if args.field_modulus is not None else None
+                options["coefficient_field"] = GF(order, name=args.field_generator or "a", modulus=modulus).declaration
+            except ValueError as error:
+                print(str(error), file=sys.stderr)
+                return 2
         if args.zetas_only:
             options['zetas_only'] = True
         seconds = getattr(args, 'seconds', None)
@@ -257,7 +303,11 @@ def run_resolution(args, calculate=calculate_resolution):
                 print('An exhaustive search has no time budget: use --seconds without --exhaustive.', file=sys.stderr)
                 return 2
             options['seconds'] = seconds
-        status, r = calculate(args.polynomial, [v.strip() for v in args.vars.split(',')],
+        generators = getattr(args, "gen", None)
+        if (generators is None) == (args.polynomial is None):
+            print("Supply one polynomial or use --gen for the generators of an ideal.", file=sys.stderr)
+            return 2
+        status, r = calculate(generators if generators is not None else args.polynomial, [v.strip() for v in args.vars.split(',')],
                               mode=args.mode, search=args.search or ('quick' if seconds is not None else 'exhaustive'),
                               compute=args.compute, monodromy=args.monodromy or args.zetas_only, **options)
     except KeyboardInterrupt:

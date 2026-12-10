@@ -44,7 +44,7 @@ BASIS = ('A quotient-basis result. When `.finite` is true, `.basis` lists polyno
 DECLARATION = dict(
     names='One or more distinct coordinate names, passed as individual strings in generator order. '
           'Use letters, digits and underscores, beginning with a letter, up to 24 characters.',
-    coeffs='The rational field `QQ` or the live marked field of an algebraic factor or chart.',
+    coeffs='The rational field `QQ`, a finite field `GF(q)`, or the live marked field of an algebraic factor or chart.',
     fresh='With `False`, repeated ordinary declarations in the same session reuse the parent. '
           'With `True`, create an independent ring and allow its coordinates to rebind saved names.',
 )
@@ -61,7 +61,7 @@ HYPERSURFACE = dict(polynomial='Polynomial over `QQ` defining the hypersurface g
 RESOLUTION_INPUT = dict(
     variables='For a formula string, the coordinate names or the generators of a ring, in order, such as '
               '`["x", "y"]`. Give either `variables` or `ring`, not both.',
-    ring='For a formula string, the polynomial ring over `QQ` in which to read it. Without `variables` or `ring`, '
+    ring='For a formula string, the polynomial ring in which to read it. Without `variables` or `ring`, '
          'a string is read in the ring selected with `use_ring`. A polynomial already knows its ring.',
     search='`"exhaustive"` (default) continues until the result is certified or you interrupt it. '
            '`"quick"` gives the same search a time budget of 20 seconds. When the budget ends the result is '
@@ -73,10 +73,15 @@ RESOLUTION_INPUT = dict(
 )
 
 FUNCTIONS = {
+    'GF': entry('The finite coefficient field of the given order, with its degree, characteristic and ordered coordinates. '
+                'An extension field also exposes its generator and monic modulus.',
+                p='The order of the field, a prime power.',
+                name='Name of the extension generator in polynomial expressions. Defaults to a.',
+                modulus='Optional coefficients of a monic irreducible polynomial, constant first.'),
     'coordinates': entry('One polynomial generator for a single name, or an ordered tuple of generators '
                          'for multiple names. Each generator has the declared ring as its `.parent`.',
                          **DECLARATION),
-    'ring': entry('The polynomial ring over `QQ`. A direct assignment such as `R = ring("x", "y")` also '
+    'ring': entry('The polynomial ring over the chosen coefficient field. A direct assignment such as `R = ring("x", "y")` also '
                   'binds its generators to `x` and `y`. Read them in order from `R.coordinates`.', **DECLARATION),
     'use_ring': entry('The selected ring, or `None` after clearing the selection.',
                      ring='Polynomial, chart or quotient ring to select, or `None` to clear it. '
@@ -109,9 +114,10 @@ FUNCTIONS = {
                                  'ideal object gives the same parent, including across compute policies.'),
     'hom': entry('A callable ring homomorphism with `.domain`, `.codomain` and ordered `.images`. '
                  'Apply it to an element of the domain to substitute all generator images simultaneously.',
-                 domain='Source ring over `QQ`. Its defining relations must vanish on the supplied images.',
+                 domain='Source ring over `QQ` or a polynomial ring over `GF(q)`. Its defining relations '
+                        'must vanish on the supplied images.',
                  codomain='Ring in which to evaluate the images. A chart over an algebraic coefficient field '
-                          'can also serve as the target.',
+                          'can also serve as the target. A finite-field map fixes the common coefficient field.',
                  images='List or tuple of one target element per source generator, in declaration order. '
                         'For a quotient target, use its residue classes or rational scalars.'),
     'gcd': entry('The monic greatest common divisor as a polynomial in the common parent, or zero '
@@ -272,7 +278,12 @@ FUNCTIONS = {
                                         'origin: a polynomial over `QQ` in three variables, or a formula string '
                                         'together with `variables` or `ring`.',
                              variables=RESOLUTION_INPUT['variables'], ring=RESOLUTION_INPUT['ring']),
-    'resolve': entry('A resolution `Z`. Read the zeta functions as `Z.topological_zeta.expression` and '
+    'localized_ring': entry('A local ring L with canonical map L.map, prime L.prime and fractions L.fraction(f,s).',
+                            prime='A prime ideal in a polynomial ring over QQ or a finite field.',
+                            modulo='An optional defining ideal contained in the prime, in the same ambient ring.'),
+    'verify_resolution': entry('A verification report with status, chart count, mode, base field and incidence status.',
+                               resolution='A global affine ideal or finite-field hypersurface resolution, or its saved record.'),
+    'resolve': entry('A resolution `Z`. For an ideal, inspect `Z.ideal`, `Z.scope` and `Z.charts`. For a polynomial over `QQ`, read the zeta functions as `Z.topological_zeta.expression` and '
                      '`Z.monodromy_zeta.expression`, the poles as `Z.topological_zeta.poles` and the pole check as '
                      '`Z.monodromy_check`. The geometry is in `Z.charts`, `Z.divisors`, `Z.branches` and '
                      '`Z.dual_complex`, and the input in `Z.polynomial` and `Z.coordinates`. `Z.status` is '
@@ -280,9 +291,10 @@ FUNCTIONS = {
                      'quick search ended first; `Z.budget` then gives the seconds used and the last stage of '
                      'the search. `Z.record` is the complete record. '
                      '[Every field of a resolution](resolution-values.md#the-resolution)',
-                     polynomial='The equation of the hypersurface, vanishing at the origin: a polynomial over `QQ`, '
-                                'or a formula string together with `variables` or `ring`. Move another rational point '
-                                'to the origin with a ring map first.',
+                     scope='The geometric domain, `at_prime`, `global_affine`, or `germ_at_origin`.',
+                     prime='A prime ideal containing the source ideal in the same live ring, or its localization.',
+                     polynomial='A reduced equidimensional affine ideal or an equation over `QQ` or a reduced equation over `GF(q)`, vanishing at the origin. For a formula string, supply its ring or coordinates, '
+                                'or use the active ring. Move another rational point to the origin with a ring map first.',
                      mode='`"embedded"` (default) makes the total transform a divisor with simple normal crossings and '
                           'records the multiplicity of every component. `"intrinsic"` resolves the reduced hypersurface '
                           'itself.',
@@ -291,7 +303,7 @@ FUNCTIONS = {
                             'ordinary embedded resolution and records the reason in `Z.record["weighted_attempt"]`. '
                             '`"jung"` resolves a surface in three variables by Jung\'s method after checking that it '
                             'applies; its mode defaults to `"intrinsic"`.',
-                     monodromy='`True` computes the topological and monodromy zeta functions during the call. With '
+                     monodromy='Over `QQ`, `True` computes the topological and monodromy zeta functions during the call. With '
                                '`False` (default) they are computed the first time you read `Z.topological_zeta`, '
                                '`Z.monodromy_zeta` or `Z.monodromy_check`.',
                      **RESOLUTION_INPUT),

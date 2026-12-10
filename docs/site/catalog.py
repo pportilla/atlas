@@ -78,6 +78,15 @@ builtin_registration = session("Python built-in registered in the session", "ses
 # including its example, implementation and tests.
 _GROUPS = {
     "docs/reference/rings.md": {
+        "localized_ring": Entry(
+            (native("Certify a local polynomial ring and its fractions", "prime_localization", "JsonValue localization_operation("),),
+            (example("Compute in a local ring and its quotient stalk", "prime_local_resolution",
+                     "local_ring_fractions_and_quotient_stalk"),)),
+        "GF": Entry(
+            (native("Finite field presentations", "finite_extension", "Json::Value finite_field_declaration("),
+             native("Prime coefficient field", "prime_field", "Field::Field(")),
+            (example("Resolve with an extension-field coefficient", "finite_extension_resolution", "field_and_ring_at_prompt_and_in_script"),
+             example("Declare and use a prime coefficient field", "prime_field_cusp", "field_and_ring_at_prompt_and_in_script"))),
         "ring": Entry(
             (session("Declare a ring and its generators", "session_polynomial", "def ring(*names, coeffs=QQ, fresh=False):"),),
             (example("Use the coordinates of a declared ring", "session_ring_names",
@@ -290,12 +299,19 @@ _GROUPS = {
                      "ae_codimension_interface", "inconclusive_record_preserves_last_proved_lower_bound"))),
     },
     "docs/reference/resolution.md": {
+        "verify_resolution": Entry(
+            (native("Reconstruct the affine chart cover", "affine_ideal_resolution", "J replay_ideal("),),
+            (example("Verify a codimension-two cone", "affine_ideal_resolution",
+                     "codimension_two_and_independent_replay"),)),
         "resolve": Entry(
             (Link("Point blowups of plane curve germs", "native/plane_resolver.hpp", needle="void visit(Task&"),
              native("Weighted blowups along points and bad curves", "weighted_resolution",
                     "CurvePlan plan_curve(const Chart& chart"),
+             native("Enumerate positive-characteristic blowup certificates", "prime_resolution", "class Search {"),
+             native("Verify normal crossings over the coefficient field", "prime_crossings", "std::optional<JsonValue> verify_patch("),
              session("Dispatch a resolution from the session", "session", "def resolve(polynomial")),
             (resolve_example,
+             example("Resolve a quadric in characteristic two", "prime_resolution", "wild_quadrics_and_higher_dimension"),
              example("Blow up a double conic along its curve with method weighted", "weighted_resolution",
                      "a_double_conic_is_blown_up_along_its_curve"))),
         "monodromy_check": Entry(

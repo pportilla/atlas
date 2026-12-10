@@ -199,6 +199,8 @@ Json::Value fraction_record(const Fraction& f, const Basis& prime, const Basis& 
 }
 } // namespace
 
+void validate_prime_basis(const Basis& gb, size_t width) { validate_prime(gb,width); }
+
 Basis contract(const Basis& generators, const Basis& prime_lex, size_t width) {
     if (auto fiber = rational_fiber(generators,prime_lex,width)) return *fiber;
     if (auto shortcut = special_contraction(generators,prime_lex,width)) return *shortcut;

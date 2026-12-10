@@ -93,6 +93,14 @@ def _replay_zetas(request):
     record = request.get("record")
     if not isinstance(record, dict) or record.get("status") not in ("resolved", "inconclusive", "zetas_computed"):
         raise InputError("Supply an Atlas resolution record with its defining germ.")
+    from .prime_resolution import rees_record, replay_rees
+    from .resolution_scope import resolution_scope
+    resolution_scope(record)
+    if rees_record(record):
+        replay_rees(record)
+        if "generators" in record:
+            raise InputError("Local hypersurface zeta functions require a polynomial germ.")
+        raise InputError("Complex zeta functions require characteristic zero.")
     from .quick_budget import request_seconds, with_budget
     try:
         # A budget in seconds makes the search a quick one.

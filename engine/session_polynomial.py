@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from fractions import Fraction
 from functools import cached_property, lru_cache
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .finite_fields import FiniteField
 
 from . import native_polynomial as native
 from .point_geometry import support_profile
@@ -16,6 +20,7 @@ from .session_ideal_native import native_ring
 class _NumberField:
     """A coefficient field of a chart with its chosen geometric embedding."""
 
+    characteristic = 0
     parameter: native.Expr
     minimal_polynomial: native.Expr
     embedding: str
@@ -79,8 +84,12 @@ class _Coordinates(tuple):
 class _CoordinateSpace:
     generators: tuple[native.Expr, ...]
     has_relations: bool = False
-    coeffs: _RationalField | _NumberField = field(default_factory=lambda: QQ)
-    _fields = {"coordinates", "variables", "coeffs"}
+    coeffs: _RationalField | _NumberField | FiniteField = field(default_factory=lambda: QQ)
+    _fields = {"coordinates", "variables", "coeffs", "characteristic"}
+
+    @property
+    def characteristic(self):
+        return self.coeffs.characteristic
 
     @classmethod
     def named(cls, names, *, coeffs=None, has_relations=False):
@@ -108,7 +117,7 @@ class _CoordinateSpace:
 
     @property
     def polynomial_generators(self):
-        if self.coeffs is QQ:
+        if not hasattr(self.coeffs, "parameter"):
             return self.generators
         return (*self.generators, self.coeffs.parameter)
 
@@ -133,13 +142,20 @@ class _CoordinateSpace:
         raise AttributeError(f"A polynomial parent has no Atlas field {name!r}.")
 
     def __repr__(self):
-        field = "QQ" if self.coeffs is QQ else f"QQ[{self.coeffs.parameter.name}]"
+        field = str(self.coeffs) if self.coeffs.characteristic else (
+            "QQ" if self.coeffs is QQ else f"QQ[{self.coeffs.parameter.name}]")
         ring = f"{field}[{', '.join(self.names)}]" if self.generators else field
         return ring + (" (quotient)" if self.has_relations else "")
 
 
 class _RationalField(_CoordinateSpace):
     """The rational field is also the polynomial ring with no generators."""
+
+    characteristic = 0
+
+    @property
+    def declaration(self):
+        return {"kind": "rational"}
 
     def __init__(self):
         super().__init__((), coeffs=self)
@@ -154,6 +170,8 @@ class Polynomial:
 
     _space: _CoordinateSpace
     _value: native.Expr
+    # Native readers and maps return canonical coefficients in this exact field.
+    _reduced_in: InitVar[_CoordinateSpace | None] = field(default=None, kw_only=True)
     _fields = {"variables", "coeffs", "multiplicity", "parent"}
 
     def __copy__(self):
@@ -163,12 +181,17 @@ class Polynomial:
         # The value and its native polynomial are immutable in this parent.
         return self
 
-    def __post_init__(self):
+    def __post_init__(self, _reduced_in):
         if self._space.has_relations:
-            object.__setattr__(self, "_value", self._space.relation_basis.remainder(self._value))
-        elif self._space.coeffs is not QQ:
-            reduced = self._space.coeffs.reduce(self._value, self._space.polynomial_generators)
+            if _reduced_in is self._space:
+                return
+            reduced = (self.coeffs.chart_remainder(self._value, self._space) if self.coeffs.characteristic
+                       else self._space.relation_basis.remainder(self._value))
             object.__setattr__(self, "_value", reduced)
+        elif self._space.coeffs is not QQ:
+            if _reduced_in is not self._space.coeffs:
+                reduced = self._space.coeffs.reduce(self._value, self._space.polynomial_generators)
+                object.__setattr__(self, "_value", reduced)
         else:
             parent = self._space
             ring = parent._native_ring
@@ -202,23 +225,40 @@ class Polynomial:
 
     def __eq__(self, other):
         if isinstance(other, Polynomial):
-            if self._space is not other._space and self._space is not QQ and other._space is not QQ:
+            if self.coeffs.characteristic or other.coeffs.characteristic:
+                if self.coeffs is not other.coeffs:
+                    return False
+                if self.parent is not other.parent and self.parent is not self.coeffs and other.parent is not self.coeffs:
+                    return False
+            elif self._space is not other._space and self._space is not QQ and other._space is not QQ:
                 return False
             return self._value == other._value
         if type(other) is int or isinstance(other, Fraction):
+            if self.coeffs.characteristic:
+                return self._value == self.coeffs.reduce(native.coerce(other), self.parent.polynomial_generators)
             return self._value == other
         return NotImplemented
 
     def _operand(self, other):
         """Return the common parent and the operand embedded in it."""
         if isinstance(other, Polynomial):
+            if self.coeffs.characteristic or other.coeffs.characteristic:
+                if self.coeffs is not other.coeffs:
+                    raise ValueError("These polynomials belong to different coefficient fields.")
+                if self._space is self.coeffs:
+                    return other._space, other._value
+                if other._space is self.coeffs:
+                    return self._space, other._value
             if self._space is QQ:
                 return other._space, other._value
             if self._space is not other._space and other._space is not QQ:
                 raise ValueError("These polynomials belong to different coordinate spaces.")
             return self._space, other._value
         if type(other) is int or isinstance(other, Fraction):
-            return self._space, native.coerce(other)
+            value = native.coerce(other)
+            if self.coeffs.characteristic:
+                value = self.coeffs.reduce(value, self.parent.polynomial_generators)
+            return self._space, value
         raise TypeError("Polynomial arithmetic requires a polynomial or an exact rational number.")
 
     def multiplicity(self, factor):
@@ -227,6 +267,8 @@ class Polynomial:
         if space.has_relations:
             raise ValueError("Computing multiplicity on a chart with ambient relations requires "
                              "divisibility in its quotient ring.")
+        if space.coeffs.characteristic:
+            return space.coeffs.multiplicity(space, self._value, divisor)
         if not divisor.has(*space.generators):
             raise ValueError("Multiplicity requires a nonconstant polynomial factor.")
         if not self._value:
@@ -287,7 +329,9 @@ class Polynomial:
         if not isinstance(other, (Polynomial, Fraction)) and type(other) is not int:
             return NotImplemented
         space, divisor = self._operand(other)
-        if not divisor.is_number and space.coeffs is not QQ and divisor.free_symbols == {space.coeffs.parameter}:
+        if space.coeffs.characteristic and not divisor.is_number:
+            return space.coeffs.polynomial(f"({self})/({divisor})", space)
+        if not divisor.is_number and isinstance(space.coeffs, _NumberField) and divisor.free_symbols == {space.coeffs.parameter}:
             return Polynomial(space, self._value * space.coeffs.inverse(divisor))
         if not divisor.is_number or not divisor:
             raise ValueError("Division requires a nonzero constant in the coefficient field.")
@@ -300,13 +344,19 @@ class Polynomial:
     def __pow__(self, exponent):
         if not (type(exponent) is int or isinstance(exponent, Fraction)):
             raise ValueError("Use a nonnegative integer for the exponent.")
+        if self.coeffs.characteristic:
+            from .polynomial import integer_text
+            if exponent < 0 or int(exponent) != exponent:
+                raise ValueError("Use a nonnegative integer for the exponent.")
+            return self.coeffs.polynomial(f"({self})^{integer_text(int(exponent))}", self.parent)
         return Polynomial(self._space, self._value ** exponent)
 
 
 def _declare_ring(names, coeffs, make_parent):
-    if coeffs is not QQ and not isinstance(coeffs, _NumberField):
-        raise ValueError("Use QQ or a live marked coefficient field.")
-    if isinstance(coeffs, _NumberField) and coeffs.parameter.name in names:
+    from .finite_fields import FiniteField
+    if coeffs is not QQ and not isinstance(coeffs, (_NumberField, FiniteField)):
+        raise ValueError("Use QQ, GF(p), or a live marked coefficient field.")
+    if hasattr(coeffs, "parameter") and coeffs.parameter.name in names:
         raise ValueError("A coordinate name would shadow the coefficient-field generator.")
     if not names or any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,23}", n)
                         for n in names):
@@ -353,7 +403,7 @@ def session_declarations():
         return _declare_coordinates(names, coeffs, parent_maker(fresh))
 
     def ring(*names, coeffs=QQ, fresh=False):
-        """Return the polynomial ring over QQ and bind its coordinates on direct assignment.
+        """Return the polynomial ring over the chosen coefficient field and bind its coordinates on direct assignment.
 
         >>> R = ring("x", "y")
         >>> f = y^2 + x^5

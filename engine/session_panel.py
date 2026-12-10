@@ -13,8 +13,10 @@ from unicodedata import combining, east_asian_width
 
 from .cli_highlight import expression_pieces
 from .cli_style import paint, use_color
-from .session_algebra import Ideal, _Result
+from .finite_fields import FiniteExtensionField
+from .session_algebra import PresentedIdeal, Ideal, _Result
 from .session_maps import RingHomomorphism
+from .session_localization import LocalRing, LocalFraction, LocalizationMap
 from .session_polynomial import Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .session_rings import RingDeletion, owner
@@ -26,6 +28,8 @@ ACTIVE = " (active)"
 
 
 def _ring_label(space, references, ideal_names, paths):
+    if isinstance(space, LocalRing):
+        return repr(space)
     if isinstance(space, QuotientRing):
         ambient = references[space.ambient]
         ideal = ideal_names.get(space.defining_ideal)
@@ -36,6 +40,9 @@ def _ring_label(space, references, ideal_names, paths):
             return f"{ambient}/{ideal}" if ideal else f"{ambient} (quotient)"
         return f"{ambient}/({', '.join(relations) or '0'})"
     if isinstance(space, _CoordinateSpace):
+        if isinstance(space.coeffs, FiniteExtensionField) and space is not space.coeffs and space.coeffs in paths:
+            ring = f"{paths[space.coeffs]}[{', '.join(space.names)}]"
+            return ring + (" (quotient)" if space.has_relations else "")
         return str(space)
     chart = space._record
     source = space._resolution._record
@@ -44,6 +51,8 @@ def _ring_label(space, references, ideal_names, paths):
               or source.get("coefficient_field", {}).get("generator") or source.get("algebraic_numbers")
               or source.get("root_families") or dual.get("root_families") or dual.get("root_definition"))
     field = f"chart {space.id}" if marked else "QQ"
+    if source.get("coefficient_field", {}).get("kind") in ("prime", "finite_extension"):
+        field = source["base_field"]
     names, quotient = chart["coordinates"], bool(chart.get("ambient_ideal"))
     ring = f"{field}[{', '.join(names)}]" if names else field
     return ring + (" (quotient)" if quotient else "")
@@ -66,6 +75,8 @@ def _describe(value):
     coordinate = _coordinate(value)
     if coordinate is not None:
         return "Coordinates", coordinate
+    if isinstance(value, LocalFraction):
+        return "Local fractions", str(value)
     if isinstance(value, QuotientElement):
         representative = str(value)
         return "Residue classes", f"[{representative}]" if len(representative) <= 36 else "residue class"
@@ -80,7 +91,7 @@ def _describe(value):
                                    for p, c in terms):
             return "Polynomials", str(value)
         return "Polynomials", "polynomial"
-    if isinstance(value, Ideal):
+    if isinstance(value, (Ideal, PresentedIdeal)):
         return "Ideals", value.operation if isinstance(value, _Result) else "ideal"
     if isinstance(value, _Result):
         return "Results", getattr(value, "_workspace_label", None) or value.operation
@@ -90,7 +101,7 @@ def _describe(value):
         return "Charts", value.id
     if isinstance(value, Resolution):
         return "Resolutions", "resolution"
-    if isinstance(value, RingHomomorphism):
+    if isinstance(value, (RingHomomorphism, LocalizationMap)):
         return "Maps", "ring map"
     if isinstance(value, _Coordinates):
         names = value.parent.variables
@@ -189,7 +200,7 @@ def workspace(variables, active=None):
     for name, value in variables.items():
         parent = owner(value)
         group = rings[parent] if parent is not None else None
-        if isinstance(value, (_CoordinateSpace, QuotientRing)):
+        if isinstance(value, (_CoordinateSpace, QuotientRing, LocalRing)):
             group.aliases.append(name)
             paths[value] = group.aliases[0]
             continue
@@ -201,7 +212,7 @@ def workspace(variables, active=None):
         binding = _Binding(name, role, preview, parent)
         (group.members if group is not None else other).append(binding)
         bindings.append(binding)
-        if isinstance(value, RingHomomorphism):
+        if isinstance(value, (RingHomomorphism, LocalizationMap)):
             paths.setdefault(value.domain, name + ".domain")
             paths.setdefault(value.codomain, name + ".codomain")
             maps.append((binding, value))
@@ -439,7 +450,7 @@ class SessionPanel:
             last = self._last_assignment
             # A named ideal can also be the denominator of a quotient. Its
             # identity matters there even when its ordinary preview stays "ideal".
-            identity = value if (value is space or isinstance(value, RingHomomorphism)
+            identity = value if (value is space or isinstance(value, (RingHomomorphism, LocalizationMap))
                                  or (self._quotient_displayed and isinstance(value, Ideal))) else None
             self._last_assignment = assigned, space, preview, identity, active
             if (not resized and last and last[0] == assigned and last[1] is space

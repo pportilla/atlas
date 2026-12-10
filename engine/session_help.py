@@ -7,10 +7,11 @@ from .help_card import usage_card
 from .jacobian_ring import (AlgebraicClass, CertificateCheck, ClassRelations, GradedOperator, GradedPiece, HodgePiece,
                             IntersectionNumber, JacobianElement, JacobianExperiment, JacobianRing, deadline_expired)
 from .polynomial import integer_text
-from .session_algebra import Ideal, _AbsoluteFactorization, _LinearSolution, _NormalizedComponent, _Result, _ScalarResult
+from .session_algebra import Ideal, PresentedIdeal, _AbsoluteFactorization, _LinearSolution, _NormalizedComponent, _Result, _ScalarResult
 from .session_function_help import function_documentation, function_help
 from .session_maps import RingHomomorphism
 from .session_panel import workspace
+from .session_localization import LocalRing, LocalFraction, LocalizationMap
 from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace, _NumberField
 from .session_quotient import QuotientElement, QuotientIdeal, QuotientRing
 from .session_rings import RingDeletion
@@ -62,7 +63,7 @@ _DELETION_FIELDS = {
 
 _SIMPLE_TYPES = {bool: "a boolean", int: "an integer", Fraction: "a rational number", str: "a string",
                  list: "a list", tuple: "a tuple", dict: "a record", type(None): "None"}
-_RING_VALUES = (Polynomial, Ideal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
+_RING_VALUES = (LocalRing, LocalizationMap, LocalFraction, Polynomial, Ideal, PresentedIdeal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
 
 
 def algebra_help_values(session):
@@ -73,9 +74,9 @@ def algebra_help_values(session):
         if (isinstance(value, (*_RING_VALUES, _NumberField, tuple))
                 or type(value) in _SIMPLE_TYPES or id(value) in functions):
             values[name] = value
-        if isinstance(value, (Polynomial, Ideal, QuotientElement, _Coordinates)):
+        if isinstance(value, (Polynomial, Ideal, PresentedIdeal, QuotientElement, _Coordinates)):
             values[name + ".parent"] = value.parent
-        if isinstance(value, (Polynomial, _CoordinateSpace, Ideal, QuotientRing)):
+        if isinstance(value, (Polynomial, _CoordinateSpace, Ideal, PresentedIdeal, QuotientRing)):
             values[name + ".variables"] = _VARIABLE_NAMES
             values[name + ".coeffs"] = value.coeffs
         if isinstance(value, Polynomial):
@@ -87,7 +88,7 @@ def algebra_help_values(session):
             elif not value.parent.generators:
                 method = _FieldHelp("{n} requires a nonconstant factor in the parent ring.", "{owner}.parent", CHARTS)
             values[name + ".multiplicity"] = method
-        if isinstance(value, (Ideal, _Result)):
+        if isinstance(value, (Ideal, PresentedIdeal, _Result)):
             values[name + ".ambient"] = value.ambient
         if isinstance(value, _AbsoluteFactorization):
             values[name + ".inclusion"] = value.inclusion
@@ -109,7 +110,7 @@ def algebra_help_values(session):
             values[name + ".projection"] = _PROJECTION
         if isinstance(value, (QuotientRing, QuotientElement, QuotientIdeal)):
             values[name + ".ring"] = _QUOTIENT_PRESENTATION
-        if isinstance(value, RingHomomorphism):
+        if isinstance(value, (RingHomomorphism, LocalizationMap)):
             values[name + ".domain"] = value.domain
             values[name + ".codomain"] = value.codomain
         if isinstance(value, RingDeletion):
@@ -145,6 +146,25 @@ def algebra_value_help(name, value, variables=None, active=None):
     if isinstance(value, _FieldHelp):
         context = {"n": name, "owner": name.rpartition(".")[0]}
         return usage_card(value.description.format(**context), value.examples.format(**context), value.reference)
+    from .finite_fields import FiniteExtensionField, PrimeField
+    reference = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
+    if isinstance(value, LocalRing):
+        return usage_card(f"{name} is the local ring of {value.domain} at {value.prime}.",
+                          f"{name}.domain\n{name}.prime\n{name}.map.codomain", reference)
+    if isinstance(value, LocalizationMap):
+        return usage_card(f"{name} maps {value.domain} into {value.codomain}.",
+                          f"{name}.domain\n{name}.codomain\n{name}(1)", reference)
+    if isinstance(value, LocalFraction):
+        return usage_card(f"{name} is a fraction in {value.parent}.",
+                          f"{name}.parent\n{name}.numerator\n{name}.denominator\n{name}.unit", reference)
+    if isinstance(value, FiniteExtensionField):
+        return usage_card(f"{name} is the finite extension field {value} with generator {value.parameter}.",
+                          f"{name}.generator\n{name}.generator.parent\n{name}.degree\n{name}.modulus\n{name}.coordinates",
+                          "docs/reference/rings.md#finite-extension-fields-and-their-polynomial-rings")
+    if isinstance(value, PrimeField):
+        return usage_card(f"{name} is the prime coefficient field {value}.",
+                          f"{name}.characteristic\n{name}.order\n{name}.coordinates",
+                          "docs/reference/rings.md#prime-fields-and-their-polynomial-rings")
     if isinstance(value, _NumberField):
         return usage_card(f"{name} is the coefficient field {value}.", name, CHARTS)
     if isinstance(value, CertificateCheck):
@@ -197,6 +217,10 @@ def algebra_value_help(name, value, variables=None, active=None):
                               f"{name}.coordinates\n{name}.ambient.coordinates\n{name}.defining_ideal\n{default}",
                               QUOTIENTS)
         kind = "coordinate ring" if value.has_relations else "polynomial ring"
+        if isinstance(value.coeffs, FiniteExtensionField):
+            return usage_card(f"{name} is {status}{kind} {presentation} over {ring_name(value.coeffs)}.",
+                              f"{name}.coeffs.generator\n{name}.coeffs.modulus\n{name}.coordinates",
+                              "docs/reference/rings.md#finite-extension-fields-and-their-polynomial-rings")
         default = f'polynomial("1")\nactive_ring() == {name}' if selected else f'polynomial("1", ring={name})\nuse_ring({name})'
         return usage_card(f"{name} is {status}{kind} {presentation}.", f"{name}.coordinates\n{default}", RINGS)
     if isinstance(value, _Coordinates):
@@ -204,9 +228,13 @@ def algebra_value_help(name, value, variables=None, active=None):
         return usage_card(f"{name} contains the ordered coordinates of {ring_name(value.parent)}.",
                           f'{name}.parent\npolynomial("1", variables={name})', reference)
     if isinstance(value, Polynomial):
-        variable = value.variables[0] + "+1" if value.variables else "1/2"
+        variable = value.variables[0] + "+1" if value.variables else ("1" if value.coeffs.characteristic else "1/2")
         return usage_card(f"{name} is a polynomial in {ring_name(value.parent)}.",
                           f'{name}.parent\n{name}^2\npolynomial("{variable}", ring={name}.parent)', POLYNOMIALS)
+    if isinstance(value, PresentedIdeal):
+        return usage_card(f"{name} defines an affine scheme in {ring_name(value.parent)} over {value.coeffs}.",
+                          f"{name}.parent\n{name}.coeffs\n{name}.generators",
+                          "docs/thematic/prime-resolution.md#resolve-an-affine-ideal")
     if isinstance(value, Ideal):
         if isinstance(value, _Result) and value.operation == "groebner":
             return usage_card(f"{name} is a Gröbner basis in {ring_name(value.parent)}.",
@@ -217,7 +245,7 @@ def algebra_value_help(name, value, variables=None, active=None):
     if isinstance(value, QuotientElement):
         return usage_card(f"{name} is a residue class in {ring_name(value.parent)}.",
                           f"{name}.representative\n{name}.parent\n{name}^2", QUOTIENTS)
-    if isinstance(value, RingHomomorphism):
+    if isinstance(value, (RingHomomorphism, LocalizationMap)):
         return usage_card(f"{name} is a ring map from {ring_name(value.domain)} to {ring_name(value.codomain)}.",
                           f"{name}.images\n{name}(1)", MAPS)
     if isinstance(value, _AbsoluteFactorization):

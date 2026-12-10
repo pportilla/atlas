@@ -2,7 +2,7 @@
 from copy import deepcopy
 from functools import cached_property
 
-from .session_polynomial import _CoordinateSpace
+from .session_polynomial import QQ, _CoordinateSpace
 from .session_pullback import chart_polynomial, chart_space, pullback
 
 
@@ -96,6 +96,23 @@ class Chart(_Component):
             return [self._polynomial(g) for g in value]
         return self._polynomial(value)
 
+    @cached_property
+    def source_open(self):
+        """The source polynomial inverted on this neighborhood chart."""
+        from .session_algebra import polynomial
+        return polynomial(self._record["source_open"],ring=self._resolution._source_space)
+
+    @cached_property
+    def strict_ideal(self):
+        """The saturated strict ideal in the polynomial presentation of this chart."""
+        from .session_algebra import Ideal, PresentedIdeal
+        equations = self._record.get("strict_ideal")
+        if equations is None:
+            raise ValueError("This chart has no recorded strict ideal.")
+        ring = self.ambient
+        cls = Ideal if ring.coeffs is QQ else PresentedIdeal
+        return cls(ring, tuple(chart_polynomial(g, ring) for g in equations), "lex")
+
     @property
     def strict_transform(self):
         equations = self._equations(self._record["strict_transform"])
@@ -140,6 +157,12 @@ class Chart(_Component):
 
     def session_attribute(self, name):
         if name in self._record:
+            if name == "source_open":
+                return self.source_open
+            if name == "strict_ideal":
+                return self.strict_ideal
+            if "strict_ideal" in self._record and name in ("blowup_relations", "ambient_total_transform"):
+                return [chart_polynomial(g, self.ambient) for g in self._record[name]]
             if name == "ambient_ideal":
                 return [chart_polynomial(g, self.ambient) for g in self._record[name]]
             if name in ("ambient_total_transform", "ambient_exceptional", "pullback_factor",
@@ -148,7 +171,7 @@ class Chart(_Component):
                 return self._equations(self._record[name])
             if name == "map_to_parent":
                 return {key: self._polynomial(image) for key, image in self._record[name].items()}
-            if name in ("ambient_components", "exceptional", "components", "strict_transform_components"):
+            if name in ("ambient_components", "exceptional", "local_exceptional", "components", "strict_transform_components"):
                 return [self._local_component(component) for component in self._record[name]]
         return super().session_attribute(name)
 
@@ -222,15 +245,68 @@ class DualComplex(_RecordView):
 
 
 class Resolution(_RecordView):
-    _members = ("polynomial", "coordinates", "divisors", "charts", "branches", "divisor", "chart", "dual_complex",
+    _members = ("scope", "polynomial", "coordinates", "divisors", "charts", "branches", "divisor", "chart", "dual_complex",
                 "monodromy_zeta", "topological_zeta", "monodromy_check", "record")
 
-    def __init__(self, record, source_space=None, *, source_polynomial=None, _from_solver=False):
+    def __init__(self, record, source_space=None, *, source_polynomial=None, source_ideal=None, source_prime=None, _from_solver=False):
         super().__init__(record)
+        if "generators" in record:
+            self._members = ("ideal", *(n for n in self._members if n != "polynomial"))
+        if source_ideal is not None:
+            if "generators" not in record or (source_space is not None and source_space is not source_ideal.parent):
+                raise ValueError("The supplied ideal and source ring disagree.")
+            source_space = source_ideal.parent
+            self.ideal = source_ideal
         if source_polynomial is not None:
+            if "generators" in record:
+                raise ValueError("An ideal resolution requires a source ideal.")
             self.polynomial = source_polynomial
             source_space = source_polynomial._space
+        if source_prime is not None:
+            from .session_algebra import Ideal, PresentedIdeal
+            if (not isinstance(source_prime, (Ideal, PresentedIdeal)) or "prime" not in record or
+                    (source_space is not None and source_prime.parent is not source_space)):
+                raise ValueError("The supplied prime and source ring disagree.")
+            source_space = source_prime.parent
+        from .prime_resolution import affine_source_field, load_rees_record, rees_record
+        from .resolution_scope import resolution_scope
+        self.scope = resolution_scope(record)
+        if rees_record(record):
+            from .session_algebra import polynomial
+            if not _from_solver:
+                record = load_rees_record(record)
+                self._record = record
+            field = affine_source_field(record)
+            if source_space is not None and (source_space.coeffs is not field or
+                                             source_space.names != tuple(record["variables"])):
+                raise ValueError("The saved resolution and supplied source ring disagree.")
+            source_space = source_space or _CoordinateSpace.named(record["variables"], coeffs=field)
+            if (not _from_solver and source_ideal is not None
+                    and (source_ideal.order != record["ideal_order"] or
+                         source_ideal.generators != tuple(polynomial(g, ring=source_space) for g in record["generators"]))):
+                raise ValueError("The supplied ideal generators differ from the saved input.")
+            if (not _from_solver and source_polynomial is not None
+                    and source_polynomial != field.polynomial(record["polynomial"], source_space)):
+                raise ValueError("The saved resolution and supplied source equation disagree.")
         self._source_space = source_space or _CoordinateSpace.named(record["variables"])
+        if "prime" in record:
+            from .session_algebra import ideal, polynomial
+            from .session_localization import localized_ring
+
+            if source_prime is None or not _from_solver:
+                generators = tuple(polynomial(g, ring=self._source_space) for g in record["prime"])
+                if source_prime is None:
+                    source_prime = ideal(*generators, ring=self._source_space, order=record["prime_order"])
+                elif source_prime.order != record["prime_order"] or source_prime.generators != generators:
+                    raise ValueError("The supplied prime and saved source disagree.")
+            self.prime = source_prime
+            if record.get("status") == "resolved":
+                self.local_ring = localized_ring(source_prime)
+                if source_ideal is not None:
+                    cached = vars(source_prime).get("_localizations", {}).get(source_ideal)
+                    if cached is not None:
+                        self.stalk = cached
+            self._members = (*self._members, "prime", "local_ring", "localization_map", "stalk")
         charts = record["charts"]
         if "chart_sections" in record.get("dual_complex", {}).get("finite_sheet_certificate", {}):
             from .atlas_finite import geometric_chart_records
@@ -283,7 +359,8 @@ class Resolution(_RecordView):
 
     def __repr__(self):
         record = self._record
-        return (f"Resolution({record['polynomial']}, mode={record['mode']}, "
+        source = record.get("polynomial", record.get("generators"))
+        return (f"Resolution({source}, mode={record['mode']}, "
                 f"status={record['status']}, charts={len(self._charts)}, divisors={len(self._divisors)})")
 
     @property
@@ -294,7 +371,35 @@ class Resolution(_RecordView):
     def polynomial(self):
         """Read the archived equation in this resolution's original coordinates."""
         from .session_algebra import polynomial
+        if "generators" in self._record:
+            raise ValueError("Use .ideal for the defining ideal of this resolution.")
         return polynomial(self._record["polynomial"], variables=self.coordinates)
+
+    @cached_property
+    def local_ring(self):
+        """The ambient stalk R_P, owned by this resolution’s source ring and prime."""
+        from .session_localization import localized_ring
+        return localized_ring(self.prime)
+
+    @property
+    def localization_map(self):
+        return self.local_ring.map
+
+    @cached_property
+    def stalk(self):
+        """The local ring of the variety, with its canonical map from R/I."""
+        from .session_localization import localized_ring
+        return localized_ring(self.prime, modulo=self.ideal)
+
+    @cached_property
+    def ideal(self):
+        """The source ideal in this resolution's live polynomial ring."""
+        from .session_algebra import Ideal, PresentedIdeal, polynomial
+        if "generators" not in self._record:
+            raise ValueError("This resolution has a single input polynomial.")
+        cls = Ideal if self._source_space.coeffs is QQ else PresentedIdeal
+        return cls(self._source_space, tuple(polynomial(g, ring=self._source_space)
+                                for g in self._record["generators"]), self._record["ideal_order"])
 
     @property
     def record(self):

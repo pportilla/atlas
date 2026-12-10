@@ -80,7 +80,7 @@ DOCUMENTS = (
         (CONSTRUCTIONS, ()),
         ("docs/thematic/index.md", tuple(f"docs/thematic/{name}.md" for name in (
             "zeta-functions", "resolution-records", "resolution-pipeline", "weighted-resolution",
-            "jung-method"))),
+            "jung-method", "prime-resolution", "prime-field-cusp"))),
     )),
     ("Reference", (
         (REFERENCE, (*REFERENCE_TOPICS, "docs/reference/saved-values.md", "docs/reference/command-line.md",

@@ -34,7 +34,7 @@ class SessionCompletionTests(unittest.TestCase):
         self.assertEqual(candidates("R.", self.session), [
             "R.branches", "R.chart(", "R.charts", "R.coordinates", "R.divisor(",
             "R.divisors", "R.dual_complex", "R.mode", "R.monodromy_check", "R.monodromy_zeta", "R.polynomial",
-            "R.record", "R.status", "R.topological_zeta", "R.variables",
+            "R.record", "R.scope", "R.status", "R.topological_zeta", "R.variables",
         ])
         self.assertEqual(candidates("R.dual_complex.v", self.session), ["R.dual_complex.vertices"])
         with patch.object(Resolution, "_zeta_pair", side_effect=AssertionError("Tab started a zeta calculation")):

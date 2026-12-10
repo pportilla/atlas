@@ -14,6 +14,7 @@
 #include "quotient_ring.hpp"
 #include "resolution_tangents.hpp"
 #include "sparse_flint.hpp"
+#include "finite_extension.hpp"
 #include <flint/mpoly.h>
 #include <flint/fmpq_mpoly.h>
 #include <flint/fmpq_mpoly_factor.h>
@@ -182,9 +183,9 @@ struct Variables {
         if (n <= MAX_VARIABLES) packed.init(n, 1);
         fmpq_mpoly_ctx_init(ctx, n, ordering);
     }
-    explicit Variables(int n, ordering_t ordering = ORD_LEX) : n(n) {
+    explicit Variables(int n, ordering_t ordering = ORD_LEX, bool pack = true) : n(n) {
         if (n <= 0) throw Limit("Unsupported number of variables.");
-        if (n <= MAX_VARIABLES) packed.init(n, 1);
+        if (pack && n <= MAX_VARIABLES) packed.init(n, 1);
         fmpq_mpoly_ctx_init(ctx, n, ordering);
     }
     ~Variables() { fmpq_mpoly_ctx_clear(ctx); }
@@ -575,7 +576,13 @@ class RecordParser {
     Variables& ring;
     const InputBudget* budget;
     const ParserField* field;
+    const prime::Field* prime_field;
+    const prime::Extension* extension;
     size_t at = 0;
+
+    void reduce_coefficients(Polynomial& f) {
+        if (prime_field) prime_field->reduce(f.p, ring.ctx);
+    }
 
     char peek() {
         while (at < input.size() && std::isspace(static_cast<unsigned char>(input[at]))) ++at;
@@ -615,13 +622,14 @@ class RecordParser {
         if (!fits) throw Limit("Input budget: Expanded polynomial exceeds the degree, term, or coefficient limit.");
     }
 
-    void multiply(Polynomial& a, const Polynomial& b) const {
+    void multiply(Polynomial& a, const Polynomial& b) {
         if (budget) {
             const slong length = fmpq_mpoly_length(a.p, ring.ctx);
             if (length && fmpq_mpoly_length(b.p, ring.ctx) > budget->products / length)
                 throw Limit("Input budget: Polynomial product exceeds the expansion budget.");
         }
         fmpq_mpoly_mul(a.p, a.p, b.p, ring.ctx);
+        reduce_coefficients(a);
         if (budget) checked(a);
     }
 
@@ -645,6 +653,10 @@ class RecordParser {
         peek();
         const auto exponent = integer(true);
         if (power()) throw std::invalid_argument("Parenthesize chained powers explicitly.");
+        if (prime_field) {
+            prime_field->power(result.p, &exponent.v, ring.ctx, extension);
+            return;
+        }
         Polynomial value(ring);
         if (!budget && !field && fmpq_mpoly_pow_fmpz(value.p, result.p, &exponent.v, ring.ctx)) {
             fmpq_mpoly_swap(value.p, result.p, ring.ctx);
@@ -681,6 +693,7 @@ class RecordParser {
         auto& right = values.back();
         if (op.binding == prefix_binding) {
             if (op.symbol == '-') fmpq_mpoly_neg(right.p, right.p, ring.ctx);
+            reduce_coefficients(right);
             return;
         }
         auto& left = values[values.size()-2];
@@ -689,6 +702,11 @@ class RecordParser {
         case '-': fmpq_mpoly_sub(left.p, left.p, right.p, ring.ctx); break;
         case '*': multiply(left, right); break;
         case '/': {
+            if (extension) {
+                extension->normalize(right.p, ring.n, true);
+                multiply(left, right);
+                break;
+            }
             if (field && !fmpq_mpoly_is_fmpq(right.p, ring.ctx)) {
                 reduce_mod(right, field->modulus);
                 if (!fmpq_mpoly_is_fmpq(right.p, ring.ctx)) {
@@ -698,7 +716,7 @@ class RecordParser {
                 }
             }
             if (fmpq_mpoly_is_zero(right.p, ring.ctx) || !fmpq_mpoly_is_fmpq(right.p, ring.ctx))
-                throw std::invalid_argument(field ? "Division requires a nonzero constant in the coefficient field."
+                throw std::invalid_argument((field || prime_field) ? "Division requires a nonzero constant in the coefficient field."
                                                   : "Division needs a nonzero rational constant.");
             fmpq_t denominator;
             fmpq_init(denominator);
@@ -708,13 +726,15 @@ class RecordParser {
             break;
         }
         }
+        if (op.symbol != '*') reduce_coefficients(left);
         if (budget && op.symbol != '*') checked(left);
         values.pop_back();
     }
 
 public:
-    RecordParser(std::string s, Variables& r, const InputBudget* b = nullptr, const ParserField* k = nullptr)
-        : input(std::move(s)), ring(r), budget(b), field(k) {}
+    RecordParser(std::string s, Variables& r, const InputBudget* b = nullptr, const ParserField* k = nullptr,
+                 const prime::Field* p = nullptr, const prime::Extension* ext = nullptr)
+        : input(std::move(s)), ring(r), budget(b), field(k), prime_field(p), extension(ext) {}
     Polynomial run() {
         std::vector<Operator> pending;
         std::vector<Polynomial> values;
@@ -731,6 +751,7 @@ public:
                 }
                 values.emplace_back(ring);
                 atom(values.back(), token);
+                reduce_coefficients(values.back());
                 needs_atom = false;
                 continue;
             }
@@ -1980,6 +2001,28 @@ int local::monomial_support_dimension(std::vector<std::vector<int>> supports, in
     return width - component_cover_height(supports, width);
 }
 }  // namespace atlas
+
+namespace atlas::prime {
+local::Polynomial parse(const Field& field, const std::vector<std::string>& names, const std::string& source) {
+    return parse(field,names,source,nullptr);
+}
+local::Polynomial parse(const Field& field, const std::vector<std::string>& names, const std::string& source, const Extension *ext) {
+    auto symbols = names;
+    if (ext) {
+        if (std::find(names.begin(), names.end(), ext->name) != names.end())
+            throw std::invalid_argument("A coordinate shadows the finite-field generator.");
+        symbols.push_back(ext->name);
+    }
+    Variables ring(static_cast<int>(std::max<size_t>(1, symbols.size())), ORD_LEX, false);
+    ring.names = symbols;
+    auto parsed = RecordParser(source, ring, nullptr, nullptr, &field, ext).run();
+    local::SparseFlintRing rows(ring.n);
+    auto result = rows.read(parsed.p);
+    if (ext) return ext->fold(result);
+    if (names.empty() && !result.empty()) return {{local::Powers{}, result.begin()->second}};
+    return result;
+}
+}
 
 extern "C" int atlas_lattice_abi() noexcept { return 1; }
 extern "C" int atlas_valuations_abi() noexcept { return 1; }

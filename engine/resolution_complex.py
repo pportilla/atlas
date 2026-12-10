@@ -42,6 +42,11 @@ def _named_intrinsic_boundary(record, polynomial, verified):
 def dual_complex(record):
     if not isinstance(record, dict) or record.get("status") != "resolved":
         raise InputError("Supply a resolved Atlas record with its charts.")
+    from .prime_resolution import rees_record, replay_rees
+    from .resolution_scope import resolution_scope
+    resolution_scope(record)
+    if rees_record(record):
+        return replay_rees(record)
     if record.get("mode") not in ("embedded", "intrinsic"):
         raise InputError("The resolution needs its embedded or intrinsic mode.")
     names = record.get("variables")
