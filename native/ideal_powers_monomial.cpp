@@ -155,7 +155,7 @@ std::optional<PackedBasis> packed_homogeneous(const Monomials& base,size_t width
     Ring ring;
     ring.init(width,lex ? 1 : 0);
     const auto degree = local::total_degree(base.front());
-    if (degree*n>static_cast<unsigned long>(MAX_DEGREE)) return std::nullopt;
+    if (degree*n>MAX_DEGREE) return std::nullopt;
     std::vector<u64> heads;
     for (const auto& m : base) {
         if (local::total_degree(m) != degree) return std::nullopt;

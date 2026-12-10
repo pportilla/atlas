@@ -187,7 +187,7 @@ bool compute_packed_basis(Engine& engine, const Basis& rows, size_t width, bool 
     std::vector<Poly> polys;
     for (const auto& row : rows) if (!row.empty()) {
         const auto top = max_total_degree(row);
-        if (top > static_cast<unsigned long>(MAX_DEGREE)) return false;
+        if (top > MAX_DEGREE) return false;
         std::vector<u64> packed(row.size() * ring.stride);
         std::vector<const mpq_class*> coefficients;
         coefficients.reserve(row.size());
@@ -326,7 +326,7 @@ std::optional<HomogeneousReducer> homogeneous_reducer(const Basis& centered, siz
     for (const auto& f : centered) {
         if (f.empty()) continue;
         const auto d = total_degree(f.begin()->first);
-        if (d == 0 || d > static_cast<unsigned long>(MAX_DEGREE)) return std::nullopt;
+        if (d == 0 || d > MAX_DEGREE) return std::nullopt;
         for (const auto& [e, c] : f)
             if (e.size() != width || c == 0 || total_degree(e) != d) return std::nullopt;
         ++count;
@@ -384,7 +384,7 @@ std::optional<Polynomial> HomogeneousReducer::reduce(const Polynomial& centered_
             dropped = true;
         } else {
             // The local binomial reducer can jump over many repeated divisions.
-            if ((binomial_ && d >= 128) || d > static_cast<unsigned long>(MAX_DEGREE)) return std::nullopt;
+            if ((binomial_ && d >= 128) || d > MAX_DEGREE) return std::nullopt;
             if (dropped) filtered.insert(filtered.end(), *it);
         }
     }

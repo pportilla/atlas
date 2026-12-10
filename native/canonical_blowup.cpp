@@ -1498,7 +1498,7 @@ bool certified_origin_crossings(const Chart& chart, long dimension) {
     atlas::chart::Ideal products;
     for (auto s : square.supports) {
         Powers a(n);
-        for (size_t j = 0; j < n; ++j) a[j] = static_cast<unsigned long>((s >> j) & 1);
+        for (size_t j = 0; j < n; ++j) a[j] = (s >> j) & 1;
         products.push_back(atlas::chart::normal(variables, {{a, 1}}));
     }
     products.push_back(atlas::chart::normal(variables, jet));
