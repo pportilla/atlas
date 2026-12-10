@@ -1,5 +1,6 @@
 #include "ae_codimension.hpp"
 #include "ae_graded.hpp"
+#include "ae_filtered_surface.hpp"
 #include "ae_line.hpp"
 #include "jet_module.hpp"
 #include "ae_special.hpp"
@@ -783,6 +784,8 @@ Json::Value ae_codimension(const Basis& f, const std::vector<std::string>& names
         const Index t = std::max<Index>(1,(last_degree+1)/(*contact));
         if (auto result = ae_target_adic(f,names.size(),*contact,t)) return *result;
     }
+    if (names.size() == 2 && f.size() == 3)
+        if (auto result = ae_filtered_surface(f)) return *result;
     Json::Value result(Json::objectValue);
     result["finite"] = Json::nullValue;
     result["value"] = Json::nullValue;

@@ -47,6 +47,24 @@ class FilteredJetCertificates(unittest.TestCase):
         self.assertEqual((result["finite"], result["value"], result["method"]),
                          (True, expected, "extended_tangent_jets"), result)
 
+    def test_filtered_projection_after_jet_limit(self):
+        for x, y in (("x", "y"), ("(2*x-y)", "(x+3*y)")):
+            third = f"({x}+{y})^11+({x}+{y})^13"
+            for f in [(f"{x}^5", f"{y}^6", third),
+                      (f"{third}+7*{x}^10", f"18446744073709551617/13*{y}^6", f"{x}^5")]:
+                with self.subTest(f=f):
+                    result = ae_codimension(f)
+                    self.assertEqual((result["finite"], result["value"], result["method"]),
+                                     (True, 8853, "filtered_projection_ranks"))
+
+    def test_filtered_projection_with_square_free_initial_forms(self):
+        # The leading binary forms have no repeated factors. This exercises
+        # the signed minors and their nonunit ideal without a curve divisor.
+        result = ae_codimension(("x^4+2*x*y^3+3*y^4", "x^5+x*y^4-2*y^5",
+                                 "x^7+y^7+3*x^6*y+x^9"))
+        self.assertEqual((result["finite"], result["value"], result["method"]),
+                         (True, 1619, "filtered_projection_ranks"))
+
     def test_line_restriction_detects_missing_normal_directions(self):
         # Along y=0 all target fields are even. The linear functional
         # v_2-2*x^2*v_1 kills the Jacobian on that line, so every odd

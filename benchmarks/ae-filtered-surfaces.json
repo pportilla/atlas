@@ -1,0 +1,242 @@
+{
+  "utc": "2026-12-10T09:48:19.179460+00:00",
+  "cpu": 5,
+  "trials": 5,
+  "cpu_model": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "memory_limit_bytes": 2147483648,
+  "sha256": {
+    "baseline": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "91f174d526f4af25dd2c0d27ed2d513a95643198d5da372dc60abaceef8cb508",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    },
+    "production": {
+      "bench_ae_codimension": "173eb43c6105909b7a56ca7550637835767ca0b415cf3c68ad6a2cf268138185",
+      "libgroebner.so": "6be78bdea02bf79d6735c8a0e062b23eb5ffd88cb18e0577729cd1764a56c8c0",
+      "local_algebra": "bc289c9fd7b28ab920e4b68159373d953b77b77243806c0ab0ed9530f531b8bb"
+    }
+  },
+  "conditions": "One warm-up, then alternating builds. Kernel excludes parsing. CLI includes startup and JSON. CPU, QQ, origin. Each call limited to 30 seconds. Null baseline kernel time denotes timeout and the corresponding CLI call is skipped.",
+  "cases": {
+    "mixed-5-6": {
+      "input": [
+        "x,y",
+        "x^5",
+        "y^6",
+        "(x+y)^11+(x+y)^13"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "method": "filtered_projection_ranks",
+          "value": "8853"
+        },
+        "baseline": {
+          "finite": null,
+          "jet_degree": 32,
+          "lower_bound": 746,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          78.27433,
+          52.143652,
+          50.731957,
+          52.188247,
+          51.20521
+        ],
+        "production": [
+          161.780747,
+          107.809606,
+          108.354293,
+          107.94512,
+          106.31332
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          83.292695,
+          56.423703,
+          54.445438,
+          56.58629,
+          55.841615
+        ],
+        "production": [
+          139.758518,
+          110.802296,
+          111.839624,
+          112.231714,
+          111.892244
+        ]
+      }
+    },
+    "mixed-5-6-shear": {
+      "input": [
+        "x,y",
+        "(2*x-y)^5",
+        "(x+3*y)^6",
+        "(3*x+2*y)^11+(3*x+2*y)^13"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "method": "filtered_projection_ranks",
+          "value": "8853"
+        },
+        "baseline": {
+          "finite": null,
+          "jet_degree": 16,
+          "lower_bound": 267,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          96.226044,
+          96.708004,
+          96.189145,
+          96.331072,
+          95.951636
+        ],
+        "production": [
+          150.017136,
+          150.559451,
+          153.283164,
+          152.084751,
+          154.566055
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          98.756151,
+          101.121437,
+          98.308667,
+          100.749474,
+          103.153845
+        ],
+        "production": [
+          157.27506,
+          158.159922,
+          158.620801,
+          155.938958,
+          157.667281
+        ]
+      }
+    },
+    "mixed-three-components": {
+      "input": [
+        "x,y",
+        "x^5*(1+y)",
+        "y^6*(1+3*x^2)",
+        "(x+y)^11*(1+x^2+2*x*y)"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "method": "filtered_projection_ranks",
+          "value": "8786"
+        },
+        "baseline": {
+          "finite": null,
+          "jet_degree": 32,
+          "lower_bound": 745,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          557.818506,
+          566.615726,
+          572.087938,
+          570.877232,
+          569.198893
+        ],
+        "production": [
+          612.907039,
+          616.136445,
+          614.128554,
+          609.669856,
+          639.1198
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          573.19082,
+          579.754002,
+          574.928862,
+          573.844244,
+          574.218781
+        ],
+        "production": [
+          612.717501,
+          612.62196,
+          614.336688,
+          618.75509,
+          828.985155
+        ]
+      }
+    },
+    "mixed-square-free": {
+      "input": [
+        "x,y",
+        "x^4+2*x*y^3+3*y^4",
+        "x^5+x*y^4-2*y^5",
+        "x^7+y^7+3*x^6*y+x^9"
+      ],
+      "records": {
+        "production": {
+          "finite": true,
+          "method": "filtered_projection_ranks",
+          "value": "1619"
+        },
+        "baseline": {
+          "finite": null,
+          "jet_degree": 16,
+          "lower_bound": 215,
+          "method": "extended_tangent_jets",
+          "reason": "The exact jet work limit was reached before a finite or infinite codimension was certified.",
+          "value": null
+        }
+      },
+      "kernel_ms": {
+        "baseline": [
+          304.32194,
+          300.111329,
+          299.623468,
+          278.715442,
+          279.346203
+        ],
+        "production": [
+          310.0953,
+          306.277241,
+          286.005827,
+          281.553731,
+          286.440338
+        ]
+      },
+      "cli_ms": {
+        "baseline": [
+          310.158319,
+          302.729322,
+          300.006592,
+          279.423619,
+          286.99211
+        ],
+        "production": [
+          313.536878,
+          308.180725,
+          289.65147,
+          287.355715,
+          291.141353
+        ]
+      }
+    }
+  }
+}

@@ -48,6 +48,15 @@ WEIGHTED_CONTROLS = {
 }
 
 
+# Opt-in cases where the baseline could certify only a jet lower bound.
+FILTERED_CONTROLS = {
+    "mixed-5-6": (["x,y", "x^5", "y^6", "(x+y)^11+(x+y)^13"], 746, 8853),
+    "mixed-5-6-shear": (["x,y", "(2*x-y)^5", "(x+3*y)^6", "(3*x+2*y)^11+(3*x+2*y)^13"], 267, 8853),
+    "mixed-three-components": (["x,y", "x^5*(1+y)", "y^6*(1+3*x^2)", "(x+y)^11*(1+x^2+2*x*y)"], 745, 8786),
+    "mixed-square-free": (["x,y", "x^4+2*x*y^3+3*y^4", "x^5+x*y^4-2*y^5", "x^7+y^7+3*x^6*y+x^9"], 215, 1619),
+}
+
+
 def cases():
     for key, case in {**STUDY["kernel"], **STUDY["weighted"]}.items():
         yield key, case["input"], case.get("common_record", case.get("exact_record"))
@@ -183,11 +192,15 @@ def main():
     if atlas:
         for key, (inputs, answer) in WEIGHTED_CONTROLS.items():
             available[key] = inputs, {"finite": True, "value": str(answer)}
+        for key, (inputs, lower, _) in FILTERED_CONTROLS.items():
+            available[key] = inputs, {"finite": None, "value": None, "lower_bound": lower}
     for key in args.cases or keys:
         name = key.removesuffix("-module")
         inputs, prior = available[name]
         expected = RESOLVED.get(name, prior)
         if atlas:
+            if key in FILTERED_CONTROLS:
+                expected = {"finite": True, "value": str(FILTERED_CONTROLS[key][2])}
             row = compare(builds, inputs, expected, args.trials, prior, args.atlas_timeout)
             medians = [None if None in v else statistics.median(v) for v in row["kernel_ms"].values()]
         else:

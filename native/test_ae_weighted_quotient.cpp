@@ -1,5 +1,6 @@
 #include "ae_graded.hpp"
 #include "ae_codimension.hpp"
+#include "ae_filtered_surface.hpp"
 #include "ae_projection.hpp"
 #include "ae_weighted_quotient.hpp"
 #include "ae_weighted_ranks.hpp"
@@ -40,6 +41,26 @@ int main() {
         return 1;
     }
     const std::vector<std::string> variables{"x","y"};
+    // Compare the filtered projection directly with the older independent
+    // exact jet computation, including maps with no common gradient factor.
+    const std::vector<std::pair<std::vector<std::string>,int>> mixed{
+        {{"x^3*(1+y)", "y^4*(1+3*x^2)", "(x+y)^5*(1+x^2+2*x*y)"},300},
+        {{"x^3+2*x*y^2+3*y^3", "x^4+x*y^3-2*y^4", "x^5+y^5+3*x^4*y+x^7"},307},
+        {{"x^2", "y^4", "(x+y)^3"},-1},
+        {{"x^2", "y^3", "(x+y)^5+(x+y)^7"},-2}
+    };
+    for (const auto& [components,expected] : mixed) {
+        Basis surface;
+        for (const auto& g : components) surface.push_back(parse_expression(variables,g));
+        const auto certified = ae_filtered_surface(surface);
+        const auto previous = ae_codimension(surface,variables);
+        if (expected >= 0 ? (!certified || certified->get("value","").asString()!=std::to_string(expected) ||
+                             previous["method"]!="extended_tangent_jets" || previous["value"]!=(*certified)["value"])
+                          : (certified.has_value() || (expected==-1 && previous["finite"]!=false))) {
+            std::cerr << "Unexpected filtered surface certificate on " << components.back() << '\n';
+            return 1;
+        }
+    }
     // Two parameter pairs with identical degrees can have different
     // support off the origin. Both charts must be tested over QQ.
     for (bool finite : {false,true}) {
