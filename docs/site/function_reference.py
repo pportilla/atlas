@@ -49,6 +49,9 @@ DECLARATION = dict(
           'With `True`, create an independent ring and allow its coordinates to rebind saved names.',
 )
 POLYNOMIAL_OPTIONS = dict(order=ORDER, variables=VARIABLES, compute=COMPUTE)
+MAP_COMPONENTS = ('One or more map components in target order, all vanishing at the origin. '
+                  'Use one source ring over `QQ` with at least one coordinate. Pass the '
+                  'components separately or as one list or tuple.')
 IDEAL_INPUT = dict(ideal=GLOBAL_IDEAL, compute=COMPUTE)
 IDEAL_PAIR = dict(left=QUOTIENT_IDEAL, right='Ideal with the same parent ring as `left`.', compute=COMPUTE)
 ORDERED_IDEALS = dict(ideal=GLOBAL_IDEAL, other_ideal='Ideal with the same parent ring and monomial order.',
@@ -256,6 +259,26 @@ FUNCTIONS = {
                                        'Use one source ring over `QQ` with at least one coordinate. Pass the '
                                        'components separately or as one list or tuple.',
                             **POLYNOMIAL_OPTIONS),
+    'ae_codimension_tm_filt': entry('When `.finite` is true, `.value` is the extended left-right codimension, '
+                                    'certified at level `.jet_degree`. False certifies infinity. `.status` is '
+                                    '`"finite"`, `"infinite"` or `"no_answer"`, and `.passes` lists every level tried.',
+                                    components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
+    'ae_codimension_tm_alg': entry('When `.finite` is true, `.value` is the extended left-right codimension, '
+                                   'certified at data degree `.data_degree`. `.status` is `"finite"` or '
+                                   '`"no_answer"`; this method never proves infinity. Inspect `.reason`, '
+                                   '`.steps` and `.phases_ms`.',
+                                   components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
+    'ae_codimension_tm_global': entry('When `.finite` and `.exact` are true, `.value` is the extended left-right '
+                                      'codimension. When `.exact` is false, a finite `.value` is only an upper '
+                                      'bound. `.status` is `"finite"`, `"infinite"` or `"no_answer"`, and '
+                                      '`.hypotheses` records the exactness test.',
+                                      components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
+    'ae_codimension_tm_init': entry('When `.status` is `"exact"`, `.value` is the extended left-right codimension. '
+                                    'For `"upper_bound"`, `.value` is `None` and `.upper_bound` bounds it. '
+                                    '`"quasi_homogeneous"` carries the answer of `ae_codimension`, and '
+                                    '`"not_applicable"` gives no answer. `.weights`, `.initial_codimension`, '
+                                    '`.last_weight` and `.columns` describe the calculation.',
+                                    components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
     'zoo_search': entry('A dictionary whose `ids` field lists the IDs of the matching Resolution Zoo records '
                         'in catalogue order. A blank query returns every ID.',
                         query='The monomials to look for, as text such as `"x^2, -y^2*z"` or `"x*y^2 - y^3"`, '

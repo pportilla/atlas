@@ -49,11 +49,20 @@ POLYNOMIAL_ACTION_OPERANDS = {
     "differentiate": ("variable",),
     "substitute": ("images",),
 }
+# Map-germ codimensions share the native local_algebra worker. The TM methods
+# (native/ae_tm_filt.cpp, native/ae_tm_alg.cpp, native/ae_tm_global.cpp, native/ae_tm_init.cpp) are separate operations with
+# their own record types.
+AE_OPERATIONS = ("ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global",
+                 "ae-codimension-tm-init")
 OPERATION_OPERANDS = {
     "matrix-analysis": ("rows",),
     "modular-arithmetic": ("action", "values", "modulus"),
     "polynomial-arithmetic": ("action", "polynomial"),
     "ae-codimension": ("components",),
+    "ae-codimension-tm-filt": ("components",),
+    "ae-codimension-tm-alg": ("components",),
+    "ae-codimension-tm-global": ("components",),
+    "ae-codimension-tm-init": ("components",),
     "gcd": ("polynomial", "other_polynomial"),
     "hensel-factors": ("polynomial", "factors", "modulus"),
     "extended-gcd": ("polynomial", "other_polynomial"),
@@ -139,8 +148,9 @@ def _degrees(values):
 def _request(data):
     _fields(data, "request", ("operation", "ring", "operands"), ("compute",))
     operation = data["operation"]
-    if operation == "ae_codimension":
-        operation = "ae-codimension"
+    if operation in ("ae_codimension", "ae_codimension_tm_filt", "ae_codimension_tm_alg", "ae_codimension_tm_global",
+                     "ae_codimension_tm_init"):
+        operation = operation.replace("_", "-")
     if not isinstance(operation, str) or operation not in OPERATION_OPERANDS:
         raise InputError("Unknown algebra operation. Choose " + ", ".join(OPERATION_OPERANDS) + ".")
     compute = data.get("compute", "auto")
@@ -150,7 +160,7 @@ def _request(data):
     ring = data["ring"]
     _fields(ring, "ring", ("variables",), ("field", "order", "relations"))
     names = _names(ring["variables"])
-    if operation == "ae-codimension" and not names:
+    if operation in AE_OPERATIONS and not names:
         raise InputError("A map germ requires at least one source coordinate.")
     field = ring.get("field", "QQ")
     if isinstance(field, dict) and operation == "polynomial-arithmetic":
@@ -339,7 +349,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
                 result_operands = dict(operands, ideal=basis)
         elif operation in ("gcd", "hensel-factors", "cancel-fraction", "extended-gcd", "polynomial-division", "factor", "squarefree-factor", "absolute-factor", "resultant", "polynomial-arithmetic"):
             from . import algebra_polynomial as handler
-        elif operation in ("ae-codimension", "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
+        elif operation in (*AE_OPERATIONS, "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
             from . import local_algebra as handler
             if known_basis and operation == "multiplicity":
                 handler_options["known_basis"] = True
@@ -381,7 +391,9 @@ def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _
     if known_basis:
         args.append("--known-basis")
     try:
-        if isinstance(request, dict) and request.get("operation") in ("ae-codimension", "ae_codimension"):
+        if isinstance(request, dict) and request.get("operation") in (
+                *AE_OPERATIONS, "ae_codimension", "ae_codimension_tm_filt", "ae_codimension_tm_alg",
+                "ae_codimension_tm_global", "ae_codimension_tm_init"):
             from . import native_library
             try:
                 request = _request(request)

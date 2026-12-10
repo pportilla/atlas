@@ -107,14 +107,19 @@ def handle(operation, ring, operands, *, known_basis=False):
     if ring["field"] != "QQ" or ring["order"] not in ("lex", "grevlex"):
         raise InputError("Quotient algebras require QQ and lex or grevlex order.")
     names = ring["variables"]
-    if operation == "ae-codimension":
+    if operation in ("ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global",
+                     "ae-codimension-tm-init"):
         components = operands["components"]
+        wire = {"ae-codimension": "local_ae_expressions", "ae-codimension-tm-filt": "local_ae_tm_filt_expressions",
+                "ae-codimension-tm-alg": "local_ae_tm_alg_expressions",
+                "ae-codimension-tm-global": "local_ae_tm_global_expressions",
+                "ae-codimension-tm-init": "local_ae_tm_init_expressions"}[operation]
         try:
-            with cpu_stage("ae_codimension", variables=len(names), components=len(components)):
+            with cpu_stage(operation.replace("-", "_"), variables=len(names), components=len(components)):
                 # Submit the original expressions together. Expanding and decoding
                 # them in the host would only re-encode them for the native solver.
                 reply, = native_library.affine_request([
-                    "local_ae_expressions", " ".join(names), ring["order"],
+                    wire, " ".join(names), ring["order"],
                     *(native_expression_source(source, names) for source in components),
                 ])
         except UnicodeEncodeError as error:

@@ -757,6 +757,131 @@ class _AeCodimension(_LocalNumber):
         return "inconclusive" if self.finite is None else super().__repr__()
 
 
+class _AeCodimensionTmFilt(_LocalNumber):
+    """The record of ae_codimension_tm_filt (native/ae_tm_filt.cpp)."""
+    _fields = _LocalNumber._fields | {"method", "status", "tm_code", "jet_degree", "level", "tk_codimension",
+                                      "contact_power", "passes", "reason", "elapsed_ms"}
+
+    def _get(self, key):
+        return self._record["result"].get(key)
+
+    method = property(lambda self: self._get("method"))
+    status = property(lambda self: self._get("status"))
+    tm_code = property(lambda self: self._get("tm_code"))
+    jet_degree = property(lambda self: self._get("jet_degree"))
+    level = property(lambda self: self._get("level"))
+    tk_codimension = property(lambda self: self._get("tk_codimension"))
+    contact_power = property(lambda self: self._get("contact_power"))
+    passes = property(lambda self: deepcopy(self._get("passes")))
+    reason = property(lambda self: self._get("reason"))
+    elapsed_ms = property(lambda self: self._get("elapsed_ms"))
+
+    def __repr__(self):
+        if self.status == "no_answer":
+            return "no answer"
+        return super().__repr__()
+
+
+class _AeCodimensionTmAlg(_LocalNumber):
+    """The record of ae_codimension_tm_alg (native/ae_tm_alg.cpp)."""
+    _fields = _LocalNumber._fields | {"method", "status", "tm_code", "data_degree", "multiplicity", "fhat",
+                                      "guidance", "phases_ms", "steps", "modular", "budget", "info", "reason",
+                                      "elapsed_ms"}
+
+    def _get(self, key):
+        return self._record["result"].get(key)
+
+    method = property(lambda self: self._get("method"))
+    status = property(lambda self: self._get("status"))
+    tm_code = property(lambda self: self._get("tm_code"))
+    data_degree = property(lambda self: self._get("data_degree"))
+    multiplicity = property(lambda self: self._get("multiplicity"))
+    fhat = property(lambda self: self._get("fhat"))
+    guidance = property(lambda self: self._get("guidance"))
+    phases_ms = property(lambda self: deepcopy(self._get("phases_ms")))
+    steps = property(lambda self: deepcopy(self._get("steps")))
+    modular = property(lambda self: deepcopy(self._get("modular")))
+    budget = property(lambda self: self._get("budget"))
+    info = property(lambda self: self._get("info"))
+    reason = property(lambda self: self._get("reason"))
+    elapsed_ms = property(lambda self: self._get("elapsed_ms"))
+
+    def __repr__(self):
+        if self.status == "no_answer":
+            return "no answer"
+        return super().__repr__()
+
+
+class _AeCodimensionTmGlobal(_LocalNumber):
+    """The record of ae_codimension_tm_global (native/ae_tm_global.cpp)."""
+    _fields = _LocalNumber._fields | {"method", "status", "exact", "tm_code", "hypotheses", "local_colength",
+                                      "positions", "kernel_generators", "global_length", "length_steps", "phases_ms", "eliminate",
+                                      "std", "reason", "elapsed_ms"}
+
+    def _get(self, key):
+        return self._record["result"].get(key)
+
+    method = property(lambda self: self._get("method"))
+    status = property(lambda self: self._get("status"))
+    exact = property(lambda self: self._get("exact"))
+    tm_code = property(lambda self: self._get("tm_code"))
+    hypotheses = property(lambda self: deepcopy(self._get("hypotheses")))
+    local_colength = property(lambda self: self._get("local_colength"))
+    positions = property(lambda self: self._get("positions"))
+    kernel_generators = property(lambda self: self._get("kernel_generators"))
+    global_length = property(lambda self: self._get("global_length"))
+    length_steps = property(lambda self: deepcopy(self._get("length_steps")))
+    phases_ms = property(lambda self: deepcopy(self._get("phases_ms")))
+    eliminate = property(lambda self: deepcopy(self._get("eliminate")))
+    std = property(lambda self: deepcopy(self._get("std")))
+    reason = property(lambda self: self._get("reason"))
+    elapsed_ms = property(lambda self: self._get("elapsed_ms"))
+
+    def __repr__(self):
+        if self.status == "no_answer":
+            return "no answer"
+        return super().__repr__()
+
+
+class _AeCodimensionTmInit(_LocalNumber):
+    """The record of ae_codimension_tm_init (native/ae_tm_init.cpp)."""
+    _fields = _LocalNumber._fields | {"method", "status", "upper_bound", "weights", "degrees", "initial_codimension",
+                                      "last_weight", "columns", "form", "modular_codimension", "phases_ms",
+                                      "candidates", "tail", "exact", "reason", "elapsed_ms",
+                                      "certificate", "primes_used", "dual_generators", "lifted"}
+
+    def _get(self, key):
+        return self._record["result"].get(key)
+
+    method = property(lambda self: self._get("method"))
+    status = property(lambda self: self._get("status"))
+    upper_bound = property(lambda self: self._get("upper_bound"))
+    weights = property(lambda self: deepcopy(self._get("weights")))
+    degrees = property(lambda self: deepcopy(self._get("degrees")))
+    initial_codimension = property(lambda self: self._get("initial_codimension"))
+    last_weight = property(lambda self: self._get("last_weight"))
+    columns = property(lambda self: self._get("columns"))
+    form = property(lambda self: self._get("form"))
+    modular_codimension = property(lambda self: self._get("modular_codimension"))
+    phases_ms = property(lambda self: deepcopy(self._get("phases_ms")))
+    candidates = property(lambda self: deepcopy(self._get("candidates")))
+    tail = property(lambda self: self._get("tail"))
+    exact = property(lambda self: deepcopy(self._get("exact")))
+    certificate = property(lambda self: self._get("certificate"))
+    primes_used = property(lambda self: self._get("primes_used"))
+    dual_generators = property(lambda self: self._get("dual_generators"))
+    lifted = property(lambda self: deepcopy(self._get("lifted")))
+    reason = property(lambda self: self._get("reason"))
+    elapsed_ms = property(lambda self: self._get("elapsed_ms"))
+
+    def __repr__(self):
+        if self.status == "upper_bound":
+            return f"at most {self.upper_bound}"
+        if self.finite is None:
+            return "no answer"
+        return super().__repr__()
+
+
 @dataclass(frozen=True, eq=False, repr=False)
 class _HilbertSeries(_Result):
     _space: _CoordinateSpace
@@ -1221,6 +1346,14 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
     if kind in ("boolean", "integer"):
         if record["operation"] == "ae-codimension":
             return _AeCodimension(space, order, result["value"], record)
+        if record["operation"] == "ae-codimension-tm-filt":
+            return _AeCodimensionTmFilt(space, order, result["value"], record)
+        if record["operation"] == "ae-codimension-tm-alg":
+            return _AeCodimensionTmAlg(space, order, result["value"], record)
+        if record["operation"] == "ae-codimension-tm-global":
+            return _AeCodimensionTmGlobal(space, order, result["value"], record)
+        if record["operation"] == "ae-codimension-tm-init":
+            return _AeCodimensionTmInit(space, order, result["value"], record)
         if record["operation"] == "hilbert-samuel-multiplicity":
             return _HilbertSamuelMultiplicity(space, order, result["value"], record)
         if record["operation"] == "embedding-dimension":
@@ -1614,6 +1747,110 @@ def ae_codimension(*components, order=None, variables=None, compute="auto"):
     return _typed(_evaluate(request, typed_map=True), space)
 
 
+def ae_codimension_tm_filt(*components, order=None, variables=None, compute="auto"):
+    """Return the extended left-right codimension of a map germ at the origin by the ThomMather Filt method.
+
+    This is the method AeCodimFixedXFilt of ThomMather.lib (regular source)
+    on Atlas's native jet linear algebra: the dimension c(D) of
+    theta(f)/(TA_e f + m^D theta(f)) for increasing D, certified when the
+    largest degree of the quotient basis is below D - l, where m^l theta(f)
+    lies in TK_e f. r.status is "finite", "infinite" (proved, TM code -1)
+    or "no_answer" (a size guard stopped it, TM code -2); r.jet_degree is
+    the level D of the certificate and r.passes lists every level tried.
+
+    >>> t = coordinates("t", coeffs=QQ)
+    >>> r = ae_codimension_tm_filt(t^2, t^3)
+    >>> print(r.finite, r.value, r.status, r.jet_degree)  # True 1 finite 4
+
+    Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-filt-method
+    """
+    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    request = {"operation": "ae-codimension-tm-filt",
+               "ring": {"field": "QQ", "variables": list(space.names), "order": order},
+               "operands": {"components": [str(f) for f in values]}, "compute": compute}
+    return _typed(_evaluate(request, typed_map=True), space)
+
+
+def ae_codimension_tm_alg(*components, order=None, variables=None, compute="auto"):
+    """Return the extended left-right codimension of a map germ at the origin by the ThomMather AeAlg method.
+
+    This is AeAlgCodim of AeAlg.lib (target filtration, budget K <= 40,
+    modular guidance) on Atlas's native linear algebra: O_n described over
+    the target through n finite components by multiplication matrices
+    modulo m^K, improved from one data degree K to the next, and TA_e f
+    represented in that description. The value is certified at K when
+    m^(K-1) theta(f) lies in TA_e f + m^K theta(f). r.status is "finite"
+    or "no_answer" (TM code -2: not certified within the budget, f not
+    finite, or a size guard; AeAlg never proves infinity); r.data_degree
+    is the certified K, r.phases_ms the milliseconds of setup, improve,
+    tangent, certificate and modular run, r.steps every K tried.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> r = ae_codimension_tm_alg(x, y^2, y^3+x^2*y)
+    >>> print(r.finite, r.value, r.status, r.data_degree)  # True 1 finite 2
+
+    Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-aealg-method
+    """
+    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    request = {"operation": "ae-codimension-tm-alg",
+               "ring": {"field": "QQ", "variables": list(space.names), "order": order},
+               "operands": {"components": [str(f) for f in values]}, "compute": compute}
+    return _typed(_evaluate(request, typed_map=True), space)
+
+
+def ae_codimension_tm_global(*components, order=None, variables=None, compute="auto"):
+    """Return the extended left-right codimension of a map germ at the origin by the ThomMather Global method.
+
+    This is AeCodimFixedXGlobal of ThomMather.lib (regular source): the
+    relations E of the vectors kb e_j over the target ring, kb a monomial
+    basis of O_n/(f + C), by elimination of the source variables with
+    global orderings, then the length at 0 of k[y]^pl/(E + <e_j>).
+    r.exact is True when f is quasi-homogeneous or AeSigmaFinite(f) = 1,1
+    (r.hypotheses); then the value is the A_e-codimension and "infinite"
+    is proved. Otherwise a finite value is only an upper bound
+    (r.tm_code = -2, as AeCodimFixedXGlobal answers). r.status is
+    "finite", "infinite" or "no_answer"; r.phases_ms gives the
+    milliseconds of each phase.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> r = ae_codimension_tm_global(x, y^2, y^3+x^2*y)
+    >>> print(r.finite, r.value, r.status, r.exact)  # True 1 finite True
+
+    Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-global-method
+    """
+    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    request = {"operation": "ae-codimension-tm-global",
+               "ring": {"field": "QQ", "variables": list(space.names), "order": order},
+               "operands": {"components": [str(f) for f in values]}, "compute": compute}
+    return _typed(_evaluate(request, typed_map=True), space)
+
+
+def ae_codimension_tm_init(*components, order=None, variables=None, compute="auto"):
+    """Return the extended left-right codimension of a map germ at the origin through a quasi-homogeneous initial part.
+
+    For positive source weights w let f0 be the lowest weighted part of f.
+    Atlas certifies codim f0 and the weight Q0 beyond which the normal
+    space of f0 vanishes; then every vector of filtration above Q0 lies in
+    TA_e f, so codim f = C - rank_QQ(A) for the finite generator matrix A
+    truncated at Q0. r.status is "exact", "upper_bound" (f is A-finite and
+    r.upper_bound bounds the codimension, r.value is None),
+    "quasi_homogeneous" (Atlas's own answer) or "not_applicable".
+    r.weights, r.initial_codimension, r.last_weight (Q0), r.columns (C)
+    and r.form ("vector" or "scalar") describe the calculation.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> r = ae_codimension_tm_init(x, y^4, x*y+y^6+y^7)
+    >>> print(r.finite, r.value, r.status, r.weights)  # True 6 exact [5, 1]
+
+    Docs: docs/tutorial/local-algebra.md#compare-with-the-initial-part-method
+    """
+    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    request = {"operation": "ae-codimension-tm-init",
+               "ring": {"field": "QQ", "variables": list(space.names), "order": order},
+               "operands": {"components": [str(f) for f in values]}, "compute": compute}
+    return _typed(_evaluate(request, typed_map=True), space)
+
+
 def tjurina_number(polynomial, *, point=None, order=None, variables=None, compute="auto"):
     return _calculate_polynomials("tjurina-number", order, variables, compute, polynomial=polynomial, point=point)
 
@@ -1817,5 +2054,7 @@ def algebra_bindings():
             "zariski_tangent_space": zariski_tangent_space, "embedding_dimension": embedding_dimension,
             "local_dimension": local_dimension, "local_smoothness": local_smoothness,
             "local_jacobian_algebra": local_jacobian_algebra, "milnor_number": milnor_number,
-            "ae_codimension": ae_codimension,
+            "ae_codimension": ae_codimension, "ae_codimension_tm_filt": ae_codimension_tm_filt,
+            "ae_codimension_tm_alg": ae_codimension_tm_alg, "ae_codimension_tm_global": ae_codimension_tm_global,
+            "ae_codimension_tm_init": ae_codimension_tm_init,
             "tjurina_number": tjurina_number, "algebra_request": algebra_request}

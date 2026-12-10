@@ -100,7 +100,7 @@ def _script(request, prepared, generator_text):
             args.append(f"rhs={prepared['rhs']!r}")
         return f"result = matrix_analysis({', '.join(args)})"
     if "relations" in request["ring"] or request["operation"] in (
-            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "polynomial-arithmetic", "modular-arithmetic",
+            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global", "ae-codimension-tm-init", "polynomial-arithmetic", "modular-arithmetic",
             "jacobian-ring"):
         # Preserve the original operands for one-shot declarations, quotient
         # operations and ordered maps without expanding polynomials for presentation.

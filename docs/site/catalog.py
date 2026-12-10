@@ -288,6 +288,32 @@ _GROUPS = {
                      "ae_codimension_interface", "cusp_ordered_components_and_replay"),
              example("Inspect the lower bound when the calculation is inconclusive",
                      "ae_codimension_interface", "inconclusive_record_preserves_last_proved_lower_bound"))),
+        "ae_codimension_tm_filt": Entry(
+            (native("ThomMather Filt: jet quotients certified by Lemma 6.3 of Mond and Nuño-Ballesteros",
+                    "ae_tm_filt", "Json::Value ae_codimension_tm_filt("),),
+            (example("Compare the Filt method with ae_codimension at the prompt", "ae_tm_filt",
+                     "session_function_agrees_with_ae_codimension"),
+             example("Follow the sequence of levels that ThomMather.lib tries", "ae_tm_filt",
+                     "pass_sequence_follows_thommather"))),
+        "ae_codimension_tm_alg": Entry(
+            (native("ThomMather AeAlg: target filtration over finite components", "ae_tm_alg",
+                    "Json::Value ae_codimension_tm_alg("),),
+            (example("Compare the AeAlg method with ae_codimension at the prompt", "ae_tm_alg",
+                     "session_function_agrees_with_ae_codimension"),
+             example("Read a germ that AeAlg cannot certify", "ae_tm_alg", "no_answer"))),
+        "ae_codimension_tm_global": Entry(
+            (native("ThomMather Global: relations over the target ring by elimination", "ae_tm_global",
+                    "Json::Value ae_codimension_tm_global("),),
+            (example("Compare the Global method with ae_codimension at the prompt", "ae_tm_global",
+                     "session_function_agrees_with_ae_codimension"),
+             example("Read an upper bound when the exactness hypotheses fail", "ae_tm_global",
+                     "hypotheses_fail"))),
+        "ae_codimension_tm_init": Entry(
+            (native("Codimension through a quasi-homogeneous initial part", "ae_tm_init",
+                    "Json::Value ae_codimension_tm_init("),),
+            (example("Compare the initial-part method with ae_codimension at the prompt", "ae_tm_init",
+                     "session_function_agrees_with_ae_codimension"),
+             example("Use source weights other than one", "ae_tm_init", "weights_other_than_one"))),
     },
     "docs/reference/resolution.md": {
         "resolve": Entry(

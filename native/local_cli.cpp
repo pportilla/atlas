@@ -1,6 +1,10 @@
 // Fresh-process CPU frontend for local and global ideal operations.
 #include "local_io.hpp"
 #include "ae_codimension.hpp"
+#include "ae_tm_filt.hpp"
+#include "ae_tm_alg.hpp"
+#include "ae_tm_global.hpp"
+#include "ae_tm_init.hpp"
 #include "local_division.hpp"
 #include "local_dimension.hpp"
 #include "local_point_basis.hpp"
@@ -453,14 +457,37 @@ Json::Value calculate(const Request& r) {
     Basis input;
     for (const auto& source : r.generators) {
         auto f = parse_expression(r.names, source);
-        if (!f.empty() || global_ideal_query(r.operation) || r.operation == "ae-codimension") input.push_back(std::move(f));
+        if (!f.empty() || global_ideal_query(r.operation) || r.operation == "ae-codimension"
+            || r.operation == "ae-codimension-tm-filt" || r.operation == "ae-codimension-tm-alg"
+            || r.operation == "ae-codimension-tm-global" || r.operation == "ae-codimension-tm-init")
+            input.push_back(std::move(f));
     }
     Json::Value doc, ring;
     ring["variables"] = array(r.names);
     ring["field"] = "QQ";
     ring["order"] = r.order;
     auto& result = doc["result"];
-    if (r.operation == "ae-codimension") {
+    if (r.operation == "ae-codimension-tm-filt") {
+        result = ae_codimension_tm_filt(input, r.names);
+        result["scope"] = "origin";
+        result["type"] = "integer";
+        stages("ae_codimension_tm_filt");
+    } else if (r.operation == "ae-codimension-tm-init") {
+        result = ae_codimension_tm_init(input, r.names);
+        result["scope"] = "origin";
+        result["type"] = "integer";
+        stages("ae_codimension_tm_init");
+    } else if (r.operation == "ae-codimension-tm-global") {
+        result = ae_codimension_tm_global(input, r.names);
+        result["scope"] = "origin";
+        result["type"] = "integer";
+        stages("ae_codimension_tm_global");
+    } else if (r.operation == "ae-codimension-tm-alg") {
+        result = ae_codimension_tm_alg(input, r.names);
+        result["scope"] = "origin";
+        result["type"] = "integer";
+        stages("ae_codimension_tm_alg");
+    } else if (r.operation == "ae-codimension") {
         result = ae_codimension(input, r.names);
         result["scope"] = "origin";
         result["type"] = "integer";
@@ -553,7 +580,10 @@ Json::Value calculate(const Request& r) {
 void write_record(std::ostream& stream, const Json::Value& record, const std::string& operation) {
     const auto& result = record["result"];
     const char* key = result["type"] == "integer" ? "value" : "dimension";
-    if ((!local_quotient(operation) && operation != "ae-codimension") || !result[key].isString()) {
+    if ((!local_quotient(operation) && operation != "ae-codimension" && operation != "ae-codimension-tm-filt"
+         && operation != "ae-codimension-tm-alg" && operation != "ae-codimension-tm-global"
+         && operation != "ae-codimension-tm-init")
+        || !result[key].isString()) {
         stream << json_text(record) << '\n';
         return;
     }
@@ -574,7 +604,11 @@ int ae_worker() {
         Json::Value data;
         if (!(std::cin >> data)) return 75;
         Request request;
-        request.operation = "ae-codimension";
+        // The TM methods (native/ae_tm_filt.cpp, ae_tm_alg.cpp, ae_tm_global.cpp, ae_tm_init.cpp) share this worker.
+        const std::string operation = data["operation"].asString();
+        request.operation = operation == "ae-codimension-tm-filt" || operation == "ae-codimension-tm-alg"
+                                || operation == "ae-codimension-tm-global" || operation == "ae-codimension-tm-init"
+                                ? operation : "ae-codimension";
         request.compute = data["compute"].asString();
         if (request.compute != "cpu" &&
                 (request.compute != "auto" || needs_device_dispatch() || std::getenv("ATLAS_GROEBNER_GPU")))

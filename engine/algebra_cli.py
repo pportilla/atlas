@@ -15,6 +15,10 @@ OPERATION_DESCRIPTIONS = {
     "matrix-analysis": "compute exact rational linear algebra and solve a system",
     "polynomial-arithmetic": "compute an exact arithmetic operation on rational polynomials",
     "ae-codimension": "compute the extended left-right codimension of a map germ at the origin",
+    "ae-codimension-tm-filt": "compute the extended left-right codimension of a map germ by the ThomMather Filt method",
+    "ae-codimension-tm-alg": "compute the extended left-right codimension of a map germ by the ThomMather AeAlg method",
+    "ae-codimension-tm-global": "compute the extended left-right codimension of a map germ by the ThomMather Global method",
+    "ae-codimension-tm-init": "compute the extended left-right codimension of a map germ through a quasi-homogeneous initial part",
     "gcd": "compute the monic greatest common divisor of two polynomials",
     "hensel-factors": "lift two monic coprime polynomial factors from a prime to its square",
     "extended-gcd": "compute a univariate GCD and its Bézout coefficients",
@@ -390,6 +394,40 @@ def _show(record):
               result["dimension"] if result["finite"] else "infinite")
         if result["finite"]:
             print("Basis:", ", ".join(result["basis"]) or "(empty)")
+    elif record["operation"] == "ae-codimension-tm-filt":
+        print("Ae-codimension (TM Filt):", integer_text(result["value"]) if result["finite"] else
+              "infinite" if result["finite"] is False else "no answer")
+        if "jet_degree" in result:
+            print("Certified at level D:", result["jet_degree"])
+        if result["finite"] is not True and "reason" in result:
+            print(result["reason"])
+    elif record["operation"] == "ae-codimension-tm-init":
+        status = result.get("status")
+        if status == "exact" or (status == "quasi_homogeneous" and result["finite"]):
+            print("Ae-codimension (TM Init):", integer_text(result["value"]))
+        elif status == "upper_bound":
+            print("Ae-codimension (TM Init): finite, at most", result["upper_bound"])
+        elif result["finite"] is False:
+            print("Ae-codimension (TM Init): infinite")
+        else:
+            print("Ae-codimension (TM Init): no answer")
+        if result.get("weights") is not None:
+            print("Weights:", result["weights"], "  initial codimension:", result.get("initial_codimension"))
+        if "reason" in result:
+            print(result["reason"])
+    elif record["operation"] == "ae-codimension-tm-global":
+        print("Ae-codimension (TM Global):", integer_text(result["value"]) if result["finite"] else
+              "infinite" if result["finite"] is False else "no answer")
+        if result["finite"]:
+            print("Exact:", "yes" if result.get("exact") else "no (an upper bound)")
+        if "reason" in result:
+            print(result["reason"])
+    elif record["operation"] == "ae-codimension-tm-alg":
+        print("Ae-codimension (TM AeAlg):", integer_text(result["value"]) if result["finite"] else "no answer")
+        if "data_degree" in result:
+            print("Certified at data degree K:", result["data_degree"])
+        if result["finite"] is not True and "reason" in result:
+            print(result["reason"])
     elif record["operation"] == "ae-codimension":
         print("Ae-codimension:", integer_text(result["value"]) if result["finite"] else
               "infinite" if result["finite"] is False else "inconclusive")
