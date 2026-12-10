@@ -191,7 +191,7 @@ struct PackedLocalOrder {
     Powers unpack(Key key) const {
         Powers powers(width);
         for (std::size_t i = 0; i < width; ++i)
-            powers[i] = (key >> shift(i)) & 255;
+            powers[i] = static_cast<unsigned long>((key >> shift(i)) & 255);
         return powers;
     }
 

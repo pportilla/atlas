@@ -42,7 +42,7 @@ Poly pack(const Polynomial& f, const Ring& ring) {
     for (const auto& [e,c] : f) {
         long powers[MAX_VARIABLES];
         for (int i=0; i<ring.n; ++i) {
-            if (e[i] > MAX_DEGREE) throw Limit("Degree out of range.");
+            if (e[i] > static_cast<unsigned long>(MAX_DEGREE)) throw Limit("Degree out of range.");
             powers[i] = e[i].get_si();
         }
         ring.pack(monomials.data()+ring.stride*coefficients.size(),powers);
@@ -205,7 +205,7 @@ std::vector<std::string> PowerResult::expressions(const std::vector<std::string>
 
 std::optional<PackedBasis> packed_power(const Basis& rows, size_t width, bool lex, const mpz_class& exponent,
                                         bool bounded) {
-    if (width > MAX_VARIABLES || exponent > MAX_DEGREE) return std::nullopt;
+    if (width > MAX_VARIABLES || exponent > static_cast<unsigned long>(MAX_DEGREE)) return std::nullopt;
     try {
         PowerBasisEngine engine;
         engine.R.init(static_cast<int>(width),lex ? 1 : 0);
