@@ -180,6 +180,9 @@ bool Engine::reduce_terms(Poly& f, size_t keep, fmpz* num, fmpz* den, long* suga
     while (at < keep && at < f.size()) settle();
     Z scale, negative, common;
     int scalings = 0;
+    // One S-polynomial over Q can take seconds to reduce: the deadline of
+    // this thread is checked whenever another 4096 terms have been merged.
+    size_t merged = 0;
     auto check_growth = [&] {
         guard_work();
         if (scalings < 8 && !over_bit_limit(f, at)) return;
@@ -234,6 +237,11 @@ bool Engine::reduce_terms(Poly& f, size_t keep, fmpz* num, fmpz* den, long* suga
             ++scalings;
         }
         check_growth();
+        merged += f.size() + (one ? 0 : done.size());
+        if (merged >= 4096) {
+            merged = 0;
+            check_deadline();
+        }
     }
     f.swap(done);
     return f.empty();
@@ -619,26 +627,35 @@ bool Engine::is_basis(const std::vector<Poly>& candidate) {
     // of one another. Without limits a reduction only reads the basis.
     std::atomic<size_t> cursor{0};
     std::atomic<bool> failed{false};
-    // The workers stop once the caller's deadline passes; see check_deadline.
+    // The workers stop once the caller's deadline passes, also in the middle
+    // of a reduction, which can take seconds; see check_deadline.
     check_deadline();
     const Deadline limit = thread_deadline();
     std::atomic<bool> late{false};
     auto worker = [&] {
-        for (size_t k; !failed && (k = cursor.fetch_add(1)) < B.size();) {
-            if (passed(limit)) {
-                late = true;
-                failed = true;
-                break;
+        try {
+            for (size_t k; !failed && (k = cursor.fetch_add(1)) < B.size();) {
+                if (passed(limit)) {
+                    late = true;
+                    failed = true;
+                    break;
+                }
+                Poly h = spoly(B[k]);
+                reduce(h, 0, nullptr, nullptr);
+                if (!h.empty()) failed = true;
             }
-            Poly h = spoly(B[k]);
-            reduce(h, 0, nullptr, nullptr);
-            if (!h.empty()) failed = true;
+        } catch (const Expired&) {
+            late = true;
+            failed = true;
         }
     };
     if (!unit) {
         const size_t threads = B.size() < 64 ? 1 : std::min<size_t>(B.size() / 16, std::max(1u, std::thread::hardware_concurrency()));
         std::vector<std::thread> crew;
-        for (size_t t = 1; t < threads; ++t) crew.emplace_back(worker);
+        for (size_t t = 1; t < threads; ++t) crew.emplace_back([&] {
+            const WorkerDeadline own(limit);
+            worker();
+        });
         worker();
         for (std::thread& t : crew) t.join();
         if (late) expire();

@@ -546,6 +546,7 @@ bool lift_images(const std::vector<uint32_t>& primes, std::vector<std::vector<ui
         size_t i = 0;
         Z common, factor;
         for (size_t g = 0; g < lengths.size(); ++g) {
+            check_deadline();  // the conversion of a large basis takes a while
             const uint32_t length = lengths[g];
             fmpz_one(&common.v);
             for (uint32_t t = 0; t < length; ++t) fmpz_lcm(&common.v, &common.v, fmpq_denref(&rational[i + t].value));

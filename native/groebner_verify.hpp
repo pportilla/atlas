@@ -231,6 +231,8 @@ public:
         std::map<u64, std::vector<Poly>> polynomials;
         size_t seed_terms = 0;
         for (const Pair& pair : B) {
+            // Thousands of S-polynomials with large coefficients take a while.
+            check_deadline();
             // spoly reserves the combined tail lengths before cancellation.
             const size_t left = G[pair.i].p.size() - 1, right = G[pair.j].p.size() - 1;
             if (left > max_edges - seed_terms || right > max_edges - seed_terms - left) return std::nullopt;

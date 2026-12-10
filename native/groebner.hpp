@@ -30,8 +30,11 @@ struct Swell {};
 // A time limit for the exact computations of the calling thread. A caller
 // that can give up, such as a resolution rule with a deadline, opens a
 // DeadlineScope. The engines check it before each round, generator and
-// S-polynomial, and between modular batches, on this thread only: the
-// workers of a parallel step never see it and so never stop half way.
+// S-polynomial, every few thousand terms of a reduction, and between modular
+// batches, on this thread only. The workers of a parallel step test a copy
+// between their jobs; a worker whose single job can take long, such as the
+// reduction of one S-polynomial over Q, takes the copy as its own deadline
+// with a WorkerDeadline and so stops half way too.
 struct Expired : std::runtime_error {
     Expired() : std::runtime_error("The time allowed for the computation is over.") {}
 };
@@ -70,6 +73,24 @@ public:
     // Whether a computation inside this scope stopped for the deadline, even
     // if a caller caught the exception and went on.
     bool expired() const { return thread_deadline().expired; }
+
+private:
+    Deadline saved_;
+};
+// The deadline `d`, copied from the calling thread, as the deadline of a
+// worker thread for the lifetime of this object: check_deadline then throws
+// Expired on the worker, which must catch it and report it to the calling
+// thread. That thread joins the workers and calls `expire`.
+class WorkerDeadline {
+public:
+    explicit WorkerDeadline(const Deadline& d) : saved_(thread_deadline()) {
+        Deadline& own = thread_deadline();
+        own = d;
+        own.expired = false;
+    }
+    ~WorkerDeadline() { thread_deadline() = saved_; }
+    WorkerDeadline(const WorkerDeadline&) = delete;
+    WorkerDeadline& operator=(const WorkerDeadline&) = delete;
 
 private:
     Deadline saved_;
