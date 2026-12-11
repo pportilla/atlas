@@ -1,6 +1,8 @@
 # Resolution, zeta functions and monodromy
 
-Atlas resolves a hypersurface germ $f=0$ at the origin of affine space over $\mathbb Q$. Every calculation starts with `resolve(f)`, which returns a resolution object. The charts, the exceptional divisors, the dual complex, and the local topological and monodromy zeta functions are all fields of that object. `monodromy_check(f)` tests the monodromy conjecture for the germ, and `zoo_search` looks up resolved examples in the Resolution Zoo.
+Atlas resolves affine ideals globally or at a specified prime over `QQ` and finite fields, and hypersurface germs at the origin of affine space. `resolve(f)` returns the charts and their projection to the input. Over a finite field, Atlas accepts reduced hypersurfaces in embedded and intrinsic mode. [Resolution over finite fields](../thematic/prime-resolution.md)
+
+Over $\mathbb Q$, the resolution also provides local topological and monodromy zeta functions. `monodromy_check(f)` tests the monodromy conjecture for the germ, and `zoo_search` looks up resolved examples in the Resolution Zoo.
 
 This page describes the functions. Every field of the values they return is listed in [Resolution objects and zeta functions](resolution-values.md). For a first calculation, follow [Resolving a plane cusp](../tutorial/resolving-a-cusp.md). The mathematics of the zeta functions is in [Zeta functions and the monodromy conjecture](../thematic/zeta-functions.md).
 
@@ -39,6 +41,26 @@ The table lists the most common questions. `Z` is a resolution and `f` its equat
 | A witness for each pole (the monodromy conjecture) | `monodromy_check(f).poles` | [`monodromy_check`](#monodromy_check), [Pole check](resolution-values.md#pole-check) |
 | The complete record as JSON | `print_json(record=Z.record)` | [The resolution](resolution-values.md#the-resolution) |
 | Catalogue records containing given monomials | `zoo_search("x^2, y^3").ids` | [`zoo_search`](#zoo_search) |
+
+## Resolve a variety defined by an ideal
+
+Pass the ideal in its live polynomial ring to `resolve(I)`. Its result retains
+the source ideal, the global scope and the strict ideal on each chart. Pass the
+saved record to `verify_resolution` to reconstruct every pivot and check the
+chart equations. [A codimension-two example over GF(4)](../thematic/prime-resolution.md#resolve-an-affine-ideal)
+
+```atlas
+R = ring("x", "y", "z", coeffs=GF(4))
+Z = resolve(ideal(z, x*y))
+print(Z.scope, verify_resolution(Z).chart_count)  # global_affine 3
+```
+
+Use `resolve(I, prime=P)` for a germ at a prime containing `I`. Replay checks every neighborhood used in the charts. [Local rings and replay](../thematic/prime-resolution.md#resolve-at-a-prime)
+
+An ideal constructed in a local ring already specifies its prime. For
+`L = localized_ring(P)`, both `resolve(L.map(I))` and `resolve(I, prime=L)`
+resolve the germ defined by $I R_P$. Read `Z.local_ideal` for the local generators.
+[Ideals in local rings](../thematic/prime-resolution.md#ideals-in-local-rings)
 
 ## Give the equation
 
@@ -79,7 +101,7 @@ print(resolve(f, search="quick").status)       # resolved
 print(resolve(f, seconds=5).status)            # resolved
 ```
 
-The zeta functions are always computed on an embedded resolution. For an intrinsic or weighted resolution, Atlas resolves the same equation in embedded mode when you first read a zeta function. `monodromy_check(f)` needs only the zeta functions, so it can also use a certificate that avoids charts altogether. [Zeta functions and the monodromy conjecture](../thematic/zeta-functions.md)
+Over characteristic zero the zeta functions are always computed on an embedded resolution. For an intrinsic or weighted resolution, Atlas resolves the same equation in embedded mode when you first read a zeta function. `monodromy_check(f)` needs only the zeta functions, so it can also use a certificate that avoids charts altogether. [Zeta functions and the monodromy conjecture](../thematic/zeta-functions.md)
 
 ## Search the Resolution Zoo
 

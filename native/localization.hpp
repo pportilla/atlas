@@ -18,6 +18,7 @@ public:
     using std::invalid_argument::invalid_argument;
 };
 
+void validate_prime_basis(const Basis& reduced_lex, size_t width);
 bool member_lex(const Polynomial& f, const Basis& lex_basis);
 Polynomial reduce_cyclic_powers(const Polynomial& f, const Basis& relations);
 Basis contract(const Basis& generators, const Basis& prime_lex, size_t width);

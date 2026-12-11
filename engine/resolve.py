@@ -6,6 +6,7 @@ import sys
 from .polynomial import InputError, LimitError, NonReducedError, parse, format_poly, rational_text, saved_polynomial_input
 from . import quick_budget
 from .native_backend import resolve_native
+from .prime_resolution import finite_request
 from .resolution_errors import GiveUp, computation_limits, rejected_proposals
 from .resolution_progress import recorded_blowups, report
 from .resolution_zetas import attach_companion, finish_requested_check, selected_zetas, zetas_from_strata
@@ -14,17 +15,36 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'native' / 'build'
 
 
+
 def inconclusive(request, diagnostic, elapsed_ms, polynomial=None):
     variables = request['variables']
     result = {'status':'inconclusive', 'engine':'general-search', 'can_search':True,
             'summary':'The quick search could not certify all requested outputs. Exhaustive search can test more blowups.',
             'diagnostic':diagnostic, 'charts':[], 'steps':[], 'schema_version':1,
-            'variables':variables, 'polynomial':polynomial or request['polynomial'],
+            'variables':variables, 'polynomial':polynomial or request.get('polynomial'),
             'mode':request.get('mode','embedded'), 'base_field':'Q',
             'geometric_field':'algebraic closure of Q', 'origin':[0]*len(variables),
             'elapsed_ms':round(elapsed_ms,3),
             'dual_complex':{'status':'unavailable','convention':'Exceptional divisor in the germ at the origin.',
                             'reason':'The search has not certified an atlas yet.','vertices':[],'cells':[]}}
+    from .resolution_scope import resolution_scope
+    result["scope"] = resolution_scope(request)
+    if "generators" in request:
+        result.pop("polynomial")
+        result.pop("origin")
+        result.update(generators=request["generators"], ideal_order=request.get("ideal_order", "grevlex"),
+                      coefficient_field={"kind": "rational"})
+        result["dual_complex"]["convention"] = "Exceptional locus of the global affine resolution."
+        if "prime" in request:
+            result["prime_order"] = request.get("prime_order","grevlex")
+            result["prime"] = request["prime"]
+            if "local_ideal" in request:
+                result["local_ideal"] = request["local_ideal"]
+            result["dual_complex"]["convention"] = "Exceptional locus over the specified local ring."
+    if finite_request(request):
+        from .prime_resolution import field_for_request
+        field = field_for_request(request)
+        result.update(base_field=str(field), geometric_field=None, coefficient_field=field.declaration)
     result.update(zetas_from_strata(result, selected_zetas(request), None))
     return result
 
@@ -52,6 +72,8 @@ def requested_method(request):
 def resolve(request):
     if not isinstance(request, dict):
         raise InputError("Expected an object containing polynomial, variables, and mode.")
+    from .resolution_scope import resolution_scope
+    scope = resolution_scope(request)
     method, mode = requested_method(request)
     request = dict(request, method=method, mode=mode)
     try:
@@ -77,6 +99,8 @@ def resolve(request):
             if token is not None:
                 _REQUEST_START.reset(token)
                 _REQUEST_BUDGET.reset(budget)
+        if not finite_request(request) and "generators" not in request:
+            result["scope"] = scope
         finish_requested_check(result, result, request.get("search", "exhaustive"))
         result["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
         result['execution'] = _execution(compute, proofs, replay.report())
@@ -135,6 +159,9 @@ def _resolve(request, proofs):
     if policy not in ('quick','exhaustive'):
         raise InputError('Search must be quick or exhaustive.')
     kinds = selected_zetas(request)
+    if 'generators' in request or finite_request(request):
+        from .prime_resolution import resolve_rees
+        return resolve_rees(request, kinds)
     exhaustive = policy=='exhaustive'
     start = perf_counter()
     report("Reading the polynomial", 0)

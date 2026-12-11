@@ -91,10 +91,11 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         parts = path.split('/')
         zeta_job = parts[3] if len(parts) == 5 and parts[1:3] == ['api', 'searches'] and parts[4] == 'zetas' else None
+        verify = path == "/api/verify-resolution"
         replay = zeta_job is not None or path == '/api/zetas'
         algebra = path in ('/api/algebra', '/api/algebra/exhaustive')
         exhaustive = path in ('/api/searches', '/api/algebra/exhaustive')
-        if not replay and not algebra and path not in ('/api/resolve','/api/searches'): return self.obj(404,{'error':'Unknown endpoint.'})
+        if not verify and not replay and not algebra and path not in ('/api/resolve','/api/searches'): return self.obj(404,{'error':'Unknown endpoint.'})
         def reject(status, message, code='invalid_request'):
             if algebra:
                 from .algebra import error_record
@@ -105,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
         try: size=int(self.headers.get('Content-Length',''))
         except ValueError: return reject(411, 'Content-Length is required.')
         if size <= 0: return reject(413, 'Request is empty.')
-        if size > MAX_REQUEST and not exhaustive and path != '/api/zetas':
+        if size > MAX_REQUEST and not exhaustive and not verify and path != '/api/zetas':
             endpoint = '/api/algebra/exhaustive' if algebra else '/api/searches'
             return reject(413, f'Standard requests accept up to {MAX_REQUEST} bytes. Choose exhaustive mode or post to {endpoint}.')
         try:
@@ -118,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     return reject(400, 'Incomplete request body.')
                 body.extend(chunk)
-            if algebra or replay:
+            if verify or algebra or replay:
                 from .polynomial import integer_from_decimal
                 data = json.loads(body, parse_int=integer_from_decimal)
             else:
@@ -138,6 +139,15 @@ class Handler(BaseHTTPRequestHandler):
             return start_search()
         if not CAPACITY.acquire(False): return reject(429, 'Both computation slots are busy. Try again shortly.', 'busy')
         try:
+            if verify:
+                from subprocess import TimeoutExpired
+                from .worker_process import run_worker
+                try:
+                    return self.obj(*run_worker(["engine.worker", "--verify"], data, MAX_SECONDS, owner=self.server.workers))
+                except TimeoutExpired:
+                    return reject(422, "Verification exceeded the request time budget.")
+                except RuntimeError as error:
+                    return reject(503, str(error))
             if algebra:
                 timeout = None if exhaustive else MAX_SECONDS
                 return self.obj(*self.server.algebra_bases.calculate(data, timeout=timeout, owner=self.server.workers))
@@ -230,15 +240,19 @@ def make_parser():
                              help='recompute the exceptional dual complex from saved resolution charts')
     incidence.set_defaults(command='recompute-dual-complex')
     incidence.add_argument('record',help='Atlas resolution JSON or JSON.gz file, or - for standard input')
+    verify=sub.add_parser('verify-resolution',help='verify an affine ideal or finite-field hypersurface resolution record')
+    verify.add_argument('record', help='resolution JSON or JSON.gz file, or - for standard input')
     server=sub.add_parser('serve',help='start the local web interface')
     server.add_argument('--port',type=int,default=8765)
     return parser
 
 
 def calculate_resolution(polynomial, variables, *, mode, search, compute=None, monodromy=False, method="auto",
-                         zetas_only=False, seconds=None):
+                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None, local_ideal=None):
     return _calculate_resolution(polynomial, variables, mode=mode, search=search, compute=compute, method=method,
-                                 monodromy=monodromy, zetas_only=zetas_only, seconds=seconds, job=run_job)
+                                 monodromy=monodromy, zetas_only=zetas_only, seconds=seconds, characteristic=characteristic,
+                                 coefficient_field=coefficient_field, scope=scope, ideal_order=ideal_order, prime=prime,
+                                 prime_order=prime_order, local_ideal=local_ideal, job=run_job)
 
 
 def run_command(parser, argv):
@@ -251,7 +265,7 @@ def run_command(parser, argv):
     if args.command=='run':
         from .session import run_script
         return run_script(args.file, calculate_resolution)
-    if args.command=='recompute-dual-complex':
+    if args.command in ('recompute-dual-complex', 'verify-resolution'):
         import gzip
         from .resolution_complex import dual_complex
         try:
@@ -261,12 +275,17 @@ def run_command(parser, argv):
                 opener=gzip.open if args.record.endswith('.gz') else open
                 with opener(args.record, 'rt', encoding='utf-8') as stream:
                     record=json.load(stream)
-            result=dual_complex(record)
+            if args.command == 'verify-resolution':
+                from .prime_resolution import verify_resolution
+                result=verify_resolution(record)
+            else:
+                result=dual_complex(record)
         except (OSError, ValueError, ArithmeticError, KeyError, TypeError, RuntimeError) as error:
-            print(f"Cannot compute the dual complex: {error}",file=sys.stderr)
+            action = "verify the resolution" if args.command == "verify-resolution" else "compute the dual complex"
+            print(f"Cannot {action}: {error}",file=sys.stderr)
             return 2
         print(json.dumps(result,indent=2,ensure_ascii=False))
-        return 0 if result['status']=='complete' else 3
+        return 0 if result['status'] in ('verified', 'complete') else 3
     if args.command=='monodromy':
         from .resolution_zetas import replay_zetas
         try:

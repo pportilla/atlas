@@ -6,12 +6,15 @@ from math import isfinite
 from pathlib import Path
 
 from .exact_json import result_json
+from .finite_fields import GF, FiniteField, FiniteExtensionField
 from .jacobian_ring import CertificateCheck, _CohomologyValue, bindings as cohomology_bindings
 from .matrix_algebra import matrix_analysis
 from .modular_batch import modular_arithmetic
 from .polynomial import rational_text
 from .quick_budget import checked_seconds
-from .session_algebra import _coordinate_space, algebra_bindings
+from .prime_resolution import verify_resolution
+from .session_localization import LocalIdeal, LocalRing, localized_ring
+from .session_algebra import Ideal, PresentedIdeal, _coordinate_space, algebra_bindings
 from .session_algebra import polynomial_arithmetic as calculate_polynomial
 from .session_expressions import Evaluator, SessionError
 from .session_maps import hom
@@ -52,7 +55,7 @@ def print_json(**fields):
     print(result_json(json_value(fields)), flush=True)
 
 
-def _resolution_input(polynomial, variables, ring, declare, active):
+def _resolution_input(polynomial, variables, ring, declare, active, *, prime=False):
     if isinstance(polynomial, Polynomial):
         if variables is not None or ring is not None:
             raise ValueError("A polynomial already carries its coordinates.")
@@ -69,8 +72,10 @@ def _resolution_input(polynomial, variables, ring, declare, active):
             ring = _coordinate_space(variables)
     else:
         raise ValueError("resolve expects a polynomial or a polynomial string with its ring.")
-    if not isinstance(ring, _CoordinateSpace) or ring.coeffs is not QQ or ring.has_relations or not ring.generators:
-        raise ValueError("resolve expects an equation in affine polynomial coordinates over QQ.")
+    if (not isinstance(ring, _CoordinateSpace) or ring.has_relations or not ring.generators
+            or ring.coeffs is not QQ and not (prime and isinstance(ring.coeffs, FiniteField))):
+        fields = "QQ or a finite field" if prime else "QQ"
+        raise ValueError(f"resolve expects an equation in affine polynomial coordinates over {fields}.")
     return str(polynomial), list(ring.names), ring
 
 
@@ -81,11 +86,57 @@ def new_session(calculate):
     rings = session.rings
 
     def resolve(polynomial, *, variables=None, ring=None, mode=None, search="exhaustive",
-                compute=None, monodromy=False, method="auto", seconds=None):
-        expression, names, parent = _resolution_input(polynomial, variables, ring, declare, rings.active)
+                compute=None, monodromy=False, method="auto", seconds=None, scope=None, prime=None):
+        """Return a resolution of a polynomial germ, affine ideal, or ideal in a local ring.
+
+        >>> R = ring("x", "y")
+        >>> I = ideal(x*y)
+        >>> L = localized_ring(ideal(x, y))
+        >>> Z = resolve(L.map(I))
+        >>> verify_resolution(Z.record).status  # verified
+
+        Docs: docs/thematic/prime-resolution.md#ideals-in-local-rings
+        """
+        local_input = isinstance(polynomial, LocalIdeal)
+        is_ideal = local_input or isinstance(polynomial, (Ideal, PresentedIdeal))
+        options = {}
+        if is_ideal:
+            if variables is not None or ring is not None:
+                raise ValueError("An ideal already carries its ambient ring.")
+            parent = polynomial.parent
+            if local_input:
+                if prime is not None and prime is not parent and prime is not parent.prime:
+                    raise ValueError("The specified prime differs from this local ideal's parent.")
+                prime = parent.prime
+                parent = parent.ambient
+                expression, options["local_ideal"] = polynomial.resolution_source()
+            else:
+                expression = [str(g) for g in polynomial.generators]
+            names = list(parent.variables)
+            if parent.has_relations or (parent.coeffs is not QQ and not isinstance(parent.coeffs, FiniteField)):
+                raise ValueError("Ideal resolution requires an affine polynomial ring over QQ or a finite field.")
+        else:
+            expression, names, parent = _resolution_input(polynomial, variables, ring, declare, rings.active, prime=True)
         if type(monodromy) is not bool:
             raise ValueError("monodromy must be true or false.")
-        options = {"monodromy": True} if monodromy else {}
+        if monodromy:
+            options["monodromy"] = True
+        if prime is not None:
+            selected = prime.prime if isinstance(prime, LocalRing) else prime
+            if (not is_ideal or not isinstance(selected, (Ideal, PresentedIdeal)) or selected.parent is not parent
+                    or isinstance(prime, LocalRing) and prime.defining_ideal is not None and prime.defining_ideal is not polynomial):
+                raise ValueError("The source ideal and specified prime must belong to the same ambient polynomial ring.")
+            prime = selected
+            options["prime"] = [str(g) for g in prime.generators]
+            options["prime_order"] = prime.order
+        if scope is not None:
+            options["scope"] = scope
+        if is_ideal:
+            options["ideal_order"] = polynomial.order
+        if isinstance(parent.coeffs, FiniteExtensionField):
+            options["coefficient_field"] = parent.coeffs.declaration
+        elif isinstance(parent.coeffs, FiniteField):
+            options["characteristic"] = parent.coeffs.characteristic
         if seconds is not None:
             # A time budget makes the search a quick one.
             options["seconds"], search = checked_seconds(seconds), "quick"
@@ -97,8 +148,14 @@ def new_session(calculate):
         status, record = calculate(expression, names, mode=mode, search=search, compute=compute, **options)
         if status != 200:
             raise ValueError(record["error"])
-        return Resolution(record, parent, source_polynomial=polynomial if isinstance(polynomial, Polynomial) else None,
-                          _from_solver=True)
+        source_ideal = None
+        if is_ideal:
+            source_ideal = polynomial._ambient_source if local_input else polynomial
+        result = Resolution(record, parent, source_polynomial=polynomial if isinstance(polynomial, Polynomial) else None,
+                            source_ideal=source_ideal, source_prime=prime, _from_solver=True)
+        if local_input:
+            result.local_ideal = polynomial
+        return result
 
     def monodromy_check(polynomial, *, variables=None, ring=None, search="exhaustive", compute=None, check_isolation=False,
                         seconds=None):
@@ -187,7 +244,7 @@ def new_session(calculate):
                          ("polynomial_division", ("dividend", "divisor")), ("cancel_fraction", ("numerator", "denominator")),
                          ("extended_gcd", ("left", "right")), ("hensel_factors", ("polynomial", "left", "right"))):
         algebra[name] = with_scalar_default(algebra[name], inputs)
-    session.builtins.update({"QQ": QQ, "coordinates": declare, "ring": ring, "resolve": resolve,
+    session.builtins.update({"QQ": QQ, "GF": GF, "verify_resolution": verify_resolution, "localized_ring": localized_ring, "coordinates": declare, "ring": ring, "resolve": resolve,
                              "matrix_analysis": matrix_analysis, "modular_arithmetic": modular_arithmetic,
                              "recompute_dual_complex": recompute_dual_complex, "dual_complex": dual_complex,
                              "monodromy_check": monodromy_check, "zoo_search": zoo_search,

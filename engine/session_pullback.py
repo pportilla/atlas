@@ -31,6 +31,10 @@ class _ChartSpace(_CoordinateSpace):
         return tuple(chart_polynomial(equation, self.ambient) for equation in self.ambient_equations)
 
     @cached_property
+    def prime_chart_basis(self):
+        return self.coeffs.chart_basis(self)
+
+    @cached_property
     def relation_basis(self):
         from .algebra_groebner import reduced_basis
 
@@ -70,6 +74,10 @@ def chart_space(resolution_record, chart_record):
     names = chart_record["coordinates"]
     equations = tuple(chart_record.get("ambient_ideal", ()))
     declared = resolution_record.get("coefficient_field", {})
+    if declared.get("kind") in ("prime", "finite_extension"):
+        from .finite_fields import archived_field
+        return _ChartSpace(tuple(native.Dummy(name) for name in names), coeffs=archived_field(declared),
+                           has_relations=bool(equations), ambient_equations=equations)
     local_field = chart_record.get("coefficient_field")
     if local_field:
         declared = _local_field(local_field)
@@ -172,6 +180,8 @@ def chart_polynomial(expression, local_space):
     """Decode a recorded equation in this chart's generators and marked coefficients."""
     source = chart_source(expression, local_space)
     generators = local_space.polynomial_generators
+    if local_space.coeffs.characteristic:
+        return local_space.coeffs.polynomial(source, local_space)
     modulus = str(local_space.coeffs.minimal_polynomial) if local_space.coeffs is not QQ and "/" in source else None
     try:
         terms = parse_expression(source, tuple(g.name for g in generators), coefficient_modulus=modulus)
@@ -189,12 +199,16 @@ def pullback(polynomial, source_space, chart_record, local_space):
         return Polynomial(local_space, native.coerce(polynomial))
     if not isinstance(polynomial, Polynomial):
         raise ValueError("Pass a polynomial in the original resolution coordinates to pullback.")
+    if local_space.coeffs.characteristic and polynomial.parent is local_space.coeffs:
+        return Polynomial(local_space, polynomial._value)
     if polynomial._space is not source_space and polynomial._space is not QQ:
         raise ValueError("This polynomial belongs to a different coordinate space from the resolution input.")
 
     # Each map in the solver record is already composed through the parents.
     # Only the images used by the operand enter its pullback.
     projection = chart_record.get("map", {})
+    if source_space.coeffs.characteristic and polynomial.parent is source_space:
+        return source_space.coeffs.substitute(polynomial, local_space, [projection[n] for n in source_space.names])
     substitutions = {}
     for generator in polynomial._value.free_symbols:
         if generator.name not in projection:

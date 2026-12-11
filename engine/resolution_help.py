@@ -10,6 +10,19 @@ _CUSP_DOC = "docs/tutorial/resolving-a-cusp.md#follow-the-branch-to-the-exceptio
 _COMPLEX_DOC = "docs/thematic/resolution-records.md#chart-and-complex-conventions"
 _MODE_DOC = "docs/thematic/resolution-records.md#resolution-modes"
 
+_LOCAL_DOC = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
+_LOCAL_FIELDS = {
+    "local_ideal": ("{n}.local_ideal is the defining ideal in its localized parent.",
+                    "{n}.local_ideal.parent\n{n}.local_ideal.generators"),
+    "prime": ("{n}.prime specifies the point of the source scheme.", "{n}.prime.parent\n{n}.prime.generators"),
+    "local_ring": ("{n}.local_ring is the ambient polynomial ring localized at the specified prime.",
+                   "{n}.local_ring.prime\n{n}.local_ring.domain"),
+    "localization_map": ("{n}.localization_map sends ambient polynomials into the local ring.",
+                         "{n}.localization_map.domain\n{n}.localization_map.codomain"),
+    "stalk": ("{n}.stalk is the local ring of the variety at its specified prime.",
+              "{n}.stalk.domain\n{n}.stalk.prime"),
+}
+
 # Examples use the requested binding. The saved record selects IDs and supplies
 # alternatives for empty lists and partial charts without computing equations.
 _PAGES = {
@@ -18,6 +31,8 @@ _PAGES = {
              "{n}.polynomial\n{n}.charts\n{n}.dual_complex", _MODE_DOC),
         "polynomial": ("{n}.polynomial is the input equation in {ring}.",
                        "{n}.polynomial\n{n}.polynomial.parent", _CUSP_DOC),
+        "scope": ("{n}.scope gives the geometric domain certified by this resolution.", "{n}.scope",
+                  "docs/thematic/prime-resolution.md#the-geometric-scope-over-qq-and-finite-fields"),
         "coordinates": ("{n}.coordinates gives the ordered generators of the input ring {ring}.",
                         "{n}.coordinates\n{n}.coordinates.parent", _CUSP_DOC),
         "mode": ("{n}.mode gives the chosen resolution mode.", "{n}.mode", _MODE_DOC),
@@ -79,7 +94,7 @@ _PAGES = {
         "point": ("{n}.point gives the recorded coordinates of the branch point.", "{n}.point", _CUSP_DOC),
     },
     DualComplex: {
-        "": ("The exceptional dual complex records intersections over the algebraic closure of QQ.",
+        "": ("The exceptional dual complex records geometric intersections over the input field’s algebraic closure.",
              "{n}.vertices\n{n}.cells", _COMPLEX_DOC),
         "vertices": ("{n}.vertices lists the exceptional components as linked divisors.",
                      "{n}.vertices", _COMPLEX_DOC),
@@ -102,6 +117,15 @@ def resolution_topics(variables):
     topics = set()
     for name, kind in owners.items():
         topics.update(f"{name}.{field}" if field else name for field in _PAGES[kind])
+        if kind is Resolution and name in variables and "generators" in variables[name]._record:
+            topics.discard(f"{name}.polynomial")
+            topics.add(f"{name}.ideal")
+            if "prime" in variables[name]._record:
+                topics.update(f"{name}.{key}" for key in _LOCAL_FIELDS)
+        if kind is Chart and name in variables and "strict_ideal" in variables[name]._record:
+            topics.add(f"{name}.strict_ideal")
+            if "source_open" in variables[name]._record:
+                topics.add(f"{name}.source_open")
         if kind is Resolution:
             topics.update(f"{name}.dual_complex" + (f".{field}" if field else "") for field in _PAGES[DualComplex])
     return topics
@@ -136,6 +160,14 @@ def _divisor_chart(divisor, name, field, variables):
 def _resolution_card(value, field, summary, example, context, variables):
     if not field:
         context.update(mode=value._record.get("mode", ""), equation=_source_label(value, variables))
+        if "prime" in value._record:
+            return "{n} resolves the germ defined by its ideal at its specified prime in {ring}.", "{n}.prime\n{n}.local_ring\n{n}.charts"
+        if value._record.get("engine") == "affine-ideal-rees":
+            return "{n} resolves the affine variety defined by its ideal in {ring}.", "{n}.ideal\n{n}.charts\n{n}.scope"
+        if value._record.get("engine") == "prime-field-cusp":
+            return "{n} resolves the cusp {equation} in {ring}.", "{n}.charts\n{n}.divisors\nrecompute_dual_complex({n})"
+        if value._record.get("engine") in ("prime-field-rees", "finite-field-rees"):
+            return "{n} is the {mode} resolution of {equation} in {ring}.", "{n}.charts\n{n}.certificate\nrecompute_dual_complex({n})"
         if value._record.get("engine") == "weighted":
             # The weighted engine records its blowups, charts and divisor data, without cells.
             return ("{n} is the embedded resolution of {equation} in {ring} by weighted blowups.",
@@ -231,16 +263,37 @@ def resolution_help(topic, variables):
         kind = DualComplex
         value = resolution.dual_complex if resolution else None
     page = _PAGES[kind].get(field)
+    if value is not None and kind is Resolution and "generators" in value._record and field == "ideal":
+        page = ("{n}.ideal is the source ideal in {ring}.", "{n}.ideal.parent\n{n}.ideal.generators",
+                "docs/thematic/prime-resolution.md#resolve-an-affine-ideal")
+    if value is not None and kind is Chart and "strict_ideal" in value._record and field == "strict_ideal":
+        page = ("{n}.strict_ideal is the saturated ideal in {n}.ambient.", "{n}.strict_ideal.generators",
+                "docs/thematic/prime-resolution.md#verify-the-ideal-charts")
+    if kind is Resolution and value is not None and "prime" in value._record and field in _LOCAL_FIELDS:
+        page = (*_LOCAL_FIELDS[field], _LOCAL_DOC)
+    if kind is Chart and value is not None and "source_open" in value._record and field == "source_open":
+        page = ("{n}.source_open is the source polynomial inverted on this neighborhood chart.",
+                "{n}.source_open\n{n}.source_open.parent", _LOCAL_DOC)
     if page is None:
         return None
     summary, example, reference = page
-    if kind is Resolution and not field and value is not None and value._record.get("engine") == "weighted":
+    if kind is Resolution and not field and value is not None and value._record.get("engine") == "prime-field-cusp":
+        reference = "docs/thematic/prime-field-cusp.md#replay-the-certificate"
+    elif kind is Resolution and not field and value is not None and "prime" in value._record:
+        reference = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
+    elif kind is Resolution and not field and value is not None and "generators" in value._record:
+        reference = "docs/thematic/prime-resolution.md#resolve-an-affine-ideal"
+    elif kind is Resolution and not field and value is not None and value._record.get("engine") in ("prime-field-rees", "finite-field-rees"):
+        reference = "docs/thematic/prime-resolution.md#replay-a-blowup-certificate"
+    elif kind is Resolution and not field and value is not None and value._record.get("engine") == "weighted":
         reference = "docs/thematic/weighted-resolution.md#resolve-with-method-weighted"
     elif kind is Resolution and not field and value is not None and value._record.get("engine") == "jung":
         reference = "docs/thematic/jung-method.md#resolve-with-method-jung"
     context = dict(n=name, owner=owner, ring=resolution._source_space if resolution else "QQ[x, y]",
                    source=f"{owner}.polynomial" if owner else "1", local_chart=name + ".charts[0]",
                    chart_id='"B3.u"', divisor_id='"E3"')
+    if resolution is not None and owner and "generators" in resolution._record:
+        context["source"] = f"{owner}.ideal"
     if kind is DualComplex:
         summary, example = _complex_card(value, field, summary, example, context, resolution, owner)
     elif value is not None and kind is Resolution:

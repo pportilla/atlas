@@ -9,10 +9,11 @@ from fractions import Fraction
 from types import MethodType
 from typing import NamedTuple
 
-from .session_algebra import (Ideal, _AbsoluteFactorization, _EliminatedIdeal, _Normalization, _NormalizedComponent, _Resultant,
+from .session_algebra import (Ideal, _AbsoluteFactorization, _EliminatedIdeal, _Localization, _Normalization, _NormalizedComponent, _Resultant,
                               _RingValue, declare_ideal, polynomial as read_polynomial)
 from .session_ideal_native import ideal_constructor
 from .session_maps import RingHomomorphism
+from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap
 from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .jung import JungResolution
@@ -42,9 +43,9 @@ def owner(value):
     """
     if type(value) in _PLAIN:
         return None
-    if isinstance(value, (_CoordinateSpace, QuotientRing)):
+    if isinstance(value, (_CoordinateSpace, QuotientRing, LocalRing)):
         return value
-    if isinstance(value, (Polynomial, QuotientElement, _Coordinates)):
+    if isinstance(value, (Polynomial, QuotientElement, LocalFraction, LocalIdeal, _Coordinates)):
         return value.parent
     if isinstance(value, _RingValue):
         return value._space
@@ -65,7 +66,7 @@ def owner(value):
 
 def is_ring(value):
     """Polynomial, chart and quotient rings can be named, selected and deleted. QQ is built in."""
-    return isinstance(value, (_CoordinateSpace, QuotientRing)) and value is not QQ
+    return isinstance(value, (_CoordinateSpace, QuotientRing, LocalRing)) and value is not QQ
 
 
 def _collection(value):
@@ -114,20 +115,30 @@ def referenced_rings(value, containers=None):
     """
     if type(value) in _PLAIN:
         return ()
-    if isinstance(value, RingHomomorphism):
+    if isinstance(value, (RingHomomorphism, LocalizationMap)):
         items = (value.domain, value.codomain)
+    elif isinstance(value, LocalRing) or (isinstance(value, (LocalFraction, LocalIdeal, _Coordinates))
+                                          and isinstance(value.parent, LocalRing)):
+        ring = value if isinstance(value, LocalRing) else value.parent
+        return tuple(dict.fromkeys((*referenced_rings(ring.ambient, containers),
+                                    *referenced_rings(ring.domain, containers),ring)))
+    elif isinstance(value, Resolution) and "prime" in value._record:
+        items = (value._source_space, vars(value).get("local_ring"), vars(value).get("stalk"),
+                 vars(value).get("local_ideal"))
     elif isinstance(value, MethodType):
         return referenced_rings(value.__self__, containers)
     elif isinstance(value, (_AbsoluteFactorization, _EliminatedIdeal, _Resultant)):
         # The inclusion retains the original ring even when the result is a scalar.
         items = (value.inclusion,)
+    elif isinstance(value, _Localization):
+        items = (value.ambient, vars(value).get("local_ring"))
     elif isinstance(value, _Normalization):
         items = (value.ambient, *value.components)
     elif isinstance(value, _NormalizedComponent):
         items = (value.prime.parent, value.ambient)
     elif isinstance(value, (Chart, Divisor, Branch, DualComplex)):
         # Inspect the chart ring only if it has already been constructed.
-        items = (value._resolution._source_space, vars(value).get("_space"))
+        items = (value._resolution, vars(value).get("_space"))
     elif _collection(value):
         return _collection_rings(value, {} if containers is None else containers)
     else:
@@ -135,6 +146,11 @@ def referenced_rings(value, containers=None):
         if not is_ring(parent):
             return ()
         if not isinstance(parent, QuotientRing):
+            if parent.coeffs.characteristic and parent is not parent.coeffs:
+                ambient = vars(parent).get("ambient")
+                if ambient is not None and ambient is not parent:
+                    return (*referenced_rings(ambient, containers), parent)
+                return (parent.coeffs, parent)
             return (parent,)
         # Every further quotient retains its intermediate parents, down to the ambient ring.
         chain = [parent]
@@ -329,7 +345,7 @@ class SessionRings:
 def _carries_ring(generators):
     if len(generators) == 1 and isinstance(generators[0], (tuple, list)):
         generators = generators[0]
-    return any(isinstance(f, (Polynomial, QuotientElement)) for f in generators)
+    return any(isinstance(f, (Polynomial, QuotientElement, LocalFraction)) for f in generators)
 
 
 def ring_bindings(rings):
@@ -398,6 +414,8 @@ def ring_bindings(rings):
         """
         if ring is None and variables is None:
             ring = rings.default()
+        if isinstance(ring, LocalRing) and variables is None:
+            return ring.fraction(read_polynomial(source, ring=ring.ambient))
         return read_polynomial(source, ring=ring, variables=variables)
 
     def ideal(*generators, order=None, variables=None, ring=None):

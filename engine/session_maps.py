@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 
-from .session_algebra import _polynomial
+from .session_algebra import Ideal, PresentedIdeal, ideal, _polynomial
 from .session_polynomial import Polynomial, QQ, _CoordinateSpace
 from .session_pullback import _ChartSpace
 from .session_quotient import QuotientElement, QuotientRing
@@ -48,24 +48,33 @@ class RingHomomorphism:
 
     def _apply_representative(self, polynomial):
         target = self.codomain
+        if target.coeffs.characteristic:
+            return target.coeffs.substitute(polynomial, target, self.images)
         value = polynomial._value.xreplace(self._substitutions)
         if isinstance(target, QuotientRing):
             return target(Polynomial(target.ambient, value))
         return Polynomial(target, value)
 
     def __call__(self, value):
+        if isinstance(value, (Ideal, PresentedIdeal)):
+            if value.parent is not self.domain:
+                raise ValueError("This ideal belongs to a different source ring.")
+            images = tuple(self(g) for g in value.generators)
+            if isinstance(self.codomain, _CoordinateSpace) and self.codomain.has_relations:
+                return PresentedIdeal(self.codomain, images, value.order)
+            return ideal(*images, ring=self.codomain, order=value.order)
         element = _element(self.domain, value)
         return self._apply_representative(_representative(element))
 
 
 def hom(domain, codomain, *, images):
-    """Construct a QQ-algebra homomorphism from the ordered images of the domain generators.
+    """Construct a coefficient-preserving homomorphism from the ordered images of the domain generators.
 
     Pass live rings and give each image in the codomain. For a quotient or a rational
     graph chart, its defining relations must vanish under the map. Call the map on
     a domain element to substitute all images simultaneously. Charts over algebraic
     coefficient fields can serve as targets. Maps from them need a choice of
-    coefficient-field embedding, which hom currently supports only for QQ.
+    coefficient-field embedding. Finite-field maps fix their shared coefficient field.
 
     >>> x, y = coordinates("x", "y")
     >>> u, v, w = coordinates("u", "v", "w")
@@ -75,7 +84,10 @@ def hom(domain, codomain, *, images):
     rings = (_CoordinateSpace, QuotientRing)
     if not isinstance(domain, rings) or not isinstance(codomain, rings):
         raise TypeError("Pass live parent rings as the domain and codomain of hom.")
-    if domain.coeffs is not QQ:
+    if domain.coeffs.characteristic or codomain.coeffs.characteristic:
+        if domain.coeffs is not codomain.coeffs:
+            raise ValueError("A map between these rings requires the same finite coefficient field.")
+    elif domain.coeffs is not QQ:
         raise ValueError("Maps from a chart over an algebraic coefficient field require "
                          "a choice of coefficient-field embedding. Currently hom accepts domains over QQ.")
     relations = ()

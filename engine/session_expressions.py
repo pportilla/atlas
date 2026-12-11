@@ -14,6 +14,7 @@ import tokenize
 from .jacobian_ring import AlgebraicClass, JacobianElement
 from .native_polynomial import scalar_arithmetic
 from .session_algebra import Ideal, _Result, _binary_ideals, ideal_power
+from .session_localization import LocalRing, LocalFraction, LocalizationMap
 from .session_polynomial import Polynomial
 from .session_quotient import QuotientElement
 from .session_rings import RING_PRESERVING_CALLS, SessionRings
@@ -238,7 +239,7 @@ _GRADED = (AlgebraicClass, JacobianElement)
 
 
 def _numeric(value):
-    return type(value) is int or isinstance(value, (Fraction, Polynomial, QuotientElement))
+    return type(value) is int or isinstance(value, (Fraction, Polynomial, QuotientElement, LocalFraction))
 
 
 def _arithmetic(op, left, right):
@@ -267,7 +268,10 @@ def _arithmetic(op, left, right):
             right = right.numerator
         if type(right) is not int:
             raise ValueError("Use an integer exponent.")
-    if isinstance(left, (Polynomial, QuotientElement)) or isinstance(right, (Polynomial, QuotientElement)):
+    if isinstance(right, LocalFraction) and isinstance(left, (Polynomial, QuotientElement)):
+        # Coerce through the explicit local parent before Python's polynomial operators.
+        left = right.parent.fraction(left)
+    if isinstance(left, (Polynomial, QuotientElement, LocalFraction)) or isinstance(right, (Polynomial, QuotientElement, LocalFraction)):
         return operation(left, right)
     result = scalar_arithmetic(_SCALAR_OPERATORS[type(op)], left, right)
     if isinstance(left, Fraction) or isinstance(right, Fraction) or isinstance(op, ast.Div):
@@ -490,6 +494,12 @@ class Evaluator:
                 source = ast.unparse(declaration)
             else:
                 args = ", ".join(map(repr, names))
+                if values[0].coeffs.characteristic:
+                    field = values[0].coeffs
+                    reference = next((key for key, obj in self.variables.items() if obj is field), None)
+                    if reference is None:
+                        reference = field.declaration_source()
+                    args += f", coeffs={reference}"
                 source = f"coordinates({args}{', fresh=True' if fresh else ''}), then {ring_name} = {aliases[0]}.parent"
             raise ValueError(f"This declaration would replace {', '.join(conflicts.values())}. "
                              f"Use {', '.join(aliases)} = {source}.")

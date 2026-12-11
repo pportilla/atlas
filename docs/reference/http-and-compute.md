@@ -10,6 +10,8 @@ The Atlas server provides only the resolution workspace. The Resolution Zoo cata
 
 ## Request a resolution
 
+Include a prime integer as `characteristic` for a reduced hypersurface over that prime field. For an extension field, send `"field_order": 4` with an equation such as `"y^2+a*x^3"`. Optional `field_generator` and `field_modulus` select the generator name and monic modulus in ascending coefficient order. A saved `coefficient_field` presentation can also be supplied directly. Both embedded and intrinsic modes accept these inputs. The response records the field in `coefficient_field` and contains the ordinary blowup certificate. [Certificate format](../thematic/prime-resolution.md#replay-a-blowup-certificate)
+
 To resolve the plane cusp $y^2=x^3$, send its equation and ordered coordinates to `POST /api/resolve`. The following request asks for the embedded resolution and both zeta functions.
 
 ```sh
@@ -38,6 +40,15 @@ Choose `search` according to how your client will receive the result.
 | `"search": "exhaustive"` | Starts a background job immediately. Use its returned `id` to follow progress. |
 
 The default `method` is `"auto"`. For embedded resolution by weighted blowups, choose `"method": "weighted"`. Use `"zetas": []` for geometry alone or select the zetas to compute using an embedded companion. [Weighted resolution options and output](../thematic/weighted-resolution.md#resolve-with-method-weighted)
+
+## Verify an affine ideal resolution
+
+Post an ordered `generators` array and `variables` to `/api/resolve` for
+a global affine ideal. Omit the field for `QQ`, or supply `field_order` for
+a finite field. Supply an ordered `prime` array to resolve at that prime. Post the resolved JSON record to `/api/verify-resolution`
+to rebuild the charts in a fresh worker. A verified record returns HTTP 200
+with `status: "verified"` and the chart count. An invalid certificate returns
+HTTP 400. [Certificate contents](../thematic/prime-resolution.md#verify-the-ideal-charts)
 
 ## Follow a background search
 

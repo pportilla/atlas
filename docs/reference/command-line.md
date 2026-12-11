@@ -7,6 +7,8 @@ Run `./atlas` from the repository directory. Without arguments it opens the Atla
 | `./atlas` | Open the interactive prompt. |
 | `./atlas run FILE` | Run an Atlas script. |
 | `./atlas resolve POLYNOMIAL --vars x,y,…` | Resolve a hypersurface germ at the origin, optionally with its zeta functions. |
+| `./atlas resolve --gen G1 --gen G2 --vars x,y,…` | Resolve a global affine ideal over `QQ` or a finite field. |
+| `./atlas verify-resolution RECORD` | Independently reconstruct and check the recorded Rees charts. |
 | `./atlas monodromy RECORD` | Compute the monodromy zeta function from a saved resolution. |
 | `./atlas recompute-dual-complex RECORD` | Rebuild the exceptional dual complex from a saved resolution. Also available as `dual-complex`. |
 | `./atlas algebra OPERATION …` | Compute with polynomials and ideals over $\mathbb Q$. |
@@ -31,6 +33,10 @@ The prompt also accepts the `resolve` and `algebra` commands of this page withou
 ```sh
 ./atlas resolve 'y^2-x^3' --vars x,y
 ```
+
+Use `--characteristic P` for the prime field of order P or `--field-order Q` for a field of prime-power order. For an extension, `--field-generator b` names the coefficient generator and `--field-modulus 1,0,1` supplies the coefficients of a monic irreducible polynomial, constant first. [General search and replay](../thematic/prime-resolution.md)
+
+Add `--characteristic 2` to resolve this cusp over $\mathbf F_2$. The resulting four charts can be checked with `./atlas recompute-dual-complex`. [Save and replay the characteristic-two cusp](../thematic/prime-field-cusp.md#replay-the-certificate)
 
 The output summarizes the resolution and lists each chart with its map, strict transform and exceptional divisors. The options correspond to those of the session function `resolve`.
 
@@ -88,3 +94,24 @@ The ring is given by `--vars` in order, with `--order lex` or `--order grevlex` 
 ## Update Atlas
 
 `./atlas update` fast-forwards your clone and the Resolution Zoo checkout, then rebuilds Atlas. `--clean` rebuilds every object and `-j N` sets the number of compiler jobs. [Update Atlas](../installation.md#update-atlas)
+
+
+## Resolve an affine ideal and verify its record
+
+Use one `--gen` per generator in the source polynomial ring. For a germ, add one `--prime-gen` per generator of the chosen prime. The default field
+is `QQ`. Add `--field-order 4` to use `GF(4)`. Replay accepts JSON, gzipped JSON,
+or standard input with `-`. [Global affine ideal resolution](../thematic/prime-resolution.md#verify-the-ideal-charts)
+
+```sh
+./atlas resolve --gen z --gen 'x*(y-1)' --vars x,y,z --json > lines.json
+./atlas verify-resolution lines.json
+```
+
+For fraction generators, give each numerator with `--gen` and give its
+`--denominator` in the same order. Use `--local-relation` for each equation
+of a quotient parent before localization.
+
+```sh
+./atlas resolve --field-order 4 --vars x,y,z --prime-gen x --prime-gen y --prime-gen z \
+  --local-relation z --gen 'x*y*(y+a)' --denominator 'y+a' --json | ./atlas verify-resolution -
+```
