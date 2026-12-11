@@ -1,5 +1,5 @@
 #include "prime_ideals.hpp"
-#include "small_extension_basis.hpp"
+#include "small_finite_basis.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include "local_io.hpp"
@@ -252,7 +252,7 @@ Basis AffineRing::basis(const Basis &fs) const {
                     prime_coefficients = false;
         }
         if (!prime_coefficients || (names.size() <= 8 && fs.size() <= 8)) {
-            if (auto direct = small_extension_basis(*this, fs))
+            if (auto direct = small_finite_basis(*this, fs))
                 return std::move(*direct);
         }
         if (prime_coefficients)
@@ -282,6 +282,10 @@ Basis AffineRing::basis(const Basis &fs) const {
         }
         std::sort(out.begin(), out.end());
         return out;
+    }
+    if (names.size() >= 4 && names.size() <= 8 && fs.size() >= 3 && field->modulus() <= 251) {
+        if (auto direct = small_finite_basis(*this, fs))
+            return std::move(*direct);
     }
     Context c(*this);
     Vector input(c), gb(c), reduced(c);

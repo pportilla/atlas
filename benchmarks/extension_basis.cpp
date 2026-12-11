@@ -1,5 +1,6 @@
 // Kernel timing on pre-parsed polynomials. Report the actual basis for the Singular comparison.
 #include "affine_ideal_resolution.hpp"
+#include "finite_f4.hpp"
 #include <chrono>
 #include <iostream>
 
@@ -18,6 +19,13 @@ int main() {
     auto basis = ring.basis(input);
     out["first_us"] = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
     out["basis"] = texts(ring, basis);
+    const auto &stats = finite_f4::stats;
+    out["f4"]["batches"] = Json::UInt64(stats.batches);
+    out["f4"]["pairs"] = Json::UInt64(stats.pairs);
+    out["f4"]["columns"] = Json::UInt64(stats.columns);
+    out["f4"]["residual_matrices"] = Json::UInt64(stats.residual_matrices);
+    out["f4"]["completed_bases"] = Json::UInt64(stats.completed_bases);
+    out["f4"]["order_changes"] = Json::UInt64(stats.order_changes);
     int batch = q["batch"].asInt();
     auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(q["warmup"].asDouble());
     while (std::chrono::steady_clock::now() < until)

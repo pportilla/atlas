@@ -4,5 +4,5 @@
 #include "prime_ideals.hpp"
 
 namespace atlas::prime {
-std::optional<Basis> small_extension_basis(const AffineRing &ring, const Basis &generators);
+std::optional<Basis> small_finite_basis(const AffineRing &ring, const Basis &generators);
 }

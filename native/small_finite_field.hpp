@@ -7,14 +7,39 @@
 #include <cstdint>
 
 namespace atlas::prime {
-class SmallExtensionField {
+class SmallFiniteField {
 public:
     using Scalar = std::uint8_t;
     static constexpr unsigned capacity = 256;
     const std::shared_ptr<const Extension> field;
+    const unsigned characteristic, degree;
 
-    explicit SmallExtensionField(std::shared_ptr<const Extension> k)
-        : field(std::move(k)), order(field->order.get_ui()), binary(field->p == 2) {
+    explicit SmallFiniteField(unsigned p)
+        : characteristic(p), degree(1), order(p), binary(p == 2) {
+        if (p < 2 || p > capacity)
+            throw std::invalid_argument("Invalid byte-sized prime field.");
+        inverses.resize(order);
+        sums.resize(order * order);
+        products.resize(order * order);
+        negatives.resize(order);
+        for (unsigned i = 0; i < order; ++i) {
+            negatives[i] = (p - i) % p;
+            for (unsigned j = 0; j < order; ++j) {
+                sums[i * order + j] = (i + j) % p;
+                products[i * order + j] = (i * j) % p;
+                if (products[i * order + j] == 1)
+                    inverses[i] = j;
+            }
+        }
+        if (binary) {
+            logs = {0, 0};
+            powers = {1, 1};
+        }
+    }
+
+    explicit SmallFiniteField(std::shared_ptr<const Extension> k)
+        : field(std::move(k)), characteristic(field->p.get_ui()), degree(field->modulus.size() - 1),
+          order(field->order.get_ui()), binary(characteristic == 2) {
         if (order > capacity || field->order != order)
             throw std::invalid_argument("A byte coefficient requires a field of order at most 256.");
         inverses.resize(order);

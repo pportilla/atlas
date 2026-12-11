@@ -37,52 +37,72 @@ def cases():
     yield "dense linear", GF4, variables, linear
 
 
-def benchmark(case, trials, batch, warmup=0.25):
-    name, (p, modulus), variables, generators = case
-    request = dict(order=p ** (len(modulus) - 1), modulus=modulus, variables=variables,
-                   generators=generators, trials=trials, batch=batch, warmup=warmup)
-    run = subprocess.run([ROOT / "native/build/bench_extension_basis"], input=json.dumps(request),
+def atlas_run(case, trials, batch, warmup, binary, timeout=None):
+    _, (p, modulus), variables, generators = case
+    request = dict(order=p ** (len(modulus) - 1) if modulus else p, modulus=modulus,
+                   variables=variables, generators=generators, trials=trials, batch=batch, warmup=warmup)
+    run = subprocess.run([binary], input=json.dumps(request), timeout=timeout,
                          check=True, text=True, capture_output=True)
-    atlas = json.loads(run.stdout)
-    m = "+".join(f"{c}*a^{i}" for i, c in enumerate(modulus) if c)
+    return json.loads(run.stdout)
 
-    def singular(setup):
-        script = f"""
-system("--ticks-per-sec",1000000);
-{setup}
-if(({m})!=0) {{ERROR("field presentation differs");}}
-option(redSB);
-ideal I={','.join(generators)};
-int first=rtimer;
-ideal G=std(I);
-first=rtimer-first;
-ideal E={','.join(atlas['basis']) or '0'};
-int i,j,found,t;
+
+def singular_run(case, expected, trials, batch, warmup, galois=False, timeout=None, algorithm="std"):
+    name, (p, modulus), variables, generators = case
+    coords = ",".join(variables)
+    setup = f"ring R={p},({coords}),lp;"
+    if modulus:
+        m = "+".join(f"{c}*a^{i}" for i, c in enumerate(modulus) if c)
+        if galois:
+            setup = f"ring R=({p}^{len(modulus)-1},a),({coords}),lp;"
+        else:
+            setup = f"ring R=({p},a),({coords}),lp; minpoly={m};"
+        setup += f'\nif(({m})!=0) {{ERROR("field presentation differs");}}'
+    verify = ""
+    if expected is not None:
+        verify = f"""
+ideal E={','.join(expected) or '0'};
 if(size(G)!=size(E)) {{ERROR("wrong number of basis elements");}}
 for(i=1;i<=size(G);i++) {{
     found=0;
     for(j=1;j<=size(E);j++) {{if(G[i]/leadcoef(G[i])==E[j]){{found++;}}}}
     if(found!=1) {{ERROR("different reduced basis");}}
 }}
+"""
+    script = f"""
+system("--ticks-per-sec",1000000);
+{setup}
+option(redSB);
+ideal I={','.join(generators)};
+int first=rtimer;
+ideal G={algorithm}(I);
+first=rtimer-first;
+int i,j,found,benchTimer;
+{verify}
 if({trials}==0) {{print("TIME "+string(first));}}
-t=rtimer;
-while(rtimer-t<{int(warmup * 1000000)}) {{G=std(I);}}
+benchTimer=rtimer;
+while(rtimer-benchTimer<{int(warmup * 1000000)}) {{G={algorithm}(I);}}
 for(i=0;i<{trials};i++) {{
-    t=rtimer;
-    for(j=0;j<{batch};j++) {{G=std(I);}}
-    print("TIME "+string(rtimer-t));
+    benchTimer=rtimer;
+    for(j=0;j<{batch};j++) {{G={algorithm}(I);}}
+    print("TIME "+string(rtimer-benchTimer));
 }}
 quit;
 """
-        run = subprocess.run(["Singular", "-q", "--no-rc"], input=script, text=True, capture_output=True, check=True)
-        lines = run.stdout.splitlines()
-        if len(lines) != max(1, trials) or any(not line.startswith("TIME ") for line in lines):
-            raise RuntimeError(f"{name}: {run.stdout}{run.stderr}")
-        return [int(line.split()[1]) / (batch if trials else 1) for line in lines]
+    run = subprocess.run(["Singular", "-q", "--no-rc"], input=script, text=True,
+                         capture_output=True, check=True, timeout=timeout)
+    lines = run.stdout.splitlines()
+    if len(lines) != max(1, trials) or any(not line.startswith("TIME ") for line in lines):
+        raise RuntimeError(f"{name}: {run.stdout}{run.stderr}")
+    return [int(line.split()[1]) / (batch if trials else 1) for line in lines]
 
-    variables = ",".join(variables)
-    algebraic = singular(f"ring R=({p},a),({variables}),lp; minpoly={m};")
-    galois = singular(f"ring R=({p}^{len(modulus)-1},a),({variables}),lp;")
+
+ATLAS = ROOT / "native/build/bench_extension_basis"
+
+
+def benchmark(case, trials, batch, warmup=0.25):
+    atlas = atlas_run(case, trials, batch, warmup, ATLAS)
+    algebraic = singular_run(case, atlas["basis"], trials, batch, warmup)
+    galois = singular_run(case, atlas["basis"], trials, batch, warmup, galois=True)
     return atlas["microseconds"] if trials else [atlas["first_us"]], algebraic, galois
 
 

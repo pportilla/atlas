@@ -72,6 +72,58 @@ class SmallExtensionBasisTests(unittest.TestCase):
                     reference.remove(modulus_row)
                 self.assertCountEqual(basis, reference, (k.declaration, generators))
 
+    @staticmethod
+    def quadratic_chain(scalar):
+        names = [f"x{i}" for i in range(6)]
+        t = names[-1]
+        # An invertible change u_i = x_i + t followed by triangular row
+        # operations obscures a chain whose lex relations follow by substitution.
+        u = [f"({x}+{t})" for x in names[:-1]] + [t]
+        equations = [f"{u[0]}-{scalar}*{u[1]}^2", *[
+            f"{u[i]}-{u[i+1]}^2" for i in range(1, 5)], f"{t}^2-{u[0]}-{t}-1"]
+        mixed = [f"({f})+{scalar}*({g})" for f, g in zip(equations, equations[1:])]
+        mixed += [equations[-1], mixed[0], "0"]
+        expected = [f"x0-({t}^2-2*{t}-1)", *[
+            f"x{i}-({t}^{2**(5-i)}-{t})" for i in range(1, 5)],
+            f"{t}^32-({t}^2-{t}-1)/{scalar}"]
+        return names, mixed, expected
+
+    def test_nonlinear_batch_and_change_of_order(self):
+        for field in (GF(2), GF(7), GF(4), GF(9, modulus=[1, 0, 1]), GF(256)):
+            with self.subTest(field=field):
+                scalar = ("1" if field.characteristic == 2 else "3") if field.degree == 1 else "a"
+                names, equations, expected = self.quadratic_chain(scalar)
+                self.assert_basis(field, names, equations, expected)
+                self.assert_basis(field, names, list(reversed(equations)), expected)
+                self.assert_basis(field, names, equations + ["x5^2-x5-1", "x5"], ["1"])
+
+    def test_order_conversion_with_lex_powers_above_127(self):
+        names = [f"x{i}" for i in range(8)]
+        t = names[-1]
+        # All graded leading terms are quadrics. The lex basis needs both
+        # x7^128 in a tail and x7^256 as a leading power.
+        equations = [f"x{i}-x{i+1}^2" for i in range(7)] + ["x0^2-a"]
+        expected = [f"x{i}-{t}^{2**(7-i)}" for i in range(7)] + [f"{t}^256-a"]
+        self.assert_basis(GF(4), names, equations, expected)
+
+    def test_positive_dimension_and_wide_lex_fallback(self):
+        names, equations, expected = self.quadratic_chain("a")
+        self.assert_basis(GF(4), [*names, "free"], equations, expected)
+        for field, scalar in ((GF(7), "3"), (GF(4), "a")):
+            n = 2 ** 80 + 7
+            self.assert_basis(field, names,
+                              [f"x0-{scalar}*x1^{n}", "x0^2", *names[2:]],
+                              [f"x0-{scalar}*x1^{n}", f"x1^{2*n}", *names[2:]])
+
+    @unittest.skipUnless(triton_device(), "Requires a Triton device")
+    def test_device_nonlinear_batch(self):
+        field = GF(4)
+        names, equations, expected = self.quadratic_chain("a")
+        with patch.dict(os.environ, {"ATLAS_DEVICE_MIN_WORK": "0", "RESOLUTION_GPU_BACKEND": "triton"}):
+            with replay_scope("gpu") as scope:
+                self.assert_basis(field, names, equations, expected)
+                self.assertTrue(scope.report()["device_stages"])
+
     def test_restriction_of_scalars_with_free_columns_and_inconsistency(self):
         names = [f"x{i}" for i in range(10)]
         f = "x1+a*x4+x9+a"

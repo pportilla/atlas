@@ -292,18 +292,65 @@ element in the supplied presentation. Odd-characteristic extensions tabulate
 the power-basis sums and products directly. Two presentations of the same
 order can give different products on the same codes. A thread reuses the tables
 while it works in that presentation. Every replay recomputes its polynomial bases.
-[Field arithmetic](small_extension_field.hpp) · [Basis algorithms](small_extension_basis.cpp)
+[Field arithmetic](small_finite_field.hpp) · [Basis algorithms](small_finite_basis.cpp)
 
 Small sparse systems use Buchberger division with a contiguous row of nonzero
-terms. Each geometric exponent has a guard bit to detect overflow before a term
-enters that row. The queue visits critical pairs by increasing degree of their
-least common multiple. Relatively prime leading monomials certify a pair
-immediately. The chain criterion discards a pair when a third head divides
-its least common multiple and both connecting pairs already have standard
-representations. After completion, minimal leading monomials and reduced
-tails give the canonical basis. A packed exponent overflow restarts on the
-original equations with GMP exponents. Larger workloads can use elimination
-over the prime field with the coefficient modulus adjoined.
+terms. Each geometric exponent has a guard bit to detect overflow. The queue
+visits critical pairs by the total degree of their least common multiple (LCM).
+The product criterion certifies coprime heads. The chain criterion certifies a
+pair when a third head divides its LCM and both connecting pairs already have
+standard representations.
+
+**Batched nonlinear reduction.** The packed implementation accepts four to
+eight variables and at least three input rows over prime and extension fields
+of order at most 256. Small four-variable ideals keep scalar division when
+they have fewer than five rows and fewer than 32 terms. At each degree Atlas
+collects up to 32 surviving pairs. Three or more pairs share a matrix.
+Symbolic preprocessing chooses one shifted monic reducer for each reducible
+monomial and recursively includes its tail. Descending monomial order makes
+this block triangular. Applying the same eliminations to all the target
+S-polynomials leaves their normal forms in the columns without pivots. Over
+GF(2) and GF(4), bit planes hold up to 32 targets in parallel. In GF(4)
+multiplication by the declared root sends the pair of planes $(L,H)$ to
+$(H,L+H)$, using $a^2=a+1$. The reduced row echelon form of those residual
+columns gives independent new rows. Each input remainder has an expression in
+those rows with leading powers at most its own. Together with the triangular
+reductions, this gives a standard representation strictly below the pair LCM.
+A pair can then be recorded as certified. The final interreduction keeps
+minimal heads and reduces their tails. [F4 matrix](finite_f4.cpp)
+
+**Order selection.** With five to eight variables and at least as many input
+rows as variables, Atlas tries graded reverse lexicographic completion. For
+higher-degree inputs it first probes direct lex with smaller batches and
+bounded work. Sparse five-variable inputs with at most 32 terms first try
+scalar completion. The probe and the graded route suppress redundant pairs
+with divisible or equal LCMs during pair installation. A change of order
+requires a pure-power leading monomial in each variable and at most 1,024
+standard monomials, with quotient dimension times field degree at most 2,048.
+If either condition fails, direct lex completion handles the ideal. The GF(4)
+cyclic-6 benchmark has positive dimension and uses direct lex.
+
+**Changing a finite quotient to lex.** The FGLM implementation enumerates the
+standard monomials of the graded basis. It stores their coordinate vectors and
+caches normal forms of their products with variables. It then processes
+variables from last to first, testing successive powers in ascending lex
+order. An independent column becomes a new lex standard monomial. Consecutive
+powers of the last variable can share an echelon calculation. Lex exponents
+are stored separately and can reach the dimension of the quotient. A dependent
+column gives a monic relation in earlier standard monomials. Multiples of
+discovered leading terms can be skipped. Disconnected components of the
+coordinate support give independent echelon problems, and blocks entirely in
+the prime subfield use prime-field arithmetic. The lex staircase must have the
+same size as the original quotient basis. [Order conversion](finite_fglm.cpp)
+
+Both algorithms use the declared field presentation. Residual and
+change-of-order matrices call the same `modular::rref` device/host entry point
+as affine-linear systems. An oversized F4 matrix returns its pairs to ordinary
+division. Packed limits during order selection abandon that attempt. Exponent
+overflow in final direct completion restarts from the original equations with
+GMP exponents. Larger workloads can use elimination over the prime field with
+the coefficient modulus adjoined. [Matrix representation](small_field_matrix.hpp)
+· [Finite-field F4 comparisons](../benchmarks/finite-f4.md)
 
 For affine-linear equations the coefficient matrix already determines the
 reduced lex basis. In a degree-$d$ extension, Atlas expands each equation

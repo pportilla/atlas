@@ -80,12 +80,11 @@ field. The linear route computes one exact echelon form. These tests exercise
 lex bases, one CPU and extension fields with at most 256 elements.
 [Implementation and exactness](../native/KERNEL.md#lex-bases-for-finite-field-resolution)
 
-For larger nonlinear systems, the next experiment is to batch pairs into F4
-matrices and measure symbolic preprocessing, fill and elimination separately.
-The 2026 ICMS implementation described by Pearce compresses monomial columns
-and limits the number of pairs per batch for prime-field F4. For dense blocks
-over binary extensions, a comparison with bit-sliced rows and precomputed pivot
-multiples would measure the cost of expanding each scalar into prime-field
-columns. M4RIE implements the latter family of dense matrix techniques.
-[ICMS 2026 F4 talk](https://icms-conference.org/2026/HPCA.html)
-· [M4RIE](https://github.com/malb/m4rie)
+The larger nonlinear suite compares native F4 batching and conversion to lex
+with both Singular's direct lex basis and its change-of-order algorithm.
+[Finite-field F4 results and reproduction](finite-f4.md)
+
+Pearce's ICMS 2026 presentation describes compressed monomial columns and
+capped batches for prime-field F4. M4RIE provides dense binary-extension
+matrix algorithms for comparison with the bit-plane reductions in Atlas.
+[ICMS 2026 F4 talk](https://icms-conference.org/2026/HPCA.html) · [M4RIE](https://github.com/malb/m4rie)

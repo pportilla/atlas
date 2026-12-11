@@ -69,7 +69,7 @@ The C++ entry points are in [device_matrix.hpp](device_matrix.hpp): `modular::ec
 
 Call sites using L2:
 
-- [small_extension_basis.cpp](small_extension_basis.cpp) uses modular row reduction for affine-linear ideals over small extension fields. A block of prime-field columns represents one extension-field coefficient.
+- Small finite-field bases use `modular::rref` for affine-linear equations, the residual matrix of an F4 batch, and quotient-vector dependencies during conversion to lex. Scalar restriction represents each coefficient by a prime-field block. The C++ code builds the symbolic columns, applies sparse triangular reducers, and partitions quotient vectors by their support. [Basis](small_finite_basis.cpp) · [F4](finite_f4.cpp) · [Order conversion](finite_fglm.cpp) · [Shared matrix representation](small_field_matrix.hpp)
 - [ae_filtered_surface.cpp](ae_filtered_surface.cpp) uses modular ranks for divisor restrictions and filtered target products. Its exact cancellations use the L3 rational echelon form.
 - [finite_saturation.cpp](finite_saturation.cpp): unit tests, ranks of powers of the multiplication matrix, kernel and image echelon forms.
 - [jacobian_ring.cpp](jacobian_ring.cpp): modular full-rank certificates and minors.
@@ -106,7 +106,7 @@ Call sites using L3:
 
 ### L5. Gröbner bases (*existing*)
 
-`trace_levels`, `replay_*` and `crt_pair` run the multi-prime Buchberger replay ([modular.cpp](modular.cpp), [modular_replay.cpp](modular_replay.cpp)). F4 ([f4_trace.cpp](f4_trace.cpp)) has no device form. A `gpu` request therefore uses the Buchberger trace.
+`trace_levels`, `replay_*` and `crt_pair` run the multi-prime Buchberger replay ([modular.cpp](modular.cpp), [modular_replay.cpp](modular_replay.cpp)). The multi-prime F4 trace ([f4_trace.cpp](f4_trace.cpp)) has no device form. A `gpu` request therefore uses the Buchberger trace.
 
 ### L6. Ideal operations
 
@@ -140,7 +140,7 @@ These rules apply to every change, by people and by agents:
 
 These operations have no device form. The CPU computes them under every policy:
 
-- F4 elimination.
+- Multi-prime F4 trace elimination and sparse symbolic reduction of small finite-field F4 batches.
 - The Buchberger engine over Q.
 - Sparse polynomial reductions of signed Jacobian minors and their target multiples in [ae_weighted_ranks.cpp](ae_weighted_ranks.cpp). Each exact dependency changes which later monomials require reduction.
 - The multi-prime lift and rational reconstruction of Gröbner coefficients, beyond `crt_pair`.
