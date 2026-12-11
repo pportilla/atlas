@@ -320,6 +320,22 @@ class _Basis(_IdealResult):
 
     _label = "Groebner basis"
 
+    def __init__(self, space, order, record):
+        self.__dict__.update(_space=space, order=order, _record=record)
+
+    @cached_property
+    def generators(self):
+        # The complete reduced basis is already in the worker's record.
+        # Build live polynomials in the owning ring when an operation uses them.
+        space = self._space
+        return tuple(Polynomial(space, _decode_algebra_polynomial(text, space))
+                     for text in self._record["result"]["generators"])
+
+    def _generator_text(self, names):
+        if tuple(sorted(names)) == names:
+            return self._record["result"]["generators"]
+        return super()._generator_text(names)
+
 
 @dataclass(frozen=True, eq=False, repr=False)
 class _EliminatedIdeal(_IdealResult):
@@ -1226,9 +1242,10 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
         return _Normalization(space, order, record, tuple(components))
     if record["operation"] == "eliminate":
         return _EliminatedIdeal(space, polynomials(result["generators"]), order, record, inclusion())
-    if kind in ("basis", "ideal"):
-        cls = _Basis if kind == "basis" else _IdealResult
-        return cls(space, polynomials(result["generators"]), order, record)
+    if kind == "basis":
+        return _Basis(space, order, record)
+    if kind == "ideal":
+        return _IdealResult(space, polynomials(result["generators"]), order, record)
     if kind == "primary-decomposition":
         components = tuple(_PrimaryComponent(Ideal(space, polynomials(component["primary"]), order),
                                              Ideal(space, polynomials(component["prime"]), order))

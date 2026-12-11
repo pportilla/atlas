@@ -1,6 +1,7 @@
 // The F4 trace and its replays against the exact engine: the reduced basis
 // over Q of the same homogeneous ideal, taken modulo each prime.
 #include "f4_trace.hpp"
+#include "chow_basis.hpp"
 
 #include <flint/ulong_extras.h>
 
@@ -247,8 +248,38 @@ static bool rows_certify(const char* name, int variables, const std::string& tex
     return ok;
 }
 
+// A wrong row can agree at every reconstruction prime. The size test
+// must reject it even with exactly the same leading terms and Frobenius data.
+static bool norm_rejects_congruent_corruption() {
+    Ring affine, homogeneous;
+    affine.init(10, 0);
+    homogeneous.init(11, 0, true);
+    const auto text = katsura(9);
+    const auto forms = ideal(affine, homogeneous, text);
+    Engine computed;
+    computed.R = affine;
+    computed.compute(given(affine, text), 0);
+    std::vector<Poly> basis;
+    for (const Element& e : computed.G) basis.push_back(homogenize(affine, homogeneous, e.p));
+    std::vector<uint32_t> primes;
+    Z modulus;
+    fmpz_one(&modulus.v);
+    ulong p = 2147483647;
+    while (primes.size() < 31) {
+        do { --p; } while (!n_is_prime(p));
+        primes.push_back(p);
+        if (primes.size() < 31) fmpz_mul_ui(&modulus.v, &modulus.v, p);
+    }
+    if (!norm_certificate(homogeneous, forms, basis, primes, modulus)) return false;
+    Z all;
+    fmpz_mul_ui(&all.v, &modulus.v, primes.back());
+    if (basis.front().size() < 2) return false;
+    fmpz_add(&basis.front().c[1].v, &basis.front().c[1].v, &all.v);
+    return !norm_certificate(homogeneous, forms, basis, primes, modulus);
+}
+
 int main() {
-    bool ok = true;
+    bool ok = norm_rejects_congruent_corruption();
     // Complete intersections: every degree meets the Hilbert bound.
     ok &= agrees("Katsura-4", 5, katsura(4), true, true);
     ok &= agrees("Katsura-6", 7, katsura(6), true, true);

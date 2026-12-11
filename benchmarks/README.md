@@ -8,6 +8,7 @@ Each report identifies the inputs, the check for agreement and the machine and t
 
 <a id="gröbner-kernel"></a><a id="the-verifiers-bases"></a><a id="ideals-whose-coefficients-swell"></a><a id="phase-1-rational-ideal-arithmetic"></a><a id="membership-with-a-prepared-basis"></a><a id="replays-on-the-gpu"></a><a id="full-katsura-7-solve-on-cpu-and-gpu"></a><a id="profiling-katsura-6--7-and--8"></a><a id="one-verification-end-to-end"></a>
 
+- [Certified finite Gröbner bases over the rationals](groebner-chow.md) compares Chow-form and norm certificates with the previous Atlas kernel and Singular on dense and classical systems.
 - [Gröbner basis and normal form timings](groebner-timings.md) — Basis verification, coefficient growth, prepared membership and modular replay on CPU and GPU.
 - Reduced lex bases over finite extensions and three-chart replay are compared with both Singular field representations. [Timings and inputs](extension-basis.md)
 - [Device linear algebra and resultants](device-layers.md) — Echelon forms, products and determinants modulo primes, certified exact matrices and resultants on the CPU and the GPU through the native device layers. [Driver](device_layers.py) · [Trials](device-layers-rtx5060ti.json)

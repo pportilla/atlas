@@ -287,7 +287,7 @@ public:
     std::vector<Pair> B;  // sorted, the next pair to treat is last
     bool unit = false;
     long reductions = 0, zero_reductions = 0, restarts = 0;
-    int route = 0;  // 0: an exact strategy, 1: modular images, 2: the Hilbert function
+    int route = 0;  // 0: an exact strategy, 1: modular images, 2: the Hilbert function, 3: a certified univariate representation
     double seconds = 0;
     std::string text;
 

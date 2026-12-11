@@ -1,4 +1,5 @@
 #include "groebner_verify.hpp"
+#include "chow_basis.hpp"
 
 #include <iostream>
 
@@ -48,6 +49,38 @@ static Poly read_row(const Ring& ring, const std::string& row, Rational* scale =
     return parse(ring, at, at + row.size(), scale);
 }
 
+static bool check_shape_certificate() {
+    Ring lex;
+    lex.init(2, 1);
+    auto row = [&](const std::string& terms) { return read_row(lex, terms + "\n"); };
+    std::vector<Poly> input = {row("1 2 0;-1 0 1"), row("1 0 2;-1 1 0;-1 0 0")};
+    const std::vector<Poly> expected = {row("1 1 0;-1 0 2;1 0 0"), row("1 0 4;-2 0 2;-1 0 1;1 0 0")};
+    for (int pass = 0; pass < 2; ++pass) {
+        Engine result;
+        if (!shape_basis(lex, input, result) || result.G.size() != expected.size()) return false;
+        for (size_t j = 0; j < expected.size(); ++j) {
+            const Poly& got = result.G[j].p;
+            if (got.m != expected[j].m || got.size() != expected[j].size()) return false;
+            for (size_t k = 0; k < got.size(); ++k)
+                if (!fmpz_equal(&got.c[k].v, &expected[j].c[k].v)) return false;
+        }
+        // The extra generator requires the substitution certificate.
+        input.push_back(row("1 2 0;1 0 2;-1 1 0;-1 0 1;-1 0 0"));
+    }
+    const std::vector<std::vector<Poly>> declines = {
+        {row("1 2 0;-1 0 0"), row("1 0 1;-1 0 0")},   // two points with the same last coordinate
+        {row("1 1 0"), row("1 0 2")},                 // a double point
+        {row("1 1 0"), row("1 1 1")},                 // a positive-dimensional scheme
+        {row("1 1 0"), row("2147483629 0 2;-1 0 1")}, // a component disappears at the first prime
+        {row("1 30000 0;-1 0 0"), row("1 0 1")}       // the speculative trace exceeds its degree budget
+    };
+    for (const auto& generators : declines) {
+        Engine result;
+        if (shape_basis(lex, generators, result)) return false;
+    }
+    return true;
+}
+
 static bool check_coefficient_guard() {
     GuardedReduction engine;
     engine.R.init(3, 1);
@@ -87,6 +120,7 @@ static bool check_coefficient_guard() {
 }
 
 int main() {
+    if (!check_shape_certificate()) { std::cerr << "Shape certificate mismatch\n"; return 1; }
     try {
         if (!check_coefficient_guard()) {
             std::cerr << "Incorrect content scaling or coefficient/work limit during division\n";

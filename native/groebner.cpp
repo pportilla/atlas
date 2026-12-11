@@ -6,6 +6,7 @@
 //
 // A caller may declare that the first generators already form a Groebner
 // basis for the same order. Their mutual S-polynomials are then not formed.
+#include "chow_basis.hpp"
 #include "groebner.hpp"
 
 #include <atomic>
@@ -585,6 +586,17 @@ void Engine::compute(const std::vector<Poly>& input, size_t known) {
                 route = used;
                 return true;
             };
+            if (round == 0 && R.lex && !R.graded) {
+                Engine shape;
+                try {
+                    if (shape_basis(R, input, shape)) {
+                        take(shape, 3);
+                        return;
+                    }
+                } catch (const Limit&) {
+                    // A speculative graded trace may exceed the packed degree limit.
+                }
+            }
             auto hilbert = [&] {
                 Engine other;
                 return (R.lex || R.eliminate) && !R.graded &&
@@ -1018,9 +1030,8 @@ const char* atlas_groebner_text(const void* basis) noexcept {
 double atlas_groebner_seconds(const void* basis) noexcept {
     return static_cast<const Engine*>(basis)->seconds;
 }
-// How the basis was obtained: 0 by an exact strategy; when those swelled,
-// 1 by modular images or 2 through the Hilbert function of the homogenized
-// ideal. Both are certified.
+// Route 0 uses exact Buchberger, 1 modular images, 2 the Hilbert function,
+// and 3 a certified univariate representation.
 int atlas_groebner_route(const void* basis) noexcept { return static_cast<const Engine*>(basis)->route; }
 void atlas_groebner_counts(const void* basis, long* reductions, long* zero) noexcept {
     *reductions = static_cast<const Engine*>(basis)->reductions;

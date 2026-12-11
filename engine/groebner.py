@@ -158,9 +158,12 @@ class NativeBasis:
         self._library, self._handle, self.gens = library, handle, gens
         self._order = order
         self._wide = None
-        from .affine_kernel import _sparse_expression
         self.rows = library.atlas_groebner_text(handle).decode("ascii").splitlines()
-        self.exprs = [_sparse_expression(gens, row) for row in self.rows]
+
+    @cached_property
+    def exprs(self):
+        from .affine_kernel import _sparse_expression
+        return [_sparse_expression(self.gens, row) for row in self.rows]
 
     @cached_property
     def polys(self):

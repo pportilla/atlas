@@ -287,9 +287,9 @@ class ModularRouteTests(unittest.TestCase):
         modular, exact, counts, used = self.bases(7, 0, katsura(6))
         self.assertEqual(used, 1)
         self.assertEqual(modular, exact)
-        # A lexicographic order: the Hilbert function of the homogenized ideal.
+        # The last coordinate separates this finite complete intersection.
         modular, exact, counts, used = self.bases(6, 1, katsura(5))
-        self.assertEqual(used, 2)
+        self.assertEqual(used, 3)
         self.assertEqual(modular, exact)
         self.assertEqual(len(exact.split("\n")) - 1, 6)
         self.assertGreater(counts[0], 50)  # primes: the coefficients have thousands of bits
