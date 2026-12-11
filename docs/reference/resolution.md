@@ -57,6 +57,11 @@ print(Z.scope, verify_resolution(Z).chart_count)  # global_affine 3
 
 Use `resolve(I, prime=P)` for a germ at a prime containing `I`. Replay checks every neighborhood used in the charts. [Local rings and replay](../thematic/prime-resolution.md#resolve-at-a-prime)
 
+An ideal constructed in a local ring already specifies its prime. For
+`L = localized_ring(P)`, both `resolve(L.map(I))` and `resolve(I, prime=L)`
+resolve the germ defined by $I R_P$. Read `Z.local_ideal` for the local generators.
+[Ideals in local rings](../thematic/prime-resolution.md#ideals-in-local-rings)
+
 ## Give the equation
 
 The equation is a polynomial over $\mathbb Q$ that vanishes at the origin. A polynomial already knows its ring. A formula given as a string needs its coordinates, either with `variables=` or `ring=`, or from the ring selected with `use_ring`. To study a germ at another rational point, move the point to the origin with a ring map first.

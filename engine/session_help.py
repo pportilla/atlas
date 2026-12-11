@@ -11,7 +11,7 @@ from .session_algebra import Ideal, PresentedIdeal, _AbsoluteFactorization, _Lin
 from .session_function_help import function_documentation, function_help
 from .session_maps import RingHomomorphism
 from .session_panel import workspace
-from .session_localization import LocalRing, LocalFraction, LocalizationMap
+from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap
 from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace, _NumberField
 from .session_quotient import QuotientElement, QuotientIdeal, QuotientRing
 from .session_rings import RingDeletion
@@ -63,7 +63,7 @@ _DELETION_FIELDS = {
 
 _SIMPLE_TYPES = {bool: "a boolean", int: "an integer", Fraction: "a rational number", str: "a string",
                  list: "a list", tuple: "a tuple", dict: "a record", type(None): "None"}
-_RING_VALUES = (LocalRing, LocalizationMap, LocalFraction, Polynomial, Ideal, PresentedIdeal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
+_RING_VALUES = (LocalRing, LocalizationMap, LocalFraction, LocalIdeal, Polynomial, Ideal, PresentedIdeal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
 
 
 def algebra_help_values(session):
@@ -74,7 +74,7 @@ def algebra_help_values(session):
         if (isinstance(value, (*_RING_VALUES, _NumberField, tuple))
                 or type(value) in _SIMPLE_TYPES or id(value) in functions):
             values[name] = value
-        if isinstance(value, (Polynomial, Ideal, PresentedIdeal, QuotientElement, _Coordinates)):
+        if isinstance(value, (Polynomial, Ideal, PresentedIdeal, LocalIdeal, QuotientElement, _Coordinates)):
             values[name + ".parent"] = value.parent
         if isinstance(value, (Polynomial, _CoordinateSpace, Ideal, PresentedIdeal, QuotientRing)):
             values[name + ".variables"] = _VARIABLE_NAMES
@@ -148,6 +148,11 @@ def algebra_value_help(name, value, variables=None, active=None):
         return usage_card(value.description.format(**context), value.examples.format(**context), value.reference)
     from .finite_fields import FiniteExtensionField, PrimeField
     reference = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
+    if isinstance(value, LocalIdeal):
+        parent = next((key for key, obj in (variables or {}).items() if obj is value.parent), name + ".parent")
+        return usage_card(f"{name} is an ideal in the local ring {parent}, given by {len(value.generators)} generators.",
+                          f"{name}.parent\n{name}.generators\n{name}.prime",
+                          "docs/thematic/prime-resolution.md#ideals-in-local-rings")
     if isinstance(value, LocalRing):
         return usage_card(f"{name} is the local ring of {value.domain} at {value.prime}.",
                           f"{name}.domain\n{name}.prime\n{name}.map.codomain", reference)

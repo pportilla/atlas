@@ -95,6 +95,12 @@ def resolve_rees(request, kinds):
         if "prime" in request:
             source["prime_order"] = request.get("prime_order","grevlex")
             source["prime"] = [native_expression_source(g,names) for g in request["prime"]]
+            if "local_ideal" in request:
+                presentation = request["local_ideal"]
+                if not isinstance(presentation, dict) or not isinstance(presentation.get("denominators"), list):
+                    raise InputError("Supply the local ideal's ordered denominator list.")
+                source["local_ideal"] = dict(presentation, denominators=[
+                    native_expression_source(d, names) for d in presentation["denominators"]])
     else:
         source = {"polynomial": native_expression_source(request.get("polynomial"), names)}
     seconds = request_seconds(request)

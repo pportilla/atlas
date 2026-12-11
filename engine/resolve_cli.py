@@ -175,6 +175,10 @@ def add_resolution_options(calc):
     calc.add_argument('--prime-gen', action='append', metavar='POLYNOMIAL', help='generator of the localization prime, repeat for each generator')
     calc.add_argument('--gen', action='append', metavar='POLYNOMIAL',
                       help='generator of an affine ideal over QQ or a finite field, repeat for each generator')
+    calc.add_argument('--denominator', action='append', metavar='POLYNOMIAL',
+                      help='denominator of a local generator, one per --gen in the same order')
+    calc.add_argument('--local-relation', action='append', metavar='POLYNOMIAL',
+                      help='defining relation of the quotient before localization')
     calc.add_argument('--vars',required=True,metavar='x,y[,z,...]')
     field = calc.add_mutually_exclusive_group()
     field.add_argument('--field-order', type=int, metavar='Q', help='resolve over GF(Q), with coefficient generator a by default')
@@ -215,7 +219,7 @@ def _seconds_argument(text):
 
 
 def calculate_resolution(polynomial, variables, *, mode, search, compute=None, monodromy=False, method="auto",
-                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None, job=run_job):
+                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None, local_ideal=None, job=run_job):
     """Resolve in a worker: (status, record). `seconds` is the budget of a quick search and implies one."""
     if mode is None:
         mode = 'intrinsic' if method == 'jung' else 'embedded'
@@ -237,6 +241,8 @@ def calculate_resolution(polynomial, variables, *, mode, search, compute=None, m
             request["prime_order"] = prime_order
     if ideal_order is not None:
         request["ideal_order"] = ideal_order
+    if local_ideal is not None:
+        request["local_ideal"] = local_ideal
     if characteristic is not None:
         request['characteristic'] = characteristic
     if coefficient_field is not None:
@@ -267,7 +273,7 @@ def session_decimals(unlimited):
 def resolution_arguments(argv):
     if '--' not in argv:
         # Protect a leading unary minus even when flags precede the polynomial.
-        options={'--prime-gen','--scope','--gen','--vars','--characteristic','--field-order','--field-generator','--field-modulus','--mode','--method','--compute','--gpu','--quick','--exhaustive','--seconds','--json','--monodromy','--zetas-only','--help','-h'}
+        options={'--prime-gen','--scope','--gen','--denominator','--local-relation','--vars','--characteristic','--field-order','--field-generator','--field-modulus','--mode','--method','--compute','--gpu','--quick','--exhaustive','--seconds','--json','--monodromy','--zetas-only','--help','-h'}
         for pos, token in enumerate(argv):
             if token.startswith('-') and token.partition('=')[0] not in options:
                 argv=[*argv[:pos],*argv[pos+1:],'--',token]
@@ -304,6 +310,16 @@ def run_resolution(args, calculate=calculate_resolution):
                 return 2
             options['seconds'] = seconds
         generators = getattr(args, "gen", None)
+        ds = getattr(args, "denominator", None)
+        relations = getattr(args, "local_relation", None)
+        if ds is not None or relations is not None:
+            if generators is None or 'prime' not in options:
+                print("Local generators require --gen and --prime-gen.", file=sys.stderr)
+                return 2
+            options["local_ideal"] = {"denominators": ds if ds is not None else ["1"] * len(generators)}
+            if relations is not None:
+                options["local_ideal"].update(relation_count=len(relations), quotient_order="grevlex")
+                generators = relations + generators
         if (generators is None) == (args.polynomial is None):
             print("Supply one polynomial or use --gen for the generators of an ideal.", file=sys.stderr)
             return 2

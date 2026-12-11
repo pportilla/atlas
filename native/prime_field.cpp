@@ -195,8 +195,12 @@ extern "C" const char *atlas_prime_field(const char *input) noexcept {
             return chart_reduce(atlas::prime::parse(field, names, q["source"].asString()));
         if (q["operation"] == "chart_basis") {
             Json::Value rows(Json::arrayValue);
+            atlas::prime::AffineRing ring{field, names};
+            atlas::prime::Basis generators;
             for (const auto &relation : q["relations"])
-                rows.append(atlas::local::encode_row(atlas::prime::parse(field, names, relation.asString())));
+                generators.push_back(ring.read(relation.asString()));
+            for (const auto &g : ring.basis(generators))
+                rows.append(atlas::local::encode_row(g));
             return rows;
         }
         if (q["operation"] == "multiplicity") {

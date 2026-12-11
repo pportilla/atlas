@@ -106,3 +106,12 @@ or standard input with `-`. [Global affine ideal resolution](../thematic/prime-r
 ./atlas resolve --gen z --gen 'x*(y-1)' --vars x,y,z --json > lines.json
 ./atlas verify-resolution lines.json
 ```
+
+For fraction generators, give each numerator with `--gen` and give its
+`--denominator` in the same order. Use `--local-relation` for each equation
+of a quotient parent before localization.
+
+```sh
+./atlas resolve --field-order 4 --vars x,y,z --prime-gen x --prime-gen y --prime-gen z \
+  --local-relation z --gen 'x*y*(y+a)' --denominator 'y+a' --json | ./atlas verify-resolution -
+```

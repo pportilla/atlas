@@ -157,14 +157,55 @@ PrimeLocalization::PrimeLocalization(const AffineRing &r, const Basis &generator
             const auto &e = g.rbegin()->first;
             return std::count(e.begin(), e.end(), 0) + 1 == static_cast<long>(e.size()) &&
                    std::find(e.begin(), e.end(), 1) != e.end();
-        }))
+        })) {
+        at_origin = prime.size() == r.names.size() &&
+                    std::all_of(prime.begin(), prime.end(), [](const Poly &g) { return g.size() == 1; });
         return;
+    }
     if (!r.field)
         localization::validate_prime_basis(prime, r.names.size());
     else if (!finite_prime(r, prime))
         throw std::invalid_argument("Localization requires a proper prime ideal.");
 }
-bool PrimeLocalization::unit(const Poly &f) const { return !source.remainder(f, prime).empty(); }
+bool PrimeLocalization::unit(const Poly &f) const {
+    if (f.empty())
+        return false;
+    if (at_origin) {
+        // The residue at (x_1,...,x_n) is the lexicographically first term
+        // exactly when that term is constant. No polynomial division is needed.
+        const auto &powers = f.begin()->first;
+        return std::all_of(powers.begin(), powers.end(), [](const auto &e) { return e == 0; });
+    }
+    return !source.remainder(f, prime).empty();
+}
+JsonValue PrimeLocalization::ideal_presentation(const Basis &equations, const JsonValue &presentation) const {
+    if (!presentation.isObject() || !presentation["denominators"].isArray())
+        throw std::invalid_argument("A local ideal requires ordered generator denominators.");
+    JsonValue checked;
+    size_t relations = 0;
+    if (presentation.isMember("relation_count")) {
+        const auto &count = presentation["relation_count"];
+        const auto &order = presentation["quotient_order"];
+        if (!count.isUInt() || (order != "lex" && order != "grevlex"))
+            throw std::invalid_argument("Invalid quotient presentation of the local ideal.");
+        relations = count.asUInt();
+        checked["relation_count"] = count;
+        checked["quotient_order"] = order;
+    }
+    const auto &denominators = presentation["denominators"];
+    if (relations > equations.size() || denominators.size() != equations.size() - relations)
+        throw std::invalid_argument("Each local generator requires a numerator and a denominator.");
+    // The ambient equations already lie in P. Inverting each s outside P
+    // identifies (B, n_1, ..., n_k)R_P/B with (n_1/s_1, ..., n_k/s_k).
+    auto ds = read_basis(source, denominators);
+    for (const auto &s : ds)
+        if (!unit(s))
+            throw std::invalid_argument("A local ideal generator denominator belongs to the specified prime.");
+    checked["denominators"] = texts(source, ds);
+    if (checked.size() != presentation.size())
+        throw std::invalid_argument("Unknown field in the local ideal presentation.");
+    return checked;
+}
 std::optional<Poly> PrimeLocalization::avoiding(const AffineRing &chart, const Basis &images,
                                                 const Basis &bad) const {
     auto gb = chart.basis(bad);

@@ -306,7 +306,7 @@ class Resolution(_RecordView):
                     cached = vars(source_prime).get("_localizations", {}).get(source_ideal)
                     if cached is not None:
                         self.stalk = cached
-            self._members = (*self._members, "prime", "local_ring", "localization_map", "stalk")
+            self._members = (*self._members, "prime", "local_ring", "local_ideal", "localization_map", "stalk")
         charts = record["charts"]
         if "chart_sections" in record.get("dual_complex", {}).get("finite_sheet_certificate", {}):
             from .atlas_finite import geometric_chart_records
@@ -384,6 +384,15 @@ class Resolution(_RecordView):
     @property
     def localization_map(self):
         return self.local_ring.map
+
+    @cached_property
+    def local_ideal(self):
+        """The defining ideal as fractions in its original local parent."""
+        from .session_localization import LocalIdeal
+        if "local_ideal" in self._record:
+            return LocalIdeal.from_record(self.prime, self.ideal.generators, self._record["local_ideal"],
+                                          self.ideal.order)
+        return self.local_ring.map(self.ideal)
 
     @cached_property
     def stalk(self):

@@ -122,6 +122,11 @@ class LocalizationMap(_LocalValue):
         return self.codomain.coordinates
 
     def __call__(self, value):
+        if isinstance(value, (Ideal, PresentedIdeal)):
+            if value.parent is not self.domain:
+                raise ValueError("This ideal belongs to a different source ring.")
+            source = value if self.codomain.defining_ideal is None else None
+            return LocalIdeal(self.codomain, tuple(self(g) for g in value.generators), value.order, source)
         if isinstance(value, (Polynomial, QuotientElement)) and value.parent not in (
             self.domain,
             self.codomain.coeffs,
@@ -199,6 +204,59 @@ class LocalFraction(_LocalValue):
         if type(exponent) is not int:
             raise ValueError("Use an integer exponent for a local fraction.")
         return self.parent._apply(action="power", left=self.parent._pair(self), exponent=str(exponent))
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class LocalIdeal(_LocalValue):
+    """An ordered ideal presentation by fractions in one live local ring."""
+
+    parent: LocalRing
+    generators: tuple[LocalFraction, ...]
+    order: str
+    # Extension from R retains I and its live quotient parent for Z.ideal and Z.stalk.
+    _ambient_source: Ideal | PresentedIdeal | None = None
+    _fields = {"parent", "generators", "order", "prime", "coeffs"}
+
+    def __post_init__(self):
+        if self.order not in ("lex", "grevlex"):
+            raise ValueError("Choose lex or grevlex for the ambient ideal presentation.")
+        if any(f.parent is not self.parent for f in self.generators):
+            raise ValueError("These generators belong to different local rings.")
+
+    @property
+    def prime(self):
+        return self.parent.prime
+
+    @property
+    def coeffs(self):
+        return self.parent.coeffs
+
+    def __repr__(self):
+        return f"ideal({', '.join(map(str, self.generators))}) in {self.parent}"
+
+    def resolution_source(self):
+        """Serialize quotient relations and ordered fractions for the native germ verifier."""
+        defining = self.parent.defining_ideal
+        equations = []
+        presentation = {"denominators": [f._denominator for f in self.generators]}
+        if defining is not None:
+            equations.extend(map(str, defining.generators))
+            presentation.update(relation_count=len(equations), quotient_order=defining.order)
+        equations.extend(f._numerator for f in self.generators)
+        return equations, presentation
+
+    @classmethod
+    def from_record(cls, prime, equations, presentation, order):
+        from .session_algebra import ideal
+
+        count = presentation.get("relation_count", 0)
+        defining = None
+        if "relation_count" in presentation:
+            defining = ideal(*equations[:count], ring=prime.parent, order=presentation["quotient_order"])
+        parent = localized_ring(prime, modulo=defining)
+        fractions = tuple(parent.fraction(n, polynomial(d, ring=prime.parent))
+                          for n, d in zip(equations[count:], presentation["denominators"], strict=True))
+        return cls(parent, fractions, order)
 
 
 def localized_ring(prime, *, modulo=None):

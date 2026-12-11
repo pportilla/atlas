@@ -6,6 +6,8 @@ from .polynomial import InputError
 def resolution_scope(record):
     """Validate the geometric domain carried by this request or saved presentation."""
     expected = "global_affine" if "generators" in record else "germ_at_origin"
+    if "local_ideal" in record and "prime" not in record:
+        raise InputError("A local ideal requires its localization prime.")
     if "prime" in record:
         if "generators" not in record or not isinstance(record["prime"], (list, tuple)):
             raise InputError("Supply an ordered array of prime generators with a source ideal.")

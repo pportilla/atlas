@@ -248,10 +248,11 @@ def make_parser():
 
 
 def calculate_resolution(polynomial, variables, *, mode, search, compute=None, monodromy=False, method="auto",
-                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None):
+                         zetas_only=False, seconds=None, characteristic=None, coefficient_field=None, scope=None, ideal_order=None, prime=None, prime_order=None, local_ideal=None):
     return _calculate_resolution(polynomial, variables, mode=mode, search=search, compute=compute, method=method,
                                  monodromy=monodromy, zetas_only=zetas_only, seconds=seconds, characteristic=characteristic,
-                                 coefficient_field=coefficient_field, scope=scope, ideal_order=ideal_order, prime=prime, prime_order=prime_order, job=run_job)
+                                 coefficient_field=coefficient_field, scope=scope, ideal_order=ideal_order, prime=prime,
+                                 prime_order=prime_order, local_ideal=local_ideal, job=run_job)
 
 
 def run_command(parser, argv):

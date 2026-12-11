@@ -99,7 +99,7 @@ FUNCTIONS = {
                              'the active ring supplies the coordinates.',
                         variables='All generators of the parent in order. Use this in place of `ring`.'),
     'ideal': entry('An ideal with fields `.parent`, `.generators` and `.order`.',
-                   generators='Polynomials, exact rational scalars or residue classes, passed separately or '
+                   generators='Polynomials, exact rational scalars, residue classes or local fractions, passed separately or '
                               'as one list or tuple. No generators gives the zero ideal.',
                    order=ORDER + ' A quotient ideal uses its parent’s order.',
                    variables='Ordered generators of the target ring. Use this in place of `ring`.',
@@ -292,8 +292,8 @@ FUNCTIONS = {
                      'the search. `Z.record` is the complete record. '
                      '[Every field of a resolution](resolution-values.md#the-resolution)',
                      scope='The geometric domain, `at_prime`, `global_affine`, or `germ_at_origin`.',
-                     prime='A prime ideal containing the source ideal in the same live ring, or its localization.',
-                     polynomial='A reduced equidimensional affine ideal or an equation over `QQ` or a reduced equation over `GF(q)`, vanishing at the origin. For a formula string, supply its ring or coordinates, '
+                     prime='A prime ideal containing the source ideal in the same live ring, or its localization. A local ideal supplies its own prime.',
+                     polynomial='An affine ideal, an ideal in a local ring, or a hypersurface equation vanishing at the origin. An ideal must define a reduced, equidimensional scheme on its specified domain. For a formula string, supply its ring or coordinates, '
                                 'or use the active ring. Move another rational point to the origin with a ring map first.',
                      mode='`"embedded"` (default) makes the total transform a divisor with simple normal crossings and '
                           'records the multiplicity of every component. `"intrinsic"` resolves the reduced hypersurface '

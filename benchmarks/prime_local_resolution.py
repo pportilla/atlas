@@ -29,6 +29,9 @@ def benchmark(finite, trials, batch):
     )
     rec = resolve(request)
     assert rec["scope"] == "at_prime" and len(rec["charts"]) == 3
+    direct = dict(request, local_ideal={"denominators": [f"y-{c}", "1"]})
+    fractional = resolve(direct)
+    assert fractional["charts"] == rec["charts"] and fractional["certificate"]["centre"] == rec["certificate"]["centre"]
     setup = (
         "ring A=(2,a),(localInv,x,y,z),lp; minpoly=a^2+a+1;" if finite else "ring A=0,(localInv,x,y,z),lp;"
     )
@@ -68,7 +71,12 @@ proc fraction() {{
     ideal colon=quotient(ideal(x*y),ideal(x));
     if(size(reduce(colon,std(ideal(x))))==0 || reduce(y,std(ideal(x)))==0) {{ERROR("local fraction");}}
 }}
-charts(); fraction();
+proc localIdeal() {{
+    // At P both denominators of z/(y-c), xy(y-c)/1 are units.
+    if(reduce(y-c,std(P))==0 || reduce(1,std(P))==0) {{ERROR("invalid local generator");}}
+    charts();
+}}
+charts(); fraction(); localIdeal();
 """
     )
     for i, chart in enumerate(rec["charts"], 1):
@@ -80,15 +88,15 @@ charts(); fraction();
             image = axis if axis == "xyz"[i - 1] else f"{axis}*{'xyz'[i - 1]}"
             script += f'if(({chart["map"][axis]})!={image}){{ERROR("different projection");}}\n'
     script += "int i,j,start;\n"
-    for op in ("charts", "fraction"):
+    for op in ("charts", "fraction", "localIdeal"):
         script += f'for(i=0;i<{trials};i++){{start=rtimer; for(j=0;j<{batch};j++){{{op}();}} print("{op} "+string(rtimer-start));}}\n'
     result = subprocess.run(
         ["Singular", "-q", "--no-rc"], input=script + "quit;\n", text=True, capture_output=True, check=True
     )
     lines = result.stdout.splitlines()
-    assert len(lines) == 2 * trials, result.stdout + result.stderr
+    assert len(lines) == 3 * trials, result.stdout + result.stderr
     timings = {}
-    for op in ("charts", "fraction"):
+    for op in ("charts", "fraction", "localIdeal"):
         timings["Singular " + op] = [
             int(line.split()[1]) / batch for line in lines if line.startswith(op + " ")
         ]
@@ -103,6 +111,8 @@ charts(); fraction();
         ("Atlas construct", lambda: resolve(request)["charts"] == rec["charts"]),
         ("Atlas replay", lambda: verify_resolution(rec)["chart_count"] == 3),
         ("Atlas fraction", fraction),
+        ("Atlas local ideal construct", lambda: resolve(direct)["charts"] == rec["charts"]),
+        ("Atlas local ideal replay", lambda: verify_resolution(fractional)["chart_count"] == 3),
     ):
         assert run()
         times = []

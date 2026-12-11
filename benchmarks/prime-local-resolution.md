@@ -34,3 +34,21 @@ The original fraction timings before these changes were 309 µs over QQ and
 500 µs over GF(4), in five trials of 20. The final GF(4) chart comparison and
 both fraction cases remain faster in Singular. The global affine cone comparison
 also passed again over both fields.
+
+## Fraction-generated local ideals
+
+The same runner tests the local ideal $(z/(y-c), xy(y-c)/1)$ at $(x,y,z)$.
+Atlas checks its charts against those for the ambient ideal at the same prime.
+On replay it checks both denominators. Singular independently checks the
+denominators modulo the prime and verifies the three prescribed charts.
+The times below exclude process startup and live session object construction.
+They are medians in microseconds on logical CPU 0, seven trials of 30 calls.
+
+| Field | Atlas solve | Atlas replay | Singular denominator and chart checks |
+| --- | ---: | ---: | ---: |
+| QQ | 592.4 | 593.4 | 2776.4 |
+| GF(4) | 759.6 | 738.0 | 711.8 |
+
+Using the constant term to test units at the coordinate origin reduced GF(4)
+replay from 750.7 to 738.0 µs in the repeated run. Singular was still faster
+for this GF(4) check and for the standalone fraction tests over both fields.

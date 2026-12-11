@@ -196,6 +196,7 @@ exceptional stratum. Principalization of the input ideal is a stronger condition
 | `resolve(f)` | Hypersurface germ at the origin | Source polynomial, coordinates and origin |
 | `resolve(ideal(f))`, `resolve(I)` | Entire affine scheme | Coefficient field, ordered coordinates and ideal generators |
 | `resolve(I, prime=P)` | Germ of the affine scheme at the prime | Prime presentation, localization and chart neighborhoods |
+| `resolve(J)` for an ideal of a local ring | Germ at the prime of `J.parent` | Ordered fraction generators, quotient presentation if present, prime and chart neighborhoods |
 
 `Z.scope` reports `"germ_at_origin"`, `"global_affine"`, or `"at_prime"`. The optional
 `scope=` argument checks that the input matches the intended domain. Both forms
@@ -312,6 +313,52 @@ print(O.map.domain == I.quotient_ring)                     # True
 In a quotient stalk, equality of fractions is tested after cross multiplication.
 A polynomial $f$ vanishes there precisely when $(I:f)$ contains an element
 outside $P$. This accounts for components removed by localization.
+
+### Ideals in local rings
+
+Use `J = L.map(I)` to extend an ideal along the canonical localization map.
+Use `ideal(f1, f2)` to declare an ideal from fractions in the same live local
+ring. `J.parent` is that ring, `J.prime` is its prime, and `J.generators` retains
+the ordered local fractions. `J.order` specifies the monomial order of the
+ambient presentation. An empty list gives the zero ideal with `ideal(ring=L)`.
+Coordinate names retain their original parents when you call `use_ring(L)`.
+
+```atlas
+K = GF(4)
+a = K.generator
+R = ring("x", "y", "z", coeffs=K)
+P = ideal(x, y, z)
+L = localized_ring(P)
+I = ideal(z, x*y*(y+a))
+J = ideal(L.fraction(z, y+a), L.map(x*y*(y+a)))
+Z = resolve(J)
+print(J.parent == L, Z.local_ideal == J)                  # True True
+print(Z.scope, verify_resolution(Z.record).chart_count)  # at_prime 3
+print(Z.record.charts == resolve(L.map(I)).record.charts) # True
+print(Z.record.charts == resolve(I, prime=L).record.charts) # True
+```
+
+Here $y+a$ is a unit at $P$, so $z/(y+a)$ generates the same ideal as $z$ in
+$R_P$. The saved record carries the actual denominator. The same constructions
+work over `QQ` and prime fields. A generator that is a unit defines the empty
+germ, which `resolve` rejects.
+
+For `O = localized_ring(P, modulo=B)`, the parent is $(R/B)_P$. For example,
+`resolve(ideal(O.fraction(x*y, 1+y)))` with $B=(z)$ resolves the germ defined
+in $R_P$ by $(z,xy)$. In embedded mode the ambient space for the blowup is the
+localized polynomial space. `Z.local_ideal.parent` retains $O$ and `Z.ideal`
+gives the ambient polynomial presentation used by the charts.
+
+The certificate kind `local-fraction-ideal-rees-v1` extends the prime-local
+chart certificate. Its `generators` list contains the quotient relations
+followed by the ordered numerators. Its `local_ideal.denominators` gives one
+denominator per numerator. For a quotient parent, `relation_count` and
+`quotient_order` in `local_ideal` identify its presentation, including a quotient
+with zero relations. Replay verifies the prime, containment of the equations,
+and invertibility of each denominator. This identifies the recorded equations
+with the ideal of fractions after localization. Replay then checks every
+blowup chart over that prime. Two unit denominators on the same numerator
+define the same local ideal.
 
 ### Replay of a local resolution
 

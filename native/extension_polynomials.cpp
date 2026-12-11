@@ -50,8 +50,11 @@ Json::Value extension_polynomial(const AffineRing &r, const Json::Value &q) {
     const auto op = q["operation"].asString();
     if (op == "chart_basis") {
         Json::Value rows(Json::arrayValue);
-        for (const auto &g : q["relations"])
-            rows.append(encode(r.read(g.asString())));
+        Basis generators;
+        for (const auto &relation : q["relations"])
+            generators.push_back(r.read(relation.asString()));
+        for (const auto &g : r.basis(generators))
+            rows.append(encode(g));
         return rows;
     }
     Poly f;

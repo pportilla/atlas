@@ -104,17 +104,18 @@ struct Variety {
     size_t codimension, local_height = 0;
     bool embedded;
     std::string source_order, prime_order;
-    Variety(const J &field, const J &names, const J &generators, const J &mode, const J &order, const J &at,
-            const J &at_order)
-        : prime(field["kind"] == "rational" ? nullptr
-                                            : std::make_unique<Field>(field["characteristic"].asString())),
-          ring{prime.get(), resolution_variables(names, true),
-               prime ? read_extension(field, *prime) : nullptr},
-          input(read_basis(ring, generators)), ideal(ring.basis(input)), embedded(mode == "embedded"),
-          source_order(order.asString()), prime_order(at_order.asString()) {
+    J local_ideal;
+    explicit Variety(const J &request)
+        : prime(request["coefficient_field"]["kind"] == "rational" ? nullptr :
+                std::make_unique<Field>(request["coefficient_field"]["characteristic"].asString())),
+          ring{prime.get(), resolution_variables(request["variables"], true),
+               prime ? read_extension(request["coefficient_field"], *prime) : nullptr},
+          input(read_basis(ring, request["generators"])), ideal(ring.basis(input)),
+          embedded(request["mode"] == "embedded"), source_order(request.get("ideal_order", "grevlex").asString()),
+          prime_order(request.get("prime_order", "grevlex").asString()) {
         if (source_order != "lex" && source_order != "grevlex")
             throw std::invalid_argument("Invalid ideal presentation order.");
-        if (!embedded && mode != "intrinsic")
+        if (!embedded && request["mode"] != "intrinsic")
             throw std::invalid_argument("Invalid resolution mode.");
         if (ring.extension &&
             std::find(ring.names.begin(), ring.names.end(), ring.extension->name) != ring.names.end())
@@ -122,15 +123,20 @@ struct Variety {
         if (ideal == Basis{ring.one()})
             throw std::invalid_argument("The unit ideal defines the empty scheme.");
         source_open = ring.one();
-        if (!at.isNull()) {
+        if (request.isMember("prime")) {
             if (prime_order != "grevlex" && prime_order != "lex")
                 throw std::invalid_argument("Invalid prime presentation order.");
-            prime_input = read_basis(ring, at);
+            prime_input = read_basis(ring, request["prime"]);
             local = std::make_unique<PrimeLocalization>(ring, prime_input);
             for (const auto &f : ideal)
                 if (local->unit(f))
                     throw std::invalid_argument("The specified prime must contain the defining ideal.");
             local_height = ideal_height(ring, local->prime);
+        }
+        if (request.isMember("local_ideal")) {
+            if (!local)
+                throw std::invalid_argument("A local ideal requires its localization prime.");
+            local_ideal = local->ideal_presentation(input, request["local_ideal"]);
         }
         codimension = ideal_height(ring, ideal);
         for (;;) {
@@ -305,6 +311,10 @@ std::optional<J> model(const Variety &v, const Basis &centre) {
         rec["certificate"]["kind"] = "localized-ideal-rees-v1";
         rec["certificate"]["prime_basis"] = texts(v.ring, v.local->prime);
         rec["certificate"]["source_open"] = v.ring.text(v.source_open);
+        if (!v.local_ideal.isNull()) {
+            rec["local_ideal"] = v.local_ideal;
+            rec["certificate"]["kind"] = "local-fraction-ideal-rees-v1";
+        }
     }
     rec["schema_version"] = 1;
     rec["status"] = "resolved";
@@ -356,8 +366,7 @@ std::optional<J> model(const Variety &v, const Basis &centre) {
 } // namespace
 
 J resolve_ideal(const J &q) {
-    Variety v(q["coefficient_field"], q["variables"], q["generators"], q["mode"],
-              q.get("ideal_order", "grevlex"), q["prime"], q.get("prime_order", "grevlex"));
+    Variety v(q);
     // Try cheap global centres first; then enumerate finite generator lists.
     if (v.singular == Basis{v.ring.one()} ||
         (v.local && std::any_of(v.singular.begin(), v.singular.end(),
@@ -402,11 +411,7 @@ J resolve_ideal(const J &q) {
     return {};
 }
 J replay_ideal(const J &saved) {
-    if (saved["certificate"]["kind"] !=
-        (saved.isMember("prime") ? "localized-ideal-rees-v1" : "affine-ideal-rees-v1"))
-        throw std::invalid_argument("Invalid global affine ideal certificate.");
-    Variety v(saved["coefficient_field"], saved["variables"], saved["generators"], saved["mode"],
-              saved["ideal_order"], saved["prime"], saved.get("prime_order", "grevlex"));
+    Variety v(saved);
     auto verified = model(v, read_basis(v.ring, saved["certificate"]["centre"]));
     if (!verified)
         throw std::invalid_argument("The saved blowup fails the global ideal resolution checks.");

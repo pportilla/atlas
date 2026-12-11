@@ -38,6 +38,8 @@ def inconclusive(request, diagnostic, elapsed_ms, polynomial=None):
         if "prime" in request:
             result["prime_order"] = request.get("prime_order","grevlex")
             result["prime"] = request["prime"]
+            if "local_ideal" in request:
+                result["local_ideal"] = request["local_ideal"]
             result["dual_complex"]["convention"] = "Exceptional locus over the specified local ring."
     if finite_request(request):
         from .prime_resolution import field_for_request

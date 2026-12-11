@@ -12,6 +12,8 @@ _MODE_DOC = "docs/thematic/resolution-records.md#resolution-modes"
 
 _LOCAL_DOC = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
 _LOCAL_FIELDS = {
+    "local_ideal": ("{n}.local_ideal is the defining ideal in its localized parent.",
+                    "{n}.local_ideal.parent\n{n}.local_ideal.generators"),
     "prime": ("{n}.prime specifies the point of the source scheme.", "{n}.prime.parent\n{n}.prime.generators"),
     "local_ring": ("{n}.local_ring is the ambient polynomial ring localized at the specified prime.",
                    "{n}.local_ring.prime\n{n}.local_ring.domain"),

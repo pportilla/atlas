@@ -16,7 +16,7 @@ from .cli_style import paint, use_color
 from .finite_fields import FiniteExtensionField
 from .session_algebra import PresentedIdeal, Ideal, _Result
 from .session_maps import RingHomomorphism
-from .session_localization import LocalRing, LocalFraction, LocalizationMap
+from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap
 from .session_polynomial import Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .session_rings import RingDeletion, owner
@@ -91,7 +91,7 @@ def _describe(value):
                                    for p, c in terms):
             return "Polynomials", str(value)
         return "Polynomials", "polynomial"
-    if isinstance(value, (Ideal, PresentedIdeal)):
+    if isinstance(value, (Ideal, PresentedIdeal, LocalIdeal)):
         return "Ideals", value.operation if isinstance(value, _Result) else "ideal"
     if isinstance(value, _Result):
         return "Results", getattr(value, "_workspace_label", None) or value.operation
@@ -127,10 +127,10 @@ def _describe(value):
 
 
 def _parent_reference(name, value):
-    if isinstance(value, (Polynomial, QuotientElement, _Coordinates, Ideal, Chart)):
+    if isinstance(value, (Polynomial, QuotientElement, _Coordinates, Ideal, PresentedIdeal, LocalIdeal, LocalFraction, Chart)):
         return f"{name}.parent"
     if isinstance(value, Resolution):
-        return f"{name}.polynomial.parent"
+        return f"{name}.ideal.parent" if "generators" in value._record else f"{name}.polynomial.parent"
     if isinstance(value, (list, tuple)):
         return f"{name}[0].parent"
     return f"{name}.ambient"

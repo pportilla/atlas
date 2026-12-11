@@ -13,7 +13,7 @@ from .modular_batch import modular_arithmetic
 from .polynomial import rational_text
 from .quick_budget import checked_seconds
 from .prime_resolution import verify_resolution
-from .session_localization import LocalRing, localized_ring
+from .session_localization import LocalIdeal, LocalRing, localized_ring
 from .session_algebra import Ideal, PresentedIdeal, _coordinate_space, algebra_bindings
 from .session_algebra import polynomial_arithmetic as calculate_polynomial
 from .session_expressions import Evaluator, SessionError
@@ -87,19 +87,40 @@ def new_session(calculate):
 
     def resolve(polynomial, *, variables=None, ring=None, mode=None, search="exhaustive",
                 compute=None, monodromy=False, method="auto", seconds=None, scope=None, prime=None):
-        is_ideal = isinstance(polynomial, (Ideal, PresentedIdeal))
+        """Return a resolution of a polynomial germ, affine ideal, or ideal in a local ring.
+
+        >>> R = ring("x", "y")
+        >>> I = ideal(x*y)
+        >>> L = localized_ring(ideal(x, y))
+        >>> Z = resolve(L.map(I))
+        >>> verify_resolution(Z.record).status  # verified
+
+        Docs: docs/thematic/prime-resolution.md#ideals-in-local-rings
+        """
+        local_input = isinstance(polynomial, LocalIdeal)
+        is_ideal = local_input or isinstance(polynomial, (Ideal, PresentedIdeal))
+        options = {}
         if is_ideal:
             if variables is not None or ring is not None:
                 raise ValueError("An ideal already carries its ambient ring.")
-            parent, names = polynomial.parent, list(polynomial.variables)
+            parent = polynomial.parent
+            if local_input:
+                if prime is not None and prime is not parent and prime is not parent.prime:
+                    raise ValueError("The specified prime differs from this local ideal's parent.")
+                prime = parent.prime
+                parent = parent.ambient
+                expression, options["local_ideal"] = polynomial.resolution_source()
+            else:
+                expression = [str(g) for g in polynomial.generators]
+            names = list(parent.variables)
             if parent.has_relations or (parent.coeffs is not QQ and not isinstance(parent.coeffs, FiniteField)):
                 raise ValueError("Ideal resolution requires an affine polynomial ring over QQ or a finite field.")
-            expression = [str(g) for g in polynomial.generators]
         else:
             expression, names, parent = _resolution_input(polynomial, variables, ring, declare, rings.active, prime=True)
         if type(monodromy) is not bool:
             raise ValueError("monodromy must be true or false.")
-        options = {"monodromy": True} if monodromy else {}
+        if monodromy:
+            options["monodromy"] = True
         if prime is not None:
             selected = prime.prime if isinstance(prime, LocalRing) else prime
             if (not is_ideal or not isinstance(selected, (Ideal, PresentedIdeal)) or selected.parent is not parent
@@ -127,8 +148,14 @@ def new_session(calculate):
         status, record = calculate(expression, names, mode=mode, search=search, compute=compute, **options)
         if status != 200:
             raise ValueError(record["error"])
-        return Resolution(record, parent, source_polynomial=polynomial if isinstance(polynomial, Polynomial) else None,
-                          source_ideal=polynomial if is_ideal else None, source_prime=prime, _from_solver=True)
+        source_ideal = None
+        if is_ideal:
+            source_ideal = polynomial._ambient_source if local_input else polynomial
+        result = Resolution(record, parent, source_polynomial=polynomial if isinstance(polynomial, Polynomial) else None,
+                            source_ideal=source_ideal, source_prime=prime, _from_solver=True)
+        if local_input:
+            result.local_ideal = polynomial
+        return result
 
     def monodromy_check(polynomial, *, variables=None, ring=None, search="exhaustive", compute=None, check_isolation=False,
                         seconds=None):

@@ -76,7 +76,7 @@ _PURPOSES = {
     "coordinates": "Return the ordered generators of a polynomial ring.",
     "ideal": "Create an ideal in its generators' parent ring, the ring you specify, or the active ring.",
     "quotient_ring": "Return the quotient of an ideal’s parent ring by that ideal.",
-    "resolve": "Return the resolution of an affine ideal or of a hypersurface germ at the origin.",
+    "resolve": "Return the resolution of an affine ideal, a local ideal at its prime, or a hypersurface germ at the origin.",
     "recompute_dual_complex": "Rebuild the exceptional dual complex from a resolution’s recorded charts.",
     "dual_complex": "Return the raw record of the exceptional dual complex rebuilt from the charts.",
     "monodromy_check": "Check the poles of the local topological zeta function for monodromy witnesses.",
