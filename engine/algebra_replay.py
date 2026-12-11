@@ -106,7 +106,7 @@ def _script(request, prepared, generator_text):
     if "ideal" in prepared and not request["ring"]["variables"] and request["ring"]["order"] != "grevlex":
         return None
     if "grading" in request["ring"] or "parameters" in request["operands"] or "relations" in request["ring"] or request["operation"] in (
-            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global", "ae-codimension-tm-init", "polynomial-arithmetic", "modular-arithmetic",
+            "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global", "ae-codimension-tm-init", "pushforward-presentation", "polynomial-arithmetic", "modular-arithmetic",
             "jacobian-ring"):
         # Preserve the original operands for one-shot declarations, quotient
         # operations and ordered maps without expanding polynomials for presentation.

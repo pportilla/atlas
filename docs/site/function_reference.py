@@ -50,9 +50,13 @@ DECLARATION = dict(
           'With `True`, create an independent ring and allow its coordinates to rebind saved names.',
 )
 POLYNOMIAL_OPTIONS = dict(order=ORDER, variables=VARIABLES, compute=COMPUTE)
-MAP_COMPONENTS = ('One or more map components in target order, all vanishing at the origin. '
-                  'Use one source ring over `QQ` with at least one coordinate. Pass the '
-                  'components separately or as one list or tuple.')
+TARGET_RING = ('Polynomial ring over `QQ` with one coordinate for each component, used when the map is given '
+               'by components. Omit it with a ring map. The default is a new ring `QQ[T1, ..., Tp]`.')
+MAP_COMPONENTS = ('A ring map `hom(R, S, images=...)` between polynomial rings over `QQ`, whose images are the '
+                  'components in the coordinates of `S`. Alternatively, one or more map components in target '
+                  'order, passed separately or as one list or tuple; they stand for the map from '
+                  '`QQ[y1, ..., ym]` to their parent ring. Use one source ring over `QQ` with at least one '
+                  'coordinate. All components must vanish at the origin.')
 IDEAL_INPUT = dict(ideal=GLOBAL_IDEAL, compute=COMPUTE)
 IDEAL_PAIR = dict(left=QUOTIENT_IDEAL, right='Ideal with the same parent ring as `left`.', compute=COMPUTE)
 ORDERED_IDEALS = dict(ideal=GLOBAL_IDEAL, other_ideal='Ideal with the same parent ring and monomial order.',
@@ -267,14 +271,26 @@ FUNCTIONS = {
                             'and its partial derivatives. An infinite length has value `None`.', **HYPERSURFACE),
     'ae_codimension': entry('When `.finite` is true, `.value` is the extended left-right codimension. False certifies '
                             'infinity. When it is `None`, inspect `.lower_bound` and `.reason`.',
-                            components='One or more map components in target order, all vanishing at the origin. '
-                                       'Use one source ring over `QQ` with at least one coordinate. Pass the '
-                                       'components separately or as one list or tuple.',
+                            components=MAP_COMPONENTS,
                             **POLYNOMIAL_OPTIONS),
     'ae_codimension_tm_filt': entry('When `.finite` is true, `.value` is the extended left-right codimension, '
                                     'certified at level `.jet_degree`. False certifies infinity. `.status` is '
                                     '`"finite"`, `"infinite"` or `"no_answer"`, and `.passes` lists every level tried.',
                                     components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
+    'ae_normal_tm_filt': entry('The record of `ae_codimension_tm_filt` for the same germ. `.basis` is a tuple of '
+                               'vectors with one monomial in one component, whose classes are a basis of the '
+                               'normal space, so `len(r.basis)` equals `.value`. It is `None` without a finite answer.',
+                               components=MAP_COMPONENTS, **POLYNOMIAL_OPTIONS),
+    'pushforward_presentation': entry('A presentation with `.finite`, `.generators` in the source ring, `.matrix` '
+                                      '(rows of entries in the target ring), `.relations` (its columns), '
+                                      '`.fitting_ideals` and `.target`. When `.finite` is false, `.reason` says why '
+                                      'and the other fields are `None`.',
+                                      components=MAP_COMPONENTS, target=TARGET_RING, **POLYNOMIAL_OPTIONS),
+    'fitting_ideal': entry('The Fitting ideal of that index as an ideal of the target ring. It raises an error when '
+                           'the source ring is not a finitely generated module over the target ring.',
+                           components=MAP_COMPONENTS,
+                           index='Nonnegative integer `j` selecting `F_j`. The default is `0`.',
+                           target=TARGET_RING, **POLYNOMIAL_OPTIONS),
     'ae_codimension_tm_alg': entry('When `.finite` is true, `.value` is the extended left-right codimension, '
                                    'certified at data degree `.data_degree`. `.status` is `"finite"` or '
                                    '`"no_answer"`; this method never proves infinity. Inspect `.reason`, '

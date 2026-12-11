@@ -108,12 +108,13 @@ def handle(operation, ring, operands, *, known_basis=False):
         raise InputError("Quotient algebras require QQ and lex or grevlex order.")
     names = ring["variables"]
     if operation in ("ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global",
-                     "ae-codimension-tm-init"):
+                     "ae-codimension-tm-init", "pushforward-presentation"):
         components = operands["components"]
         wire = {"ae-codimension": "local_ae_expressions", "ae-codimension-tm-filt": "local_ae_tm_filt_expressions",
                 "ae-codimension-tm-alg": "local_ae_tm_alg_expressions",
                 "ae-codimension-tm-global": "local_ae_tm_global_expressions",
-                "ae-codimension-tm-init": "local_ae_tm_init_expressions"}[operation]
+                "ae-codimension-tm-init": "local_ae_tm_init_expressions",
+                "pushforward-presentation": "local_pushforward_presentation_expressions"}[operation]
         try:
             with cpu_stage(operation.replace("-", "_"), variables=len(names), components=len(components)):
                 # Submit the original expressions together. Expanding and decoding
@@ -135,6 +136,8 @@ def handle(operation, ring, operands, *, known_basis=False):
                 raise InputError(message) from error
             raise
         result = json.loads(reply)
+        if operation == "pushforward-presentation":
+            return {**result, "ring": ring}
         if isinstance(result["value"], str):
             result["value"] = integer_from_decimal(result["value"])
         return {**result, "type": "integer", "ring": ring, "scope": "origin"}

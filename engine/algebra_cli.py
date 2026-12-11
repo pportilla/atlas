@@ -21,6 +21,7 @@ OPERATION_DESCRIPTIONS = {
     "ae-codimension-tm-alg": "compute the extended left-right codimension of a map germ by the ThomMather AeAlg method",
     "ae-codimension-tm-global": "compute the extended left-right codimension of a map germ by the ThomMather Global method",
     "ae-codimension-tm-init": "compute the extended left-right codimension of a map germ through a quasi-homogeneous initial part",
+    "pushforward-presentation": "present the source ring of a finite polynomial map as a module over the target and compute its Fitting ideals",
     "gcd": "compute the monic greatest common divisor of two polynomials",
     "hensel-factors": "lift two monic coprime polynomial factors from a prime to its square",
     "extended-gcd": "compute a univariate GCD and its Bézout coefficients",
@@ -402,6 +403,18 @@ def _show(record):
               result["dimension"] if result["finite"] else "infinite")
         if result["finite"]:
             print("Basis:", ", ".join(result["basis"]) or "(empty)")
+    elif record["operation"] == "pushforward-presentation":
+        if not result["finite"]:
+            print("No presentation:", result["reason"])
+        else:
+            target = ", ".join(result["target_variables"])
+            print(f"Module generators over {ring['field']}[{target}]:", ", ".join(result["generators"]) or "(none)")
+            print(f"Presentation matrix ({result['rows']} x {result['columns']}, columns are relations):")
+            for row in result["matrix"]:
+                print("  [" + ", ".join(row) + "]")
+            for ideal in result["fitting_ideals"]:
+                print(f"Fitting ideal F_{ideal['index']}:",
+                      ideal["skipped"] if "skipped" in ideal else "(" + (", ".join(ideal["generators"]) or "0") + ")")
     elif record["operation"] == "ae-codimension-tm-filt":
         print("Ae-codimension (TM Filt):", integer_text(result["value"]) if result["finite"] else
               "infinite" if result["finite"] is False else "no answer")

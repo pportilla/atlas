@@ -196,6 +196,20 @@ public:
         return ids_.at(small);
     }
 
+    // The exponent vector of monomial m.
+    Exponent exponents(Index m) const {
+        Exponent e(width);
+        if (width == 1) { e[0] = m; return e; }
+        if (width == 2) {
+            const Index d = degree[m], b = m - d*(d+1)/2;
+            e[0] = d-b;
+            e[1] = b;
+            return e;
+        }
+        for (; m; m = parent_[m]) ++e[axis_[m]];
+        return e;
+    }
+
     Index shift(Index m, Index axis) const {
         if (width == 1) return m+1;
         if (width == 2) return m+degree[m]+1+axis;

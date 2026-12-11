@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 import json
+import re
 from time import perf_counter_ns
 from typing import TYPE_CHECKING, NamedTuple
 from weakref import WeakValueDictionary
@@ -197,6 +198,73 @@ class _PresentationResult(_Result):
     @property
     def coeffs(self):
         return self._space.coeffs
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class _PushforwardPresentation(_Result):
+    """The record of pushforward_presentation (native/pushforward_presentation.cpp)."""
+    _space: _CoordinateSpace
+    order: str
+    _record: dict
+    target: _CoordinateSpace
+    _fields = _Result._fields | {"finite", "target", "generators", "matrix", "relations", "fitting_ideals",
+                                 "reason", "method", "phases_ms", "elapsed_ms"}
+
+    def _get(self, key):
+        return self._record["result"].get(key)
+
+    finite = property(lambda self: self._get("finite"))
+    reason = property(lambda self: self._get("reason"))
+    method = property(lambda self: self._get("method"))
+    phases_ms = property(lambda self: deepcopy(self._get("phases_ms")))
+    elapsed_ms = property(lambda self: self._get("elapsed_ms"))
+
+    def _in_target(self, text):
+        # The kernel writes the target coordinates with names no source coordinate uses.
+        names = dict(zip(self._get("target_variables"), self.target.names))
+        return polynomial(re.sub(r"[A-Za-z_][A-Za-z0-9_]*", lambda m: names.get(m.group(), m.group()), text),
+                          ring=self.target)
+
+    @cached_property
+    def generators(self):
+        """Elements of the source ring that generate it as a module over the target ring."""
+        if not self.finite:
+            return None
+        return tuple(polynomial(g, ring=self._space) for g in self._get("generators"))
+
+    @cached_property
+    def matrix(self):
+        """Rows of the presentation matrix over the target ring: one row per generator, one column per relation."""
+        if not self.finite:
+            return None
+        return tuple(tuple(self._in_target(entry) for entry in row) for row in self._get("matrix"))
+
+    @property
+    def relations(self):
+        """The columns of the presentation matrix."""
+        if not self.finite:
+            return None
+        return tuple(zip(*self.matrix)) if self.matrix else ()
+
+    @cached_property
+    def fitting_ideals(self):
+        """The Fitting ideals F_0, F_1, ... in the target ring, up to the first unit ideal or the last one computed."""
+        if not self.finite:
+            return None
+        ideals = []
+        for row in self._get("fitting_ideals"):
+            if "skipped" in row:
+                ideals.append(None)
+                continue
+            ideals.append(ideal(*(self._in_target(g) for g in row["generators"]), ring=self.target))
+        return tuple(ideals)
+
+    def __repr__(self):
+        if not self.finite:
+            return "no presentation: " + self.reason
+        rows = len(self.matrix)
+        return (f"presentation of {self._space} over {self.target} with {rows} generator" + ("" if rows == 1 else "s")
+                + f" and {len(self.relations)} relation" + ("" if len(self.relations) == 1 else "s"))
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -875,10 +943,21 @@ class _AeCodimension(_LocalNumber):
 class _AeCodimensionTmFilt(_LocalNumber):
     """The record of ae_codimension_tm_filt (native/ae_tm_filt.cpp)."""
     _fields = _LocalNumber._fields | {"method", "status", "tm_code", "jet_degree", "level", "tk_codimension",
-                                      "contact_power", "passes", "reason", "elapsed_ms"}
+                                      "contact_power", "passes", "reason", "elapsed_ms", "basis"}
 
     def _get(self, key):
         return self._record["result"].get(key)
+
+    @cached_property
+    def basis(self):
+        """Monomial vectors x^b e_j whose classes form a basis of theta(f)/TA_e f, or None without a finite answer."""
+        rows = self._get("normal_basis")
+        if rows is None:
+            return None
+        zero = polynomial("0", ring=self._space)
+        width = self._get("target_dimension")
+        return tuple(tuple(polynomial(row["monomial"], ring=self._space) if j == row["component"] - 1 else zero
+                           for j in range(width)) for row in rows)
 
     method = property(lambda self: self._get("method"))
     status = property(lambda self: self._get("status"))
@@ -1936,13 +2015,54 @@ def milnor_number(polynomial, *, point=None, order=None, variables=None, compute
     return _calculate_polynomials("milnor-number", order, variables, compute, polynomial=polynomial, point=point)
 
 
+def _map_germ_inputs(components, order, variables):
+    """Read a map germ given by a ring map or by its components in target order.
+
+    A ring map phi: QQ[y1, ..., ym] -> QQ[x1, ..., xn] is the pullback of the germ
+    whose components are the images of y1, ..., ym. A list of m polynomials stands
+    for that map from QQ[y1, ..., ym] to their parent, and declares no ring.
+    """
+    from .session_localization import _LocalValue
+    from .session_maps import RingHomomorphism
+    from .session_quotient import QuotientRing
+    given = _unpack(components)
+    # Fractions, maps and coordinates of a localized ring are not polynomial data
+    # at the origin, and finite fields have their own arithmetic. Name the reason
+    # here, before the general polynomial reader sees them.
+    if any(isinstance(f, _LocalValue) for f in given) or isinstance(getattr(variables, "parent", None), _LocalValue):
+        raise TypeError("A map germ takes polynomial components at the origin of a polynomial ring over QQ. "
+                        "Elements, maps and coordinates of a localized ring are not supported.")
+    if not any(isinstance(f, RingHomomorphism) for f in given):
+        for f in given:
+            if isinstance(f, Polynomial) and f.coeffs.characteristic:
+                raise ValueError(f"Map germs are computed over QQ. These components have coefficients in {f.coeffs}.")
+        return _polynomial_inputs(given, order, variables, QQ)
+    if len(given) != 1:
+        raise TypeError("Pass one ring map, or the components of the map germ as polynomials.")
+    phi, = given
+    if variables is not None:
+        raise ValueError("A ring map already determines the source ring. Omit variables.")
+    for ring, role in ((phi.domain, "domain"), (phi.codomain, "codomain")):
+        if isinstance(ring, QuotientRing) or ring.has_relations:
+            raise ValueError(f"The {role} of the ring map must be a polynomial ring over QQ. "
+                             "Map germs on a quotient ring are not supported.")
+        if ring.coeffs is not QQ:
+            raise ValueError(f"The {role} of the ring map must be a polynomial ring over QQ. "
+                             f"Map germs are computed over QQ, and this ring has coefficients in {ring.coeffs}.")
+    return _polynomial_inputs(phi.images, order, None, ring=phi.codomain)
+
+
 def ae_codimension(*components, order=None, variables=None, compute="auto"):
     """Compute the extended left-right codimension of a map germ at the origin.
 
-    Pass the components in target order as separate arguments or as one list.
-    They must belong to the same source coordinate space over QQ and vanish
-    at the origin. The result measures deformations modulo infinitesimal changes
-    of source and target coordinates, including constant vector fields.
+    Pass a ring map phi = hom(R, S, images=...) between polynomial rings over
+    QQ: the germ has source coordinates those of S and components the images
+    of the coordinates of R. Alternatively pass m components in target order,
+    as separate arguments or as one list. They stand for the map from
+    QQ[y1, ..., ym] to their parent ring, and must belong to one source
+    coordinate space over QQ. All components must vanish at the origin. The
+    result measures deformations modulo infinitesimal changes of source and
+    target coordinates, including constant vector fields.
 
     When r.finite is True, r.value is the exact codimension. False certifies
     infinity. None means the calculation was inconclusive. In that case,
@@ -1955,7 +2075,7 @@ def ae_codimension(*components, order=None, variables=None, compute="auto"):
 
     Docs: docs/tutorial/local-algebra.md#compare-the-cusp-and-its-parametrization
     """
-    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    space, values, order = _map_germ_inputs(components, order, variables)
     request = {"operation": "ae-codimension", "ring": {"field": "QQ", "variables": list(space.names), "order": order},
                "operands": {"components": [str(f) for f in values]}, "compute": compute}
     # The source literals have already been parsed. Their exact products can
@@ -1974,17 +2094,119 @@ def ae_codimension_tm_filt(*components, order=None, variables=None, compute="aut
     or "no_answer" (a size guard stopped it, TM code -2); r.jet_degree is
     the level D of the certificate and r.passes lists every level tried.
 
+    Accepts a ring map or components, as ae_codimension does.
+
     >>> t = coordinates("t", coeffs=QQ)
     >>> r = ae_codimension_tm_filt(t^2, t^3)
     >>> print(r.finite, r.value, r.status, r.jet_degree)  # True 1 finite 4
 
     Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-filt-method
     """
-    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    space, values, order = _map_germ_inputs(components, order, variables)
     request = {"operation": "ae-codimension-tm-filt",
                "ring": {"field": "QQ", "variables": list(space.names), "order": order},
                "operands": {"components": [str(f) for f in values]}, "compute": compute}
     return _typed(_evaluate(request, typed_map=True), space)
+
+
+def ae_normal_tm_filt(*components, order=None, variables=None, compute="auto"):
+    """Return a monomial basis of the normal space theta(f)/TA_e f of a map germ at the origin by the ThomMather Filt method.
+
+    This is the method AeNormalFixedXFilt of ThomMather.lib (regular source).
+    r.basis is a tuple of vectors of theta(f), each with one monomial x^b in
+    one component and zeros elsewhere. Their classes are a basis of the
+    normal space, so len(r.basis) equals r.value, the extended left-right
+    codimension. The vectors are the monomial vectors outside the leading
+    positions of TA_e f in the jet space of the certificate, lowest degree
+    first. r.basis is None when r.status is "infinite" or "no_answer". The
+    other fields are those of ae_codimension_tm_filt, which runs the same
+    native calculation.
+
+    Accepts a ring map or components, as ae_codimension does.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> r = ae_normal_tm_filt(x, y^2, y^3+x^2*y)
+    >>> print(r.value, r.basis)  # 1 ((0, 0, y),)
+
+    Docs: docs/tutorial/local-algebra.md#a-basis-of-the-normal-space
+    """
+    return ae_codimension_tm_filt(*components, order=order, variables=variables, compute=compute)
+
+
+def pushforward_presentation(*components, target=None, order=None, variables=None, compute="auto"):
+    """Present the source ring of a finite polynomial map as a module over the target ring.
+
+    Pass a ring map phi = hom(R, S, images=...) between polynomial rings over
+    QQ, or the components of the map in target order. S becomes an R-module
+    through phi. r.generators are elements of S that generate it over R, and
+    r.matrix has one row per generator and one column per relation among
+    them, with entries in R. r.fitting_ideals lists the Fitting ideals F_0,
+    F_1, ... of this module as ideals of R. F_0 defines the image of the map
+    and F_1 its double points, with their Fitting structures.
+
+    With components and no ring map, the target ring is target= when given,
+    and otherwise a new polynomial ring QQ[T1, ..., Tp].
+
+    The presentation holds over the whole polynomial ring R, not only at the
+    origin. r.finite is False, with r.reason, when S is not a finitely
+    generated R-module. A germ that is finite at the origin can fail this.
+
+    >>> S = ring("x", "y")
+    >>> R = ring("X", "Y", "Z")
+    >>> phi = hom(R, S, images=(x, y^2, y^3+x^2*y))
+    >>> r = pushforward_presentation(phi)
+    >>> print(r.generators, r.fitting_ideals[0].generators)  # (1, y) (X^4*Y+2*X^2*Y^2+Y^3-Z^2,)
+
+    Docs: docs/tutorial/local-algebra.md#present-a-finite-map-and-compute-its-fitting-ideals
+    """
+    from .session_maps import RingHomomorphism
+    given = _unpack(components)
+    phi = given[0] if len(given) == 1 and isinstance(given[0], RingHomomorphism) else None
+    space, values, order = _map_germ_inputs(components, order, variables)
+    if phi is not None:
+        if target is not None:
+            raise ValueError("A ring map already determines the target ring. Omit target.")
+        target = phi.domain
+    request = {"operation": "pushforward-presentation",
+               "ring": {"field": "QQ", "variables": list(space.names), "order": order},
+               "operands": {"components": [str(f) for f in values]}, "compute": compute}
+    record = _evaluate(request, typed_map=True)
+    if target is None:
+        target = _CoordinateSpace.named(record["result"]["target_variables"])
+    elif (not isinstance(target, _CoordinateSpace) or target.has_relations or target.coeffs is not QQ
+          or len(target.names) != len(values)):
+        raise ValueError("The target must be a polynomial ring over QQ with one coordinate for each component.")
+    return _PushforwardPresentation(space, order, record, target)
+
+
+def fitting_ideal(*components, index=0, target=None, order=None, variables=None, compute="auto"):
+    """Return a Fitting ideal of the source ring of a finite polynomial map as a module over the target ring.
+
+    The arguments are those of pushforward_presentation. index=0 gives F_0,
+    whose zero set is the image of the map. index=1 gives F_1, whose zero set
+    is the set of points with at least two preimages counted with
+    multiplicity. The result is an ideal of the target ring.
+
+    >>> S = ring("t")
+    >>> R = ring("X", "Y")
+    >>> I = fitting_ideal(hom(R, S, images=(t^2, t^3)))
+    >>> print(I.generators)  # (X^3-Y^2,)
+
+    Docs: docs/tutorial/local-algebra.md#present-a-finite-map-and-compute-its-fitting-ideals
+    """
+    if type(index) is not int or index < 0:
+        raise ValueError("The index of a Fitting ideal is a nonnegative integer.")
+    presentation = pushforward_presentation(*components, target=target, order=order, variables=variables, compute=compute)
+    if not presentation.finite:
+        raise ValueError(presentation.reason)
+    ideals = presentation.fitting_ideals
+    if index >= len(ideals):
+        if ideals and ideals[-1] is not None and len(ideals) <= len(presentation.matrix):
+            raise ValueError(f"Atlas computes the Fitting ideals up to F_{len(ideals) - 1} here.")
+        return ideal(polynomial("1", ring=presentation.target), ring=presentation.target)
+    if ideals[index] is None:
+        raise ValueError(f"F_{index} needs too many minors of the presentation matrix.")
+    return ideals[index]
 
 
 def ae_codimension_tm_alg(*components, order=None, variables=None, compute="auto"):
@@ -2001,13 +2223,15 @@ def ae_codimension_tm_alg(*components, order=None, variables=None, compute="auto
     is the certified K, r.phases_ms the milliseconds of setup, improve,
     tangent, certificate and modular run, r.steps every K tried.
 
+    Accepts a ring map or components, as ae_codimension does.
+
     >>> x, y = coordinates("x", "y", coeffs=QQ)
     >>> r = ae_codimension_tm_alg(x, y^2, y^3+x^2*y)
     >>> print(r.finite, r.value, r.status, r.data_degree)  # True 1 finite 2
 
     Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-aealg-method
     """
-    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    space, values, order = _map_germ_inputs(components, order, variables)
     request = {"operation": "ae-codimension-tm-alg",
                "ring": {"field": "QQ", "variables": list(space.names), "order": order},
                "operands": {"components": [str(f) for f in values]}, "compute": compute}
@@ -2028,13 +2252,15 @@ def ae_codimension_tm_global(*components, order=None, variables=None, compute="a
     "finite", "infinite" or "no_answer"; r.phases_ms gives the
     milliseconds of each phase.
 
+    Accepts a ring map or components, as ae_codimension does.
+
     >>> x, y = coordinates("x", "y", coeffs=QQ)
     >>> r = ae_codimension_tm_global(x, y^2, y^3+x^2*y)
     >>> print(r.finite, r.value, r.status, r.exact)  # True 1 finite True
 
     Docs: docs/tutorial/local-algebra.md#compare-with-the-thommather-global-method
     """
-    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    space, values, order = _map_germ_inputs(components, order, variables)
     request = {"operation": "ae-codimension-tm-global",
                "ring": {"field": "QQ", "variables": list(space.names), "order": order},
                "operands": {"components": [str(f) for f in values]}, "compute": compute}
@@ -2054,13 +2280,15 @@ def ae_codimension_tm_init(*components, order=None, variables=None, compute="aut
     r.weights, r.initial_codimension, r.last_weight (Q0), r.columns (C)
     and r.form ("vector" or "scalar") describe the calculation.
 
+    Accepts a ring map or components, as ae_codimension does.
+
     >>> x, y = coordinates("x", "y", coeffs=QQ)
     >>> r = ae_codimension_tm_init(x, y^4, x*y+y^6+y^7)
     >>> print(r.finite, r.value, r.status, r.weights)  # True 6 exact [5, 1]
 
     Docs: docs/tutorial/local-algebra.md#compare-with-the-initial-part-method
     """
-    space, values, order = _polynomial_inputs(_unpack(components), order, variables, QQ)
+    space, values, order = _map_germ_inputs(components, order, variables)
     request = {"operation": "ae-codimension-tm-init",
                "ring": {"field": "QQ", "variables": list(space.names), "order": order},
                "operands": {"components": [str(f) for f in values]}, "compute": compute}
@@ -2279,6 +2507,8 @@ def algebra_bindings():
             "local_dimension": local_dimension, "local_smoothness": local_smoothness,
             "local_jacobian_algebra": local_jacobian_algebra, "milnor_number": milnor_number,
             "ae_codimension": ae_codimension, "ae_codimension_tm_filt": ae_codimension_tm_filt,
+            "ae_normal_tm_filt": ae_normal_tm_filt,
+            "pushforward_presentation": pushforward_presentation, "fitting_ideal": fitting_ideal,
             "ae_codimension_tm_alg": ae_codimension_tm_alg, "ae_codimension_tm_global": ae_codimension_tm_global,
             "ae_codimension_tm_init": ae_codimension_tm_init,
             "tjurina_number": tjurina_number, "algebra_request": algebra_request}

@@ -91,6 +91,7 @@ The relation makes $1+y$ a unit with inverse $1-y$. The same quotient presentati
 | `quotient-basis` | `ideal` | `finite`, `dimension`, `basis` |
 | `hilbert-series` | `ideal` | `numerator`, `denominator_power`, `dimension`, `multiplicity` |
 | `ae-codimension` | `components` (ordered array of source polynomials vanishing at the origin) | `finite`, `value`, `method` and proof details |
+| `pushforward-presentation` | `components` (ordered array of source polynomials) | `finite`, `generators`, `matrix` (rows; the columns are the relations), `target_variables`, `fitting_ideals`. [Fields](../tutorial/local-algebra.md#present-a-finite-map-and-compute-its-fitting-ideals) |
 | `ae-codimension-tm-filt`, `ae-codimension-tm-alg`, `ae-codimension-tm-global`, `ae-codimension-tm-init` | `components`, as for `ae-codimension` | `finite`, `value`, `status`, `method` and the details of each method. [Fields of each record](../tutorial/local-algebra.md#compare-with-the-thommather-filt-method) |
 
 For `quotient-ring` the default action is `declare`. Supply `polynomial` for `reduce`, `negate`, `unit` or `inverse`. Supply both `polynomial` and `other_polynomial` for `add`, `subtract`, `multiply`, `divide` or `equal`. For `power` give `polynomial` and a signed integer `exponent`. A decimal string preserves an exponent wider than a client’s native integer type. [Quotient actions and return values](saved-values.md#quotient-rings-and-residue-classes)

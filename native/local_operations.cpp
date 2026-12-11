@@ -3,6 +3,7 @@
 #include "ae_codimension.hpp"
 #include "ae_tm_filt.hpp"
 #include "ae_tm_init.hpp"
+#include "pushforward_presentation.hpp"
 #include "ae_tm_alg.hpp"
 #include "ae_tm_global.hpp"
 #include <json/writer.h>
@@ -290,7 +291,8 @@ std::string operations(std::istream& in, const std::string& op) {
     const bool known = point_nf && line(in) == "1";
     Basis rows;
     if (op == "local_ae_expressions" || op == "local_ae_tm_filt_expressions" || op == "local_ae_tm_alg_expressions"
-        || op == "local_ae_tm_global_expressions" || op == "local_ae_tm_init_expressions") {
+        || op == "local_ae_tm_global_expressions" || op == "local_ae_tm_init_expressions"
+        || op == "local_pushforward_presentation_expressions") {
         for (std::string source; std::getline(in, source);) {
             try {
                 rows.push_back(parse_expression(names, source));
@@ -305,6 +307,11 @@ std::string operations(std::istream& in, const std::string& op) {
         Json::StreamWriterBuilder writer;
         writer["indentation"] = "";
         return Json::writeString(writer, ae_codimension_tm_filt(rows, names)) + "\n";
+    }
+    if (op == "local_pushforward_presentation_expressions") {
+        Json::StreamWriterBuilder writer;
+        writer["indentation"] = "";
+        return Json::writeString(writer, pushforward_presentation(rows, names)) + "\n";
     }
     if (op == "local_ae_tm_init_expressions") {
         Json::StreamWriterBuilder writer;

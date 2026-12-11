@@ -86,6 +86,65 @@ class AeCodimensionInterface(unittest.TestCase):
         self.assertIn("docs/tutorial/local-algebra.md#compare-the-cusp-and-its-parametrization", output)
         self.assertIn("True 1 origin", output)
 
+    def test_ring_map_gives_the_components_at_prompt_and_in_script(self):
+        # phi: QQ[x,y] -> QQ[t], x -> t^2, y -> t^3, is the pullback of the cusp parametrization.
+        source = ('S = ring("t")\nR = ring("x", "y")\n'
+                  'phi = hom(R, S, images=(t^2, t^3))\n'
+                  'r = ae_codimension(phi)\n'
+                  'print(r.finite, r.value, r.scope)\n'
+                  'print(r.value == ae_codimension(t^2, t^3).value == ae_codimension([t^2, t^3]).value)\n'
+                  # A zero image is a zero component: (u, v^2, 0) is not finitely determined.
+                  'U = ring("u", "v")\nW = ring("a", "b", "c")\n'
+                  'print(ae_codimension(hom(W, U, images=(u, v^2, v^3+u^2*v))).value,'
+                  ' ae_codimension(hom(W, U, images=(u, v^2, 0))).finite)\n'
+                  # The map names its source ring even when an independent ring spells t the same way.
+                  'T = ring("t", fresh=True)\n'
+                  'print(ae_codimension(phi).value, ae_codimension(hom(R, T, images=(t^2, t^5))).value)\n'
+                  'print(ae_codimension_tm_filt(phi).value, ae_codimension_tm_alg(phi).value,'
+                  ' ae_codimension_tm_global(phi).value, ae_codimension_tm_init(phi).value)\n')
+        expected = ["True 1 origin", "True", "1 False", "1 2", "1 1 1 1"]
+        script = run_script(source)
+        self.assertEqual(script.returncode, 0, script.stderr)
+        self.assertEqual(script.stdout.strip().splitlines(), expected)
+        status, output, error = run_prompt(source + "quit\n")
+        self.assertEqual((status, error), (0, ""))
+        self.assertEqual([line for line in output.replace("atlas> ", "").splitlines() if line], expected)
+
+    def test_ring_map_must_join_polynomial_rings_and_stand_alone(self):
+        for statement, message in [
+                ('ae_codimension(phi, t^2)', "Pass one ring map"),
+                ('ae_codimension(phi, variables=(t,))', "already determines the source ring"),
+                ('ae_codimension(hom(R, K, images=(K(t^2), K(t^3))))', "must be a polynomial ring over QQ"),
+                ('ae_codimension(hom(K, K, images=(K(t),)))', "must be a polynomial ring over QQ")]:
+            with self.subTest(statement=statement):
+                script = run_script('S = ring("t")\nR = ring("x", "y")\nphi = hom(R, S, images=(t^2, t^3))\n'
+                                    'K = quotient_ring(ideal(t^7))\n' + statement + '\n')
+                self.assertNotEqual(script.returncode, 0)
+                self.assertIn(message, script.stderr)
+
+    def test_finite_field_and_localized_inputs_are_named_in_the_error(self):
+        # Map germs are computed over QQ at the origin of a polynomial ring.
+        setup = ('R = ring("x", "y")\nS = ring("t")\nF = GF(7)\n'
+                 'Rp = ring("u", "v", coeffs=F)\nSp = ring("s", coeffs=F)\n'
+                 'L = localized_ring(ideal(t))\n')
+        for statement, message in [
+                ('ae_codimension(s^2, s^3)', "computed over QQ. These components have coefficients in"),
+                ('ae_codimension_tm_filt(u, v^2, v^3+u^2*v)', "computed over QQ. These components have coefficients in"),
+                ('ae_codimension(hom(Rp, Sp, images=(s^2, s^3)))', "this ring has coefficients in"),
+                ('ae_codimension_tm_alg(hom(Rp, Sp, images=(s^2, s^3)))', "this ring has coefficients in"),
+                ('ae_codimension(L.fraction(t^2, 1+t), L.fraction(t^3))', "localized ring are not supported"),
+                ('ae_codimension(L.map)', "localized ring are not supported"),
+                ('ae_codimension(t^2, t^3, variables=L.coordinates)', "localized ring are not supported"),
+                ('ae_codimension_tm_init(L.fraction(t^2), L.fraction(t^3))', "localized ring are not supported")]:
+            with self.subTest(statement=statement):
+                script = run_script(setup + statement + '\n')
+                self.assertNotEqual(script.returncode, 0)
+                self.assertIn(message, script.stderr)
+        # The rational rings of the same session are unaffected.
+        script = run_script(setup + 'print(ae_codimension(t^2, t^3).value, '
+                                    'ae_codimension(hom(R, S, images=(t^2, t^3))).value)\n')
+        self.assertEqual((script.returncode, script.stdout.strip()), (0, "1 1"), script.stderr)
+
     def test_command_help_example_and_weighted_result_field(self):
         help_text = shell(["./atlas", "algebra", "ae-codimension", "--help"])
         self.assertEqual(help_text.returncode, 0, help_text.stderr)

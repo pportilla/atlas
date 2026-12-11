@@ -70,7 +70,7 @@ build/bench_extension_basis: ../benchmarks/extension_basis.cpp $(GROEBNER_LIB)
 build/bench_ideal_operators: ../benchmarks/ideal_operators_kernel.cpp prepared_ideal.hpp local_io.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) -I. $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs jsoncpp flint)
 
-build/local_algebra: $(LOCAL_SOURCES) ae_codimension.hpp ae_tm_filt.hpp ae_tm_alg.hpp ae_tm_global.hpp ae_tm_init.hpp local_io.hpp local_basis.hpp local_division.hpp primary_decomposition.hpp normalization.hpp localization.hpp ideal_arithmetic.hpp ideal_powers.hpp quotient_ring.hpp $(GROEBNER_LIB)
+build/local_algebra: $(LOCAL_SOURCES) ae_codimension.hpp ae_tm_filt.hpp ae_tm_alg.hpp ae_tm_global.hpp ae_tm_init.hpp pushforward_presentation.hpp local_io.hpp local_basis.hpp local_division.hpp primary_decomposition.hpp normalization.hpp localization.hpp ideal_arithmetic.hpp ideal_powers.hpp quotient_ring.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) $(LOCAL_SOURCES) -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs jsoncpp flint)
 
 # Install a command marker only once the corresponding native frontend exists.
@@ -82,7 +82,7 @@ KERNEL_SOURCES := trace_levels.cpp groebner.cpp f4_trace.cpp shape_basis.cpp cho
   atlas_incidence.cpp graph_centre_incidence.cpp graph_regular.cpp torus_sections.cpp fan_surface.cpp owned_chart_incidence.cpp chart_gluing.cpp marked_chart_geometry.cpp ordered_ideals.cpp monomial_resolution.cpp component_projection.cpp component_geometry.cpp finite_sheet_incidence.cpp identity_divisor.cpp monomial_quotient.cpp rational_arithmetic.cpp \
   triton_kernels.cpp triton_rank.cpp triton_trace.cpp triton_polynomial.cpp triton_matrix.cpp device_runtime.cpp device_matrix.cpp device_rational.cpp device_resultant.cpp monodromy.cpp point_geometry.cpp \
   quotient_ring.cpp quotient_ideal.cpp quotient_packed.cpp quotient_inverse.cpp quotient_finite_inverse.cpp ideal_powers.cpp ideal_power_principal.cpp ideal_powers_packed.cpp ideal_powers_dense.cpp ideal_powers_echelon.cpp ideal_powers_content.cpp ideal_powers_monomial.cpp localization.cpp localization_membership.cpp localization_special.cpp normalization.cpp normalization_content.cpp normalization_special.cpp primary_decomposition.cpp primary_special.cpp polynomial_factors.cpp resolution_tangents.cpp \
-  ae_codimension.cpp ae_filtered_surface.cpp ae_line.cpp ae_special.cpp ae_graded.cpp ae_graded_surface.cpp ae_projection.cpp ae_weighted_ranks.cpp ae_weighted_quotient.cpp ae_surface_coordinates.cpp ae_tm_filt.cpp ae_tm_alg.cpp ae_tm_global.cpp ae_tm_init.cpp \
+  ae_codimension.cpp ae_filtered_surface.cpp ae_line.cpp ae_special.cpp ae_graded.cpp ae_graded_surface.cpp ae_projection.cpp ae_weighted_ranks.cpp ae_weighted_quotient.cpp ae_surface_coordinates.cpp ae_tm_filt.cpp ae_tm_alg.cpp ae_tm_global.cpp ae_tm_init.cpp pushforward_presentation.cpp \
   resolution_candidate.cpp canonical_obstruction.cpp smooth_point_order.cpp graph_verify_entry.cpp fan_verification.cpp local_operations.cpp local_basis.cpp local_division.cpp local_io.cpp local_power_coordinates.cpp local_dimension_graph.cpp \
   local_point_basis.cpp local_point_normal_form.cpp local_parameter_basis.cpp local_quotient_initial.cpp local_quotient_jets.cpp local_point_quotient.cpp
 # The canonical blowup stage composes the operations above in one call.

@@ -5,6 +5,7 @@
 #include "ae_tm_alg.hpp"
 #include "ae_tm_global.hpp"
 #include "ae_tm_init.hpp"
+#include "pushforward_presentation.hpp"
 #include "local_division.hpp"
 #include "local_dimension.hpp"
 #include "local_point_basis.hpp"
@@ -459,7 +460,8 @@ Json::Value calculate(const Request& r) {
         auto f = parse_expression(r.names, source);
         if (!f.empty() || global_ideal_query(r.operation) || r.operation == "ae-codimension"
             || r.operation == "ae-codimension-tm-filt" || r.operation == "ae-codimension-tm-alg"
-            || r.operation == "ae-codimension-tm-global" || r.operation == "ae-codimension-tm-init")
+            || r.operation == "ae-codimension-tm-global" || r.operation == "ae-codimension-tm-init"
+            || r.operation == "pushforward-presentation")
             input.push_back(std::move(f));
     }
     Json::Value doc, ring;
@@ -467,7 +469,10 @@ Json::Value calculate(const Request& r) {
     ring["field"] = "QQ";
     ring["order"] = r.order;
     auto& result = doc["result"];
-    if (r.operation == "ae-codimension-tm-filt") {
+    if (r.operation == "pushforward-presentation") {
+        result = pushforward_presentation(input, r.names);
+        stages("pushforward_presentation");
+    } else if (r.operation == "ae-codimension-tm-filt") {
         result = ae_codimension_tm_filt(input, r.names);
         result["scope"] = "origin";
         result["type"] = "integer";
@@ -608,6 +613,7 @@ int ae_worker() {
         const std::string operation = data["operation"].asString();
         request.operation = operation == "ae-codimension-tm-filt" || operation == "ae-codimension-tm-alg"
                                 || operation == "ae-codimension-tm-global" || operation == "ae-codimension-tm-init"
+                                || operation == "pushforward-presentation"
                                 ? operation : "ae-codimension";
         request.compute = data["compute"].asString();
         if (request.compute != "cpu" &&

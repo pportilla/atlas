@@ -54,6 +54,8 @@ POLYNOMIAL_ACTION_OPERANDS = {
 # their own record types.
 AE_OPERATIONS = ("ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global",
                  "ae-codimension-tm-init")
+# A polynomial map given by its components, on the same worker (native/pushforward_presentation.cpp).
+MAP_OPERATIONS = (*AE_OPERATIONS, "pushforward-presentation")
 PRESENTATION_OPERATIONS = {"ring-presentation": "ring-presentation", "localized-ring": "localization"}
 
 OPERATION_OPERANDS = {
@@ -66,6 +68,7 @@ OPERATION_OPERANDS = {
     "ae-codimension-tm-alg": ("components",),
     "ae-codimension-tm-global": ("components",),
     "ae-codimension-tm-init": ("components",),
+    "pushforward-presentation": ("components",),
     "gcd": ("polynomial", "other_polynomial"),
     "hensel-factors": ("polynomial", "factors", "modulus"),
     "extended-gcd": ("polynomial", "other_polynomial"),
@@ -163,7 +166,7 @@ def _request(data):
     ring = data["ring"]
     _fields(ring, "ring", ("variables",), ("field", "order", "relations", "grading"))
     names = _names(ring["variables"])
-    if operation in AE_OPERATIONS and not names:
+    if operation in MAP_OPERATIONS and not names:
         raise InputError("A map germ requires at least one source coordinate.")
     field = ring.get("field", "QQ")
     if isinstance(field, dict) and (operation == "polynomial-arithmetic"
@@ -394,7 +397,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
                 result_operands = dict(operands, ideal=basis)
         elif operation in ("gcd", "hensel-factors", "cancel-fraction", "extended-gcd", "polynomial-division", "factor", "squarefree-factor", "absolute-factor", "resultant", "polynomial-arithmetic"):
             from . import algebra_polynomial as handler
-        elif operation in (*AE_OPERATIONS, "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
+        elif operation in (*MAP_OPERATIONS, "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
             from . import local_algebra as handler
             if known_basis and operation == "multiplicity":
                 handler_options["known_basis"] = True
@@ -439,7 +442,7 @@ def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _
         args.append("--known-basis")
     try:
         if isinstance(request, dict) and request.get("operation") in (
-                *AE_OPERATIONS, "ae_codimension", "ae_codimension_tm_filt", "ae_codimension_tm_alg",
+                *MAP_OPERATIONS, "ae_codimension", "ae_codimension_tm_filt", "ae_codimension_tm_alg",
                 "ae_codimension_tm_global", "ae_codimension_tm_init"):
             from . import native_library
             try:

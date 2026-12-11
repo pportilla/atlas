@@ -45,6 +45,17 @@ print(r.finite, r.value)                                   # True 1
 
 The extended left-right codimension is one. There is one independent infinitesimal deformation of the parametrization modulo changes of source and target coordinates. Mond discusses this quotient and works out the same example in Section 1.1. [Mond, *Some open problems in the theory of singularities of mappings*](https://www.journalofsingularities.com/volume12/mond.pdf)
 
+A map germ is the same thing as a ring map between the coordinate rings, read backwards. You can pass that ring map instead of the components.
+
+```atlas
+S = ring("t")
+R = ring("x", "y")
+phi = hom(R, S, images=(t^2, t^3))
+print(ae_codimension(phi).value)                           # 1
+```
+
+Here `phi` sends $x\mapsto t^2$ and $y\mapsto t^3$, so its codomain holds the source coordinate and its domain the target coordinates. Both rings must be polynomial rings over $\mathbb Q$. A list of $m$ components stands for the map from $\mathbb Q[y_1,\dots,y_m]$ to their parent ring, and declares no new ring. The comparison methods below accept a ring map in the same way. [Ring maps](rings.md#move-a-polynomial-between-rings)
+
 Pass components in target coordinate order, separately or as a list, including any zero components. All must vanish at the origin. Read `r.finite` alongside `r.value`. A value of `True` certifies a finite codimension and `False` certifies infinity. If `r.finite` is `None`, the calculation is inconclusive. The fields `r.lower_bound`, `r.jet_degree` and `r.reason` report what was established. For larger examples, the notes describe the weighted and filtered calculations, including the corank-two germ $\widehat B_7$ of codimension $837$ at $\alpha=-1$. [Map-germ algorithms](../../native/map-germ-algorithms.md) · [Published examples and timings](../../benchmarks/map-germ-timings.md#published-map-germs)
 
 ## Compare with the ThomMather Filt method
@@ -58,6 +69,40 @@ print(r.finite, r.value, r.status, r.jet_degree)           # True 1 finite 4
 ```
 
 At each level $D$ it computes the dimension $c(D)$ of $\theta(f)/(TA_ef+\mathfrak m^D\theta(f))$ and the largest degree of a monomial basis of that quotient. When that degree is below $D-l$, where $\mathfrak m^l\theta(f)\subset TK_ef$, Lemma 6.3 of Mond and Nuño-Ballesteros proves that $c(D)$ is the codimension. `r.status` is `"finite"`, `"infinite"` (proved) or `"no_answer"` (a size guard stopped the passes; never a wrong number). `r.passes` lists each level with its dimensions and timings. [Native algorithm](../../native/map-germ-algorithms.md#thommather-filt)
+
+## A basis of the normal space
+
+`ae_normal_tm_filt` returns a monomial basis of the normal space $\theta(f)/TA_ef$. It is the method `AeNormalFixedXFilt` of ThomMather.lib (regular source) and runs the same native calculation as `ae_codimension_tm_filt`.
+
+```atlas
+x, y = coordinates("x", "y")
+r = ae_normal_tm_filt(x, y^2, x^3*y+y^5)
+print(r.value, len(r.basis))                               # 4 4
+print(r.basis[0], r.basis[3])                              # (0, 0, y) (0, 0, x*y^3)
+```
+
+Each element of `r.basis` is a vector of $\theta(f)$ with one monomial in one component. The classes of these vectors are a basis, so their number is the codimension `r.value`. They are the monomial vectors outside the leading positions of $TA_ef$ in the jet space of the certificate, listed from the lowest degree. Adding them to $f$ with independent parameters gives a miniversal unfolding. `r.basis` is `None` when the codimension is infinite or the method gives no answer. [Native algorithm](../../native/map-germ-algorithms.md#thommather-filt)
+
+## Present a finite map and compute its Fitting ideals
+
+`pushforward_presentation` takes a polynomial map and presents its source ring as a module over the target ring. Give the map as a ring map from the target ring to the source ring.
+
+```atlas
+S = ring("x", "y")
+R = ring("X", "Y", "Z")
+phi = hom(R, S, images=(x, y^2, y^3+x^2*y))
+r = pushforward_presentation(phi)
+print(r.generators)                                        # (1, y)
+print(len(r.matrix), len(r.relations))                     # 2 3
+print(r.fitting_ideals[0].generators)                      # (X^4*Y+2*X^2*Y^2+Y^3-Z^2,)
+print(fitting_ideal(phi, index=1).generators)              # (X^2+Y, Z)
+```
+
+`r.generators` generate $S$ as an $R$-module. `r.matrix` has one row for each generator and one column for each relation among them, with entries in $R$. `r.fitting_ideals` lists $F_0,F_1,\ldots$ as ideals of $R$, up to $F_2$ or the first unit ideal. $F_0$ defines the image of the map and $F_1$ the points with at least two preimages counted with multiplicity, each with its Fitting structure. `fitting_ideal(phi, index=j)` returns one of them. With components instead of a ring map, the target ring is `target=` or a new ring `QQ[T1, ..., Tp]`.
+
+Atlas computes the reduced lexicographic Gröbner basis of the graph ideal $(T_i-f_i)$ with the source coordinates above the target coordinates. The source monomials outside its leading monomials free of $T$ generate the module, and the basis elements whose leading monomial involves $T$ give the relations. Constant entries of the matrix are then used as pivots to remove generators. This is the global level of the Singular library FiniteMapGlobal.lib (`GlobPushforward`, `GlobFitting`) for a regular source. The presentation holds over all of $R$, so the Fitting ideals describe every point of the target and not only the origin.
+
+`r.finite` is `False`, with `r.reason`, when $S$ is not a finitely generated $R$-module. This happens for $(x,xy)$, and it can happen for a germ that is finite at the origin when the polynomial map has fibres escaping to infinity. Such germs need a local order on the target, which this function does not use. [Native algorithm](../../native/map-germ-algorithms.md#presentation-matrices-and-fitting-ideals)
 
 ## Compare with the ThomMather AeAlg method
 

@@ -275,6 +275,7 @@ struct Pass {
     double ms_tangent = 0, ms_products = 0, ms_reduce = 0;
     std::string guard;
     std::string field;    // sparse implementation: "mod p" or "QQ"
+    std::vector<std::pair<std::vector<unsigned long>, unsigned>> basis;  // (exponents, component) of the quotient basis
 };
 
 // One pass of AeFiltCore at level D.
@@ -379,8 +380,14 @@ Pass filt_core(const Germ& g, unsigned D, const TmFiltOptions& options) {
     }
     pass.c = static_cast<long>(pass.v - span.rank());
     pass.top = -1;
+    std::vector<Index> column_of(pass.v);
+    for (Index c = 0; c < width; ++c) if (position[c] != missing) column_of[position[c]] = c;
     for (Index c = 0; c < pass.v; ++c)
-        if (!span.is_pivot(c)) pass.top = std::max<int>(pass.top, degree_of[c]);
+        if (!span.is_pivot(c)) {
+            pass.top = std::max<int>(pass.top, degree_of[c]);
+            const uint16_t* e = mons.exponents(column_of[c] / p);
+            pass.basis.push_back({std::vector<unsigned long>(e, e + g.n), static_cast<unsigned>(column_of[c] % p)});
+        }
     pass.ms_reduce = ms_since(start);
     return pass;
 }
@@ -519,7 +526,7 @@ struct FiltJet {
     size_t v() const { return width() - jacobian.pivots.size(); }
 
     // c(D) and top(D) (Atlas's Jet::tangent with our outputs).
-    std::pair<size_t, int> tangent(Shift* cache) {
+    std::pair<size_t, int> tangent(Shift* cache, std::vector<Index>* free = nullptr) {
         Span<F> tangent(width(), budget, &jacobian);
         Index axis = K::missing, exponent = 0;
         if (cache && cache->degree && cache->degree < mons.cutoff) {
@@ -628,6 +635,11 @@ struct FiltJet {
         int top = -1;
         for (size_t col = width(); col > 0; --col)
             if (!tangent.occupied(col - 1)) { top = static_cast<int>(mons.degree[(col - 1) / p]); break; }
+        // The monomial vectors outside the leading positions of TA_e f + m^D theta:
+        // a basis of the quotient (AeNormalFixedXFilt).
+        if (free)
+            for (size_t col = 0; col < width(); ++col)
+                if (!tangent.occupied(col)) free->push_back(static_cast<Index>(col));
         return {width() - jacobian.pivots.size() - tangent.rank(), top};
     }
 };
@@ -664,6 +676,34 @@ size_t product_count(const Basis& f, unsigned D) {
 }
 
 }  // namespace sparse
+
+// One monomial vector x^b e_j of theta(f): component j counted from 1.
+Json::Value basis_vector(const std::vector<unsigned long>& e, unsigned component, const std::vector<std::string>& names) {
+    Json::Value v(Json::objectValue), exps(Json::arrayValue);
+    std::string text;
+    for (size_t i = 0; i < e.size(); ++i) {
+        exps.append(Json::UInt64(e[i]));
+        if (!e[i]) continue;
+        if (!text.empty()) text += "*";
+        text += names[i];
+        if (e[i] > 1) text += "^" + std::to_string(e[i]);
+    }
+    v["component"] = component + 1;
+    v["monomial"] = text.empty() ? "1" : text;
+    v["exponents"] = exps;
+    return v;
+}
+
+template <class Jet>
+Json::Value basis_record(const Jet& jet, const std::vector<tm_filt_kernel::Index>& free,
+                         const std::vector<std::string>& names) {
+    Json::Value basis(Json::arrayValue);
+    for (auto col : free) {
+        const auto e = jet.mons.exponents(col / jet.p);
+        basis.append(basis_vector(std::vector<unsigned long>(e.begin(), e.end()), col % jet.p, names));
+    }
+    return basis;
+}
 
 Json::Value pass_record(const Pass& pass) {
     Json::Value r(Json::objectValue);
@@ -726,6 +766,7 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
     auto finish = [&](Json::Value result) {
         result["passes"] = passes;
         result["elapsed_ms"] = ms_since(started);
+        result["target_dimension"] = Json::UInt64(g.p);
         return result;
     };
 
@@ -800,6 +841,7 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
                     pass.w = pass.products * g.p;
                     K::Budget work;
                     std::pair<size_t, int> count;
+                    Json::Value exact_basis(Json::arrayValue);
                     auto start = Clock::now();
                     if (modular) {
                         try {
@@ -828,7 +870,9 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
                                          + std::to_string(pass.v) + " > " + std::to_string(options.max_quotient);
                         } else {
                             start = Clock::now();
-                            count = jet.tangent(nullptr);
+                            std::vector<K::Index> free;
+                            count = jet.tangent(nullptr, &free);
+                            exact_basis = basis_record(jet, free, names);
                         }
                     }
                     if (!pass.guard.empty()) {
@@ -846,6 +890,7 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
                             Json::Value r = outcome(pass.c, "");
                             r["impl"] = "new";
                             r["certificate"] = "top_QQ(D) < D - l on the exact pass at D";
+                            r["normal_basis"] = exact_basis;
                             return with_info(r, D);
                         }
                         // Transfer to QQ through the exact prefix at level d.
@@ -853,11 +898,16 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
                         long exact = 0;
                         start = Clock::now();
                         double ms_prefix_jacobian = 0, ms_prefix_normal = 0, ms_prefix_span = 0;
+                        // The basis comes from the exact prefix: every monomial vector of degree
+                        // >= d lies in TA_e f, so a basis modulo m^d theta is a basis of N A_e f.
+                        Json::Value prefix_basis(Json::arrayValue);
                         if (d > 0) {
                             K::Budget prefix_work;
                             sparse::FiltJet<K::Rational> below(f, g.n, d, prefix_work);
                             ms_prefix_jacobian = ms_since(start);
-                            exact = static_cast<long>(below.tangent(nullptr).first);
+                            std::vector<K::Index> free;
+                            exact = static_cast<long>(below.tangent(nullptr, &free).first);
+                            prefix_basis = basis_record(below, free, names);
                             ms_prefix_normal = below.ms_normal;
                             ms_prefix_span = below.ms_span;
                         }
@@ -867,6 +917,7 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
                             r["impl"] = "new";
                             r["certificate"] = "top_p(D) < D - l and c_QQ(top_p + 1) = c_p(D), hence top_QQ(D) < D - l";
                             r["prefix_degree"] = d;
+                            r["normal_basis"] = prefix_basis;
                             r["ms_prefix"] = ms_prefix;
                             r["ms_prefix_jacobian"] = ms_prefix_jacobian;
                             r["ms_prefix_normal_forms"] = ms_prefix_normal;
@@ -905,6 +956,9 @@ Json::Value ae_codimension_tm_filt(const Basis& f, const std::vector<std::string
             if (pass.top < static_cast<int>(D) - static_cast<int>(l)) {
                 Json::Value r = outcome(pass.c, "");
                 r["impl"] = "old";
+                Json::Value basis(Json::arrayValue);
+                for (const auto& [e, j] : pass.basis) basis.append(basis_vector(e, j, names));
+                r["normal_basis"] = basis;
                 return with_info(r, D);
             }
             if (options.max_resident_bytes && resident_bytes() > options.max_resident_bytes)

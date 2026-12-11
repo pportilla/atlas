@@ -21,3 +21,4 @@ print(ae_codimension(t^2, t^3).value)                     # 1
 | The Tjurina number $\tau$ | `tjurina_number(f, point=p).value` |
 | A basis of the local Jacobian algebra | `local_jacobian_algebra(f).basis` |
 | The $\mathcal A_e$-codimension of a map germ | `ae_codimension(f1, f2, ...).value` |
+| The same for a ring map `phi = hom(R, S, images=(f1, f2, ...))` | `ae_codimension(phi).value` |

@@ -312,6 +312,24 @@ _GROUPS = {
                      "session_function_agrees_with_ae_codimension"),
              example("Follow the sequence of levels that ThomMather.lib tries", "ae_tm_filt",
                      "pass_sequence_follows_thommather"))),
+        "ae_normal_tm_filt": Entry(
+            (native("ThomMather Filt: monomial basis of the normal space", "ae_tm_filt", "Json::Value basis_vector("),),
+            (example("Read a monomial basis of the normal space", "ae_normal_pushforward",
+                     "normal_basis_has_codimension_many_monomial_vectors"),
+             example("Check that both implementations give the same basis", "ae_normal_pushforward",
+                     "normal_basis_agrees_between_implementations"))),
+        "pushforward_presentation": Entry(
+            (native("Generators and relations from the lexicographic basis of the graph ideal",
+                    "pushforward_presentation", "Json::Value pushforward_presentation("),),
+            (example("Present the source of a finite map over the target ring", "ae_normal_pushforward",
+                     "presentation_of_the_cross_cap_family"),
+             example("Read why a map that is not finite has no presentation", "ae_normal_pushforward",
+                     "map_that_is_not_finite"))),
+        "fitting_ideal": Entry(
+            (native("Fitting ideals as minors of the reduced presentation matrix", "pushforward_presentation",
+                    "void row_minors("),),
+            (example("Compute the image and the double points of a finite map", "ae_normal_pushforward",
+                     "fitting_ideals_at_prompt_and_in_script"),)),
         "ae_codimension_tm_alg": Entry(
             (native("ThomMather AeAlg: target filtration over finite components", "ae_tm_alg",
                     "Json::Value ae_codimension_tm_alg("),),
