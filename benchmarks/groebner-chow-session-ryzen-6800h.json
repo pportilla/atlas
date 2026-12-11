@@ -1,0 +1,147 @@
+{
+  "trials": 3,
+  "timer": "Fresh public session with the ideal already declared. From G = groebner(I) through reading G.result['generators'].",
+  "first_generators_seconds": "Additional time to access all live polynomial objects in G.generators.",
+  "library_sha256": {
+    "baseline": "77adbe2bc3247adf42b1359acf7dbed166e2596b4ee80c8cfb2bb35e87835ad3",
+    "current": "466303683bb73bdd30c6943d6d0e8d7223145f49fa7c76cff06142e6e601ec72"
+  },
+  "cases": [
+    {
+      "name": "two degree-15 equations",
+      "generator_text_sha256": "275e9aa7c3b3faea0cfcd047a55c90a066c754a905df6582516b0a602c2d8bdf",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 9.553147193044424,
+            "first_generators_seconds": 6.409827619791031e-07
+          },
+          {
+            "seconds": 9.463080822024494,
+            "first_generators_seconds": 3.00002284348011e-07
+          },
+          {
+            "seconds": 9.48714848398231,
+            "first_generators_seconds": 6.610061973333359e-07
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.6440254929475486,
+            "first_generators_seconds": 0.3239334690151736
+          },
+          {
+            "seconds": 0.6382540829945356,
+            "first_generators_seconds": 0.3268816970521584
+          },
+          {
+            "seconds": 0.6453295160317793,
+            "first_generators_seconds": 0.3305658339522779
+          }
+        ]
+      }
+    },
+    {
+      "name": "three quintics",
+      "generator_text_sha256": "b0ba44d13709ff1c4e2715af6c5d35beedef6122cacda8ef796989b02c56b7af",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 12.085479788016528,
+            "first_generators_seconds": 3.098975867033005e-07
+          },
+          {
+            "seconds": 12.049044028040953,
+            "first_generators_seconds": 3.6100391298532486e-07
+          },
+          {
+            "seconds": 12.080438086064532,
+            "first_generators_seconds": 5.511101335287094e-07
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.5391484230058268,
+            "first_generators_seconds": 0.5512216329807416
+          },
+          {
+            "seconds": 0.5350667739985511,
+            "first_generators_seconds": 0.5302693849662319
+          },
+          {
+            "seconds": 0.5387145329732448,
+            "first_generators_seconds": 0.5315691289724782
+          }
+        ]
+      }
+    },
+    {
+      "name": "six quadrics",
+      "generator_text_sha256": "b16383a9ab4767a90026e5310442b7829a90ec2422d017ba5fccb51d92bba4b2",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 14.153184209950268,
+            "first_generators_seconds": 2.7101486921310425e-07
+          },
+          {
+            "seconds": 14.12932212697342,
+            "first_generators_seconds": 3.708992153406143e-07
+          },
+          {
+            "seconds": 14.168339680996723,
+            "first_generators_seconds": 4.109460860490799e-07
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.6456662319833413,
+            "first_generators_seconds": 0.9857524649705738
+          },
+          {
+            "seconds": 0.646737664937973,
+            "first_generators_seconds": 0.9850233879406005
+          },
+          {
+            "seconds": 0.6461474900133908,
+            "first_generators_seconds": 0.9954284790437669
+          }
+        ]
+      }
+    },
+    {
+      "name": "held-out six quadrics",
+      "generator_text_sha256": "57ea29e966cb80a2bcc60dce0eefd7b895b19e654c31aac792899715c1c0c792",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 13.173942891065963,
+            "first_generators_seconds": 6.109476089477539e-07
+          },
+          {
+            "seconds": 13.196720086038113,
+            "first_generators_seconds": 3.6100391298532486e-07
+          },
+          {
+            "seconds": 13.214264479000121,
+            "first_generators_seconds": 3.309687599539757e-07
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.6181345880031586,
+            "first_generators_seconds": 0.9163011260097846
+          },
+          {
+            "seconds": 0.614551690989174,
+            "first_generators_seconds": 0.9137916769832373
+          },
+          {
+            "seconds": 0.6214875199366361,
+            "first_generators_seconds": 0.9105387430172414
+          }
+        ]
+      }
+    }
+  ]
+}

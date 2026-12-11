@@ -1,0 +1,809 @@
+{
+  "started_utc": "2026-12-11T10:59:20.319731+00:00",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "driver_sha256": {
+    "groebner_shape.py": "dfb14c34848feae8e06d85b4167a6dcc1105e662a438a1d0697b121c5d5380d2",
+    "groebner_hard.py": "881f31a8789040eb8167f47359f7cf1f1aecc980b66b2ad5e9efa1c934176d85",
+    "groebner_singular.py": "c64b1db707e35fa51e72ddf05dd4d78577914ae297eaa932cf612d25eb7c1205"
+  },
+  "cpu": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "affinity": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "trials": 3,
+  "singular": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "libraries_sha256": {
+    "baseline": "77adbe2bc3247adf42b1359acf7dbed166e2596b4ee80c8cfb2bb35e87835ad3",
+    "current": "466303683bb73bdd30c6943d6d0e8d7223145f49fa7c76cff06142e6e601ec72"
+  },
+  "atlas_timer": "Fresh native solve including text input and complete decimal basis output. Copy to Python and equality check excluded.",
+  "singular_timer": "Parsed generators to reduced monic basis, after warmup. Parsing, printing and equality check excluded.",
+  "singular_process_limit_seconds": 30,
+  "cases": [
+    {
+      "name": "two degree-15 equations",
+      "order": "lex",
+      "input_sha256": "06f1f72ddb365cde83972fb4d966d466ec820f9e7f9bf9c3f22f8a69e3977075",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 8.776375579065643,
+            "solve_seconds": 8.700359052,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 8.609461732092313,
+            "solve_seconds": 8.530651439,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 8.605525627965108,
+            "solve_seconds": 8.527361416,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.5289988750591874,
+            "solve_seconds": 0.458657345,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.5327565219486132,
+            "solve_seconds": 0.462406615,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.5339791200822219,
+            "solve_seconds": 0.464618143,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "5cc002faa2c9c72940211cd14b71d2d3c9675c680a89e9595f23e9ff3209ed7e",
+      "basis_bytes": 2886181,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.124675,
+          0.124643,
+          0.123652
+        ],
+        "1000003": [
+          0.13552099999999997,
+          0.136113,
+          0.135942
+        ]
+      }
+    },
+    {
+      "name": "three quintics",
+      "order": "lex",
+      "input_sha256": "044038f3cff811cf0e216edfeb83bc7df75c1c99c7754aa044979f411189631c",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 11.119745507021435,
+            "solve_seconds": 11.002454101,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 10.972720339079387,
+            "solve_seconds": 10.858136788,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 10.9660860899603,
+            "solve_seconds": 10.850453838,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.4271137439645827,
+            "solve_seconds": 0.316183422,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.4228923929622397,
+            "solve_seconds": 0.310643721,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.41917895001824945,
+            "solve_seconds": 0.308905067,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "518b96e4991e00c509356a9a109f34c4daf5b52510d32ac0721dab2e394f1225",
+      "basis_bytes": 4028083,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.027309999999999997,
+          0.027231,
+          0.026903
+        ],
+        "1000003": [
+          0.02921,
+          0.029209,
+          0.02934
+        ]
+      }
+    },
+    {
+      "name": "six quadrics",
+      "order": "lex",
+      "input_sha256": "b06711bb3dfc7bfae7e5c45d8de147bcdb24c97719bb6801ffcd4f4899d41907",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 12.32101846288424,
+            "solve_seconds": 12.119558585,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 12.275402736966498,
+            "solve_seconds": 12.073723685,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 12.245855347020552,
+            "solve_seconds": 12.043580951,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.5064644779777154,
+            "solve_seconds": 0.306140406,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.5061932270182297,
+            "solve_seconds": 0.306582312,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.5114738490665331,
+            "solve_seconds": 0.310075368,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "7c5e97294798809da9b30070b42dd53abcc52a95a8b64091cee081a14bcb6f19",
+      "basis_bytes": 6343832,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.012176,
+          0.012029,
+          0.012196
+        ],
+        "1000003": [
+          0.012422,
+          0.012626,
+          0.012459
+        ]
+      }
+    },
+    {
+      "name": "four cubics",
+      "order": "lex",
+      "input_sha256": "a8a4c92bef92f9a3db0bd671a4daef0935a91090d969f72ac352c206d718a70a",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 6.404369210940786,
+            "solve_seconds": 6.318419785,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 6.459505566046573,
+            "solve_seconds": 6.374565066,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 6.414580204989761,
+            "solve_seconds": 6.327987053,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.27281611401122063,
+            "solve_seconds": 0.189456219,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.2718332369113341,
+            "solve_seconds": 0.188632382,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.27713464898988605,
+            "solve_seconds": 0.193351013,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "db6fd4fe1336fd10d22e51178c6b21493a029f88e4c1a4a74b3bb483483949d2",
+      "basis_bytes": 3350793,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.011429,
+          0.011474999999999999,
+          0.011489000000000001
+        ],
+        "1000003": [
+          0.012063,
+          0.012169000000000001,
+          0.012246
+        ]
+      }
+    },
+    {
+      "name": "held-out six quadrics",
+      "order": "lex",
+      "input_sha256": "42b083549a97844be44b8f563386661f5c6b111e806d151ba543033ce0004adf",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 12.813286380958743,
+            "solve_seconds": 12.605365813,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 13.327238189987838,
+            "solve_seconds": 13.113933364,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 13.11827626498416,
+            "solve_seconds": 12.906001804,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.5378041240619496,
+            "solve_seconds": 0.331343823,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.5358730669831857,
+            "solve_seconds": 0.329765032,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.555919555015862,
+            "solve_seconds": 0.34383873,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "63453be32c566cd171cfb3b7fa8510c38516807341936411f3188c2bba220b54",
+      "basis_bytes": 6080923,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.012218,
+          0.012192,
+          0.012206
+        ],
+        "1000003": [
+          0.01253,
+          0.012636,
+          0.012669
+        ]
+      }
+    },
+    {
+      "name": "held-out mixed degrees",
+      "order": "lex",
+      "input_sha256": "0a195e433bffe3bd2dbde395cb8ad1ab5d26b812d5061d17730a6ed6604d9416",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 3.3273327740607783,
+            "solve_seconds": 3.271908475,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 3.3233156660571694,
+            "solve_seconds": 3.269711605,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 3.3184271949576214,
+            "solve_seconds": 3.263175612,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.1792026850162074,
+            "solve_seconds": 0.127071685,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.1797280969331041,
+            "solve_seconds": 0.127459467,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.1800039679510519,
+            "solve_seconds": 0.127677219,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "c887c1021dbdb3b850e10cc3319e7bccd455fe715a133b78cc547fdc41a491d5",
+      "basis_bytes": 2351870,
+      "singular_method": "stdfglm",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.007817000000000001,
+          0.007904,
+          0.007913
+        ],
+        "1000003": [
+          0.007969,
+          0.008859,
+          0.007945
+        ]
+      }
+    },
+    {
+      "name": "held-out three cubics",
+      "order": "lex",
+      "input_sha256": "40f4fc74217c56a79f7b2f68dce37d13a49e1e078e70eb4cf492fefd90be003e",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 0.010110855102539062,
+            "solve_seconds": 0.009492066,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 0.007981483009643853,
+            "solve_seconds": 0.007390106,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 0.00781997898593545,
+            "solve_seconds": 0.007223332,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.003848607884719968,
+            "solve_seconds": 0.003240841,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.0037172900047153234,
+            "solve_seconds": 0.003122346,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.00372605596203357,
+            "solve_seconds": 0.003125352,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [
+        0.046867,
+        0.046881,
+        0.047147
+      ],
+      "basis_sha256": "069a69014cde51e216b46684865d296b425c4587a5fd1829f1fc811df5fb410b",
+      "basis_bytes": 49782,
+      "singular_method": "stdfglm",
+      "singular_prime_seconds": {
+        "65521": [
+          0.000809,
+          0.000775,
+          0.000805
+        ],
+        "1000003": [
+          0.000785,
+          0.0007970000000000001,
+          0.000889
+        ]
+      }
+    },
+    {
+      "name": "Katsura-4",
+      "order": "lex",
+      "input_sha256": "1961b9d371ea67991440cfb63cee2add534c35949960cb401f49fc209f1a6be2",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 0.0026058820076286793,
+            "solve_seconds": 0.002451029,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 0.0016750330105423927,
+            "solve_seconds": 0.001578261,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 0.0014429050497710705,
+            "solve_seconds": 0.001358115,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.002204774064011872,
+            "solve_seconds": 0.002022079,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.0016187169821932912,
+            "solve_seconds": 0.001522175,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.0013899649493396282,
+            "solve_seconds": 0.001294805,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [
+        0.002485,
+        0.00249,
+        0.002489
+      ],
+      "basis_sha256": "a2248bbead43e0ee568136779343c8eb41a8e5ecf4b4b7f8db0c19511c25ab2a",
+      "basis_bytes": 9240,
+      "singular_method": "stdfglm",
+      "singular_prime_seconds": {
+        "65521": [
+          0.000605,
+          0.000612,
+          0.000638
+        ],
+        "1000003": [
+          0.000606,
+          0.0005989999999999999,
+          0.0007019999999999999
+        ]
+      }
+    },
+    {
+      "name": "Katsura-6",
+      "order": "lex",
+      "input_sha256": "59f743c893c2d14c8a0847a5b0144ebac41906983a5b997904a79823ce0da990",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 1.2841824110364541,
+            "solve_seconds": 1.259797409,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 1.2966419709846377,
+            "solve_seconds": 1.272305601,
+            "route": 2
+          },
+          {
+            "elapsed_seconds": 1.2729687138926238,
+            "solve_seconds": 1.248787437,
+            "route": 2
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.1486623790115118,
+            "solve_seconds": 0.125957822,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.15145255904644728,
+            "solve_seconds": 0.128089027,
+            "route": 3
+          },
+          {
+            "elapsed_seconds": 0.14807767502497882,
+            "solve_seconds": 0.125542147,
+            "route": 3
+          }
+        ]
+      },
+      "singular_seconds": [
+        1.2490899999999998,
+        1.25297,
+        1.248313
+      ],
+      "basis_sha256": "6399bb5c2071bfc08d2d4d5f0384410a8ba2afe2ce0908ce1957d704542aa048",
+      "basis_bytes": 1506227,
+      "singular_method": "stdfglm",
+      "singular_prime_seconds": {
+        "65521": [
+          0.014032,
+          0.01305,
+          0.013053
+        ],
+        "1000003": [
+          0.013483,
+          0.014757,
+          0.013439
+        ]
+      }
+    },
+    {
+      "name": "Cyclic-4 positive-dimensional",
+      "order": "grevlex",
+      "input_sha256": "8ec5106ae54137f9f5cd9240c15958677b2f41cbb78ff56bb12b3bc81dee4e02",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 6.727699656039476e-05,
+            "solve_seconds": 4.0867e-05,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 2.6079011149704456e-05,
+            "solve_seconds": 2.0368e-05,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 2.1621002815663815e-05,
+            "solve_seconds": 1.6692e-05,
+            "route": 0
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 4.668906331062317e-05,
+            "solve_seconds": 3.2913e-05,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 2.4366076104342937e-05,
+            "solve_seconds": 1.8856e-05,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 2.28730496019125e-05,
+            "solve_seconds": 1.7473e-05,
+            "route": 0
+          }
+        ]
+      },
+      "singular_seconds": [
+        2.7e-05,
+        5.9999999999999995e-05,
+        2.6e-05
+      ],
+      "basis_sha256": "eb8a72d6017122491d439a46ede790ee75688b87a3f89acc0ee6abc34fb70b02",
+      "basis_bytes": 311,
+      "singular_method": "std",
+      "singular_prime_seconds": {
+        "65521": [
+          2.8e-05,
+          2.9e-05,
+          2.8e-05
+        ],
+        "1000003": [
+          2.8e-05,
+          2.8e-05,
+          2.8e-05
+        ]
+      }
+    },
+    {
+      "name": "Cyclic-5 lex",
+      "order": "lex",
+      "input_sha256": "eb45f33c85d8bcbd642746684d7fe7697bd6a3897a77f3da8f892b9f0267536a",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 0.0013940429780632257,
+            "solve_seconds": 0.001349599,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 0.001243709004484117,
+            "solve_seconds": 0.001224593,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 0.0012238719500601292,
+            "solve_seconds": 0.001207591,
+            "route": 0
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.0012518939329311252,
+            "solve_seconds": 0.001227678,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 0.001753931981511414,
+            "solve_seconds": 0.001735007,
+            "route": 0
+          },
+          {
+            "elapsed_seconds": 0.0012462929589673877,
+            "solve_seconds": 0.001228289,
+            "route": 0
+          }
+        ]
+      },
+      "singular_seconds": [
+        0.002214,
+        0.0032240000000000003,
+        0.002575
+      ],
+      "basis_sha256": "c6385bf71b1624c8d6004860defab899e23f18eb6dab037861e938db0eb1f805",
+      "basis_bytes": 1594,
+      "singular_method": "stdfglm",
+      "singular_prime_seconds": {
+        "65521": [
+          0.0016,
+          0.0015509999999999999,
+          0.0015249999999999999
+        ],
+        "1000003": [
+          0.001857,
+          0.002386,
+          0.001552
+        ]
+      }
+    },
+    {
+      "name": "Katsura-9 graded",
+      "order": "grevlex",
+      "input_sha256": "9ea88630488c513bf4a5484bee8ce9d37eb3b6c6ac5b9cd10e86a371466b16a4",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 4.809758897055872,
+            "solve_seconds": 4.705833163,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 4.813399853068404,
+            "solve_seconds": 4.708073344,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 5.192108736024238,
+            "solve_seconds": 5.09043271,
+            "route": 1
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 0.6472979029640555,
+            "solve_seconds": 0.539245856,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 0.6470860129920766,
+            "solve_seconds": 0.539205431,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 0.6875990109983832,
+            "solve_seconds": 0.577311894,
+            "route": 1
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "9cbd42f5858eb9ddaada504e8f111d879f8838c83a8aa890f0e5c6a911015c48",
+      "basis_bytes": 10033311,
+      "singular_method": "std",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          5.171189999999999,
+          5.136945,
+          5.0865469999999995
+        ],
+        "1000003": [
+          4.907246,
+          5.00108,
+          5.571393
+        ]
+      }
+    },
+    {
+      "name": "held-out eight quadrics graded",
+      "order": "grevlex",
+      "input_sha256": "90573f0a3af343b503f118bfcc0a94d3545f5b56602488b0f6d6804f16bb8b8f",
+      "samples": {
+        "baseline": [
+          {
+            "elapsed_seconds": 16.519404810969718,
+            "solve_seconds": 15.575911241,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 16.891633727005683,
+            "solve_seconds": 15.95631862,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 17.162082281080075,
+            "solve_seconds": 16.231247284,
+            "route": 1
+          }
+        ],
+        "current": [
+          {
+            "elapsed_seconds": 4.950432926998474,
+            "solve_seconds": 4.014744072,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 4.996425037970766,
+            "solve_seconds": 4.064000294,
+            "route": 1
+          },
+          {
+            "elapsed_seconds": 4.662196820951067,
+            "solve_seconds": 3.755064931,
+            "route": 1
+          }
+        ]
+      },
+      "singular_seconds": [],
+      "basis_sha256": "c1ba8240f14659795dcb7f475a40e6be9094e1416c10f0e6f813cea584b23654",
+      "basis_bytes": 58783538,
+      "singular_method": "std",
+      "singular_process_timeout_on_trial": 1,
+      "singular_prime_seconds": {
+        "65521": [
+          0.41658300000000004,
+          0.414295,
+          0.41374500000000003
+        ],
+        "1000003": [
+          0.413852,
+          0.41553500000000004,
+          0.413048
+        ]
+      }
+    }
+  ]
+}

@@ -92,7 +92,7 @@ def singular_round(cases, method, batches, expected, singular="Singular", timeou
     for i, (record, batch, basis) in enumerate(zip(cases, batches, expected)):
         variables = ",".join(f"x{j}" for j in range(record["n"]))
         script.extend([
-            f'ring benchRing{i}=0,({variables}),{_ORDERS[record["order"]]};',
+            f'ring benchRing{i}={record.get("characteristic", 0)},({variables}),{_ORDERS[record["order"]]};',
             f'ideal inputIdeal={_ideal(record["polys"])};',
             f'ideal expected={_ideal(basis)};',
             f'print("BENCH {i} "+string(measure{batch}(inputIdeal,expected)));',

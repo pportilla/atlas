@@ -185,7 +185,8 @@ def packed_basis(library, payload, lines, can_homogenize, known, order):
         algorithm = library.atlas_groebner_route(handle)
         if algorithm != 1:
             try:
-                record_stage("groebner_basis", "cpu", algorithm="hilbert" if algorithm == 2 else "direct",
+                route_name = {0: "direct", 2: "hilbert", 3: "univariate"}.get(algorithm, "unknown")
+                record_stage("groebner_basis", "cpu", algorithm=route_name,
                              order=order, generators=len(lines), known=known)
             except BaseException:
                 library.atlas_groebner_free(handle)
