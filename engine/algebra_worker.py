@@ -45,7 +45,8 @@ def answer(request, flags):
         if flags == ["--polynomial"]:
             record = _literal(request)
         else:
-            record = dispatch(request, known_basis=flags == ["--known-basis"])
+            standard = flags == ["--standard-quotient-generators"]
+            record = dispatch(request, known_basis=standard or flags == ["--known-basis"], standard_generators=standard)
         status = 200
     except (InputError, UnicodeEncodeError) as exc:
         status, record = 400, error_record("invalid_request", str(exc))

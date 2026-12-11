@@ -98,8 +98,12 @@ Json::Value calculate(const Json::Value& request, Batch batch) {
                                      inputs_per_entry,outputs_per_entry,packed.data(),answers.data());
     for (size_t i=0;i<count;++i) {
         if (ran) {
-            if (op==Reconstruct) values.append(reconstruction(Z(packed[i]), Z(answers[i]), Z(answers[count+i])));
-            else {
+            if (op==Reconstruct) {
+                // Packed reconstruction uses a modulus <= INT32_MAX. GMP has
+                // a signed long constructor on both Linux and macOS.
+                values.append(reconstruction(static_cast<long>(packed[i]), static_cast<long>(answers[i]),
+                                             static_cast<long>(answers[count+i])));
+            } else {
                 if (outputs_per_entry==2 && !answers[count+i]) throw std::invalid_argument("The denominator must be invertible modulo the modulus.");
                 values.append(std::to_string(answers[i]));
             }

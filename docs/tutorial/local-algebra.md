@@ -7,8 +7,8 @@ A polynomial equation may describe several points when only one is of interest. 
 The equations $x^2(x-1)=0$ and $y=0$ define a double point at $(0,0)$ and a simple point at $(1,0)$. The global quotient sees them both.
 
 ```atlas
-x, y = coordinates("x", "y")
-I = ideal(x^2*(x-1), y, order="lex")
+x, y = coordinates("x", "y", order="lex")
+I = ideal(x^2*(x-1), y)
 G = quotient_basis(I)
 L = local_quotient_basis(I)
 print(G.basis, L.basis)                                    # (1, x, x^2) (1, x)

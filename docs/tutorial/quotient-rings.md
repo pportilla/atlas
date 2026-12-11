@@ -70,7 +70,7 @@ phi = hom(D, B, images=(b^2,))
 print(phi(a) == b^2, phi(a^2) == 0)                     # True True
 ```
 
-The map checks the defining relation and can be applied to any element of `D`. The built-in projection `A.projection` is itself a ring map, from `A.ambient` to `A`. [Ring maps and substitutions](rings.md#move-a-polynomial-between-rings) · [Methods on residue classes](../reference/saved-values.md#quotient-rings-and-residue-classes)
+The map checks the defining relation and can be applied to any element of `D`. The built-in projection `A.map` is itself a ring map, from `A.ambient` to `A`. [Ring maps and substitutions](rings.md#move-a-polynomial-between-rings) · [Methods on residue classes](../reference/saved-values.md#quotient-rings-and-residue-classes)
 
 ## Localize at a prime
 

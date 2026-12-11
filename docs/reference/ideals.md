@@ -16,7 +16,7 @@ print(intersection(ideal(x), ideal(y)).generators)    # (x*y,)
 
 | To obtain | Write |
 | --- | --- |
-| An ideal, optionally with a monomial order | `ideal(f, g)`, `ideal(f, g, order="lex")` |
+| An ideal in the parent ring’s order | `ideal(f, g)` |
 | Its reduced Gröbner basis | `groebner(I).generators` |
 | The remainder of a polynomial | `normal_form(f, I)` |
 | Whether a polynomial lies in the ideal | `membership(f, I).value` |

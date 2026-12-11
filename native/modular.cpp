@@ -34,6 +34,7 @@
 //
 // Nothing here is probabilistic: an unlucky prime, or an unlucky random
 // combination in the F4 trace, can only cost time.
+#include "chow_basis.hpp"
 #include "f4_trace.hpp"
 #include "groebner.hpp"
 #include "groebner_verify.hpp"
@@ -570,11 +571,13 @@ bool lift_images(const std::vector<uint32_t>& primes, std::vector<std::vector<ui
 // The certificate of 7.3 for a lifted homogeneous basis. On success the
 // reduced basis for the given order is left in `result`.
 bool certify_homogeneous(const Ring& R, const Ring& H, const std::vector<Poly>& generators, const std::vector<Poly>& basis,
-                         Engine& result, ModularReport& stats) {
+                         Engine& result, ModularReport& stats, const std::vector<uint32_t>& f4_primes, const Z& modulus) {
     const auto clock = std::chrono::steady_clock::now();
     ++stats.verifications;
     ++certification_attempts;
-    std::optional<bool> proved = HomogeneousCertificate{}.check(H, basis, generators);
+    std::optional<bool> proved;
+    if (!f4_primes.empty() && norm_certificate(H, generators, basis, f4_primes, modulus)) proved = true;
+    else proved = HomogeneousCertificate{}.check(H, basis, generators);
     if (!proved.has_value()) {
         Engine check;
         check.R = H;
@@ -641,7 +644,7 @@ int lift_and_certify(const Ring& R, const Ring& H, const std::vector<Poly>& gene
     for (const std::vector<u64>& m : output_monomials) monomials.push_back(&m);
     std::vector<Poly> basis;
     if (!lift_images(primes, images, trace_prime, used, modulus, lifted, monomials, lengths, stats, basis)) return -1;
-    return certify_homogeneous(R, H, generators, basis, result, stats);
+    return certify_homogeneous(R, H, generators, basis, result, stats, {}, modulus);
 }
 
 // Whether the F4 traces serve this problem.
@@ -844,7 +847,7 @@ bool f4_modular_basis(const Ring& R, const Ring& H, const std::vector<Poly>& gen
                              stats, basis))
                 continue;
             if (direct ? certify_direct(R, generators, tracer, basis, result, stats, threads)
-                       : certify_homogeneous(R, H, generators, basis, result, stats))
+                       : certify_homogeneous(R, H, generators, basis, result, stats, primes, modulus))
                 return true;
             // A stable lift that is not a basis: more primes correct a chance
             // reconstruction; after that the trace is the suspect.

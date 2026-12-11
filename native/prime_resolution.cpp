@@ -4,6 +4,7 @@
 #include "prime_witness_enumeration.hpp"
 #include "affine_ideal_resolution.hpp"
 #include "prime_localization.hpp"
+#include "ring_presentation.hpp"
 #include "rational_sparse_json.hpp"
 #include <algorithm>
 #include <chrono>
@@ -438,6 +439,8 @@ class Search {
     }
 };
 J operation(const J &q) {
+    if (q["operation"] == "ring-presentation")
+        return ring_presentation_operation(q);
     if (q["operation"] == "localization")
         return localization_operation(q);
     if (q["operation"] == "verify") {

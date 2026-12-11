@@ -200,7 +200,7 @@ class SessionTranscriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'basis.atlas'
             prompt = '\n'.join([
-                'x,y=coordinates("x","y")',
+                'x,y=coordinates("x","y", order="lex")',
                 'I=ideal(x^2-1,y-x,order="lex")',
                 'G=groebner(I,compute="cpu")',
                 'a=normal_form(x^2+y/2,G,compute="cpu")',

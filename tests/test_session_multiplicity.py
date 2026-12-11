@@ -12,7 +12,7 @@ from tests.cli_support import run_prompt, run_script
 class MultiplicitySessionTests(unittest.TestCase):
     def test_global_length_and_infinite_colength_at_both_entry_points(self):
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             I = ideal((x^2+1)^2, y-x, order="lex")
             m = multiplicity(I, compute="cpu")
             print(m, m.value, m.finite, m.scope)
@@ -31,7 +31,7 @@ class MultiplicitySessionTests(unittest.TestCase):
     def test_trusted_basis_uses_projected_ring_and_replay_is_portable(self):
         session = new_session(None)
         list(session.run(dedent("""
-            z, x, y = coordinates("z", "x", "y")
+            z, x, y = coordinates("z", "x", "y", order="lex")
             J = eliminate(ideal(z-x, y-x, (x-1)^3, order="lex"), z)
             B = groebner(J)
             m = multiplicity(B, compute="cpu")

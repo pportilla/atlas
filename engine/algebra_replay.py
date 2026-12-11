@@ -29,6 +29,10 @@ def _command(request):
     field_text = json.dumps(field, separators=(",", ":")) if isinstance(field, dict) else field
     args = ["./atlas", "algebra", request["operation"], "--vars", ",".join(ring["variables"]),
             "--field", field_text, "--order", ring["order"], "--compute", request["compute"]]
+    if "grading" in ring:
+        args.append("--grading=" + ",".join(map(str,ring["grading"])))
+    if "parameters" in operands:
+        args.append("--parameters=" + json.dumps(operands["parameters"], separators=(",",":")))
     if "relations" in ring and not ring["relations"]:
         args.append("--quotient-ring")
     for relation in ring.get("relations", ()):
@@ -99,7 +103,9 @@ def _script(request, prepared, generator_text):
         if "rhs" in prepared:
             args.append(f"rhs={prepared['rhs']!r}")
         return f"result = matrix_analysis({', '.join(args)})"
-    if "relations" in request["ring"] or request["operation"] in (
+    if "ideal" in prepared and not request["ring"]["variables"] and request["ring"]["order"] != "grevlex":
+        return None
+    if "grading" in request["ring"] or "parameters" in request["operands"] or "relations" in request["ring"] or request["operation"] in (
             "ideal", "hensel-factors", "quotient-ring", "ae-codimension", "ae-codimension-tm-filt", "ae-codimension-tm-alg", "ae-codimension-tm-global", "ae-codimension-tm-init", "polynomial-arithmetic", "modular-arithmetic",
             "jacobian-ring"):
         # Preserve the original operands for one-shot declarations, quotient
@@ -121,7 +127,8 @@ def _script(request, prepared, generator_text):
     lines = []
     if names:
         labels = ", ".join(map(json.dumps, names))
-        lines.append(f"{variables} = coordinates({labels}, coeffs=QQ)")
+        order_option = "" if request["ring"]["order"] == "grevlex" else ", order=" + repr(request["ring"]["order"])
+        lines.append(f"{variables} = coordinates({labels}, coeffs=QQ{order_option})")
     for var, key in (("I", "ideal"), ("J", "other_ideal"), ("J", "prime")):
         if key not in prepared:
             continue

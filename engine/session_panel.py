@@ -32,9 +32,9 @@ def _ring_label(space, references, ideal_names, paths):
         return repr(space)
     if isinstance(space, QuotientRing):
         ambient = references[space.ambient]
-        ideal = ideal_names.get(space.defining_ideal)
-        if ideal and isinstance(space.defining_ideal.parent, QuotientRing):
-            return f"{paths[space.defining_ideal.parent]}/{ideal}"
+        ideal = ideal_names.get(space._quotient_by)
+        if ideal and isinstance(space._quotient_by.parent, QuotientRing):
+            return f"{paths[space._quotient_by.parent]}/{ideal}"
         relations = space._record["result"]["relations"]
         if len(relations) > 3 or sum(map(len, relations)) > 36:
             return f"{ambient}/{ideal}" if ideal else f"{ambient} (quotient)"
@@ -104,7 +104,7 @@ def _describe(value):
     if isinstance(value, (RingHomomorphism, LocalizationMap)):
         return "Maps", "ring map"
     if isinstance(value, _Coordinates):
-        names = value.parent.variables
+        names = value.parent.names
         if len(names) > 6:
             return "Coordinate tuples", f"tuple[{len(names)}]"
         if isinstance(value.parent, QuotientRing):

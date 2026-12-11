@@ -9,7 +9,7 @@
 namespace atlas::prime {
 Json::Value integer_json(const mpz_class &a) {
     // Strings preserve integers wider than portable JSON readers can decode.
-    return a.fits_sint_p() ? Json::Value(a.get_si()) : Json::Value(a.get_str());
+    return a.fits_sint_p() ? Json::Value(static_cast<Json::Int>(a.get_si())) : Json::Value(a.get_str());
 }
 namespace {
 mpz_class integer(const Json::Value &j) {

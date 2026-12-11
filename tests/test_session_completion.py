@@ -54,6 +54,8 @@ class SessionCompletionTests(unittest.TestCase):
             from engine.session_help import algebra_help_values
             self.assertEqual(candidates("I.q", self.session), ["I.quotient_ring"])
             self.assertIn("I.quotient_ring", algebra_help_values(self.session))
+            self.assertEqual(candidates("R1.i", self.session), ["R1.ideal("])
+            self.assertEqual(candidates("QQ.i", self.session), ["QQ.ideal("])
         self.assertEqual(candidates("g.m", self.session), ["g.multiplicity("])
         self.assertEqual(candidates("g.ord", self.session), ["g.order"])
         self.assertEqual(candidates("g.pol", self.session), ["g.polynomial"])

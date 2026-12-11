@@ -4,6 +4,7 @@ The caller supplies ordered native coordinates and owns the execution scope.
 Only the wire adapter converts the resulting polynomials to text.
 """
 from dataclasses import dataclass
+from functools import cached_property
 
 from . import groebner as gb
 from . import native_polynomial as np
@@ -58,6 +59,15 @@ class ReducedBasis:
         return self._basis.contains(polynomial)
 
 
+class _NativeReducedBasis(ReducedBasis):
+    def __init__(self, variables, order, basis):
+        self.__dict__.update(gens=variables, order=order, _basis=basis)
+
+    @cached_property
+    def exprs(self):
+        return tuple(self._basis.exprs)
+
+
 def _restore_native(generators, variables, order):
     """Load verified rows without forming new critical pairs in either representation."""
     support = (m for f in generators for m in np.terms(variables, f))
@@ -88,7 +98,7 @@ def _make_basis(generators, variables, order, *, trusted):
         basis = _restore_native(generators, variables, order)
     else:
         basis = gb.groebner(generators, variables, order=order)
-    return ReducedBasis(variables, order, tuple(basis.exprs), basis)
+    return _NativeReducedBasis(variables, order, basis)
 
 
 def reduced_basis(generators, variables, *, order="grevlex"):
@@ -127,7 +137,19 @@ def handle(operation, ring, operands):
         return format_poly(np.terms(variables, f), ring["variables"])
 
     if operation == "groebner":
-        return {"type": "basis", "ring": ring, "generators": [display(f) for f in basis.exprs]}
+        if isinstance(basis._basis, gb.NativeBasis):
+            # FLINT has already rendered each reduced rational coefficient.
+            # Keep its decimal spelling while arranging the terms for display.
+            generators = []
+            for row in basis._basis.rows:
+                terms = {}
+                for term in row.split(";") if row else ():
+                    coefficient, *powers = term.split()
+                    terms[tuple(map(int, powers))] = coefficient
+                generators.append(format_poly(terms, ring["variables"], scalar=str))
+        else:
+            generators = [display(f) for f in basis.exprs]
+        return {"type": "basis", "ring": ring, "generators": generators}
     if operation == "normal-form":
         remainder = normal_form(operands["polynomial"], basis)
         return {"type": "polynomial", "ring": ring, "polynomial": display(remainder)}

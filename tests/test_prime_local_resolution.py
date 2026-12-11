@@ -171,7 +171,7 @@ class PrimeLocalResolutionTests(unittest.TestCase):
         s = new_session(calculate_resolution)
         list(
             s.run(
-                'R=ring("x","y","localInv",coeffs=GF(4))\nP=ideal(x,y,localInv,order="lex")\n'
+                'R=ring("x","y","localInv",coeffs=GF(4),order="lex")\nP=ideal(x,y,localInv,order="lex")\n'
                 "I=ideal(localInv,x*(y+1))\nZ=resolve(I,prime=P)"
             )
         )

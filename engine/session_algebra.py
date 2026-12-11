@@ -23,6 +23,9 @@ if TYPE_CHECKING:
     from .session_maps import RingHomomorphism
 
 
+from .session_presentation import IdealProperties, ParentOrder, standardize
+
+
 class _RingValue:
     _fields = {"variables", "coordinates", "coeffs", "order", "ring", "ambient"}
 
@@ -44,7 +47,10 @@ class _RingValue:
 
     @property
     def ring(self):
-        return {"field": "QQ", "variables": list(self.variables), "order": self.order}
+        ring = {"field": "QQ", "variables": list(self.variables), "order": self.order}
+        if any(self._space.grading):
+            ring["grading"] = list(map(integer_text,self._space.grading))
+        return ring
 
     def session_attribute(self, name):
         if name in self._fields:
@@ -53,13 +59,18 @@ class _RingValue:
 
 
 @dataclass(frozen=True, eq=False, repr=False)
-class PresentedIdeal(_RingValue):
+class PresentedIdeal(_RingValue, IdealProperties):
     """An ideal carried by generators in a finite-field polynomial ring or affine chart."""
 
     _space: _CoordinateSpace
     generators: tuple[Polynomial, ...]
-    order: str
-    _fields = _RingValue._fields | {"parent", "generators"}
+    order: str = ParentOrder()
+    _fields = _RingValue._fields | IdealProperties._property_fields | {"parent", "generators", "quotient_ring"}
+
+    @cached_property
+    def quotient_ring(self):
+        from .session_pullback import PresentedQuotient
+        return PresentedQuotient.from_ideal(self)
 
     @property
     def parent(self):
@@ -81,18 +92,18 @@ _unprepared = object()
 
 
 @dataclass(frozen=True, eq=False, repr=False)
-class Ideal(_RingValue):
+class Ideal(_RingValue, IdealProperties):
     _space: _CoordinateSpace
     generators: tuple[Polynomial, ...]
-    order: str
-    _fields = _RingValue._fields | {"generators", "parent", "quotient_ring"}
+    order: str = ParentOrder()
+    _fields = _RingValue._fields | IdealProperties._property_fields | {"generators", "parent", "quotient_ring"}
     _label = "ideal"
 
     def __init__(self, _space, generators, order, prepared=_unprepared):
         state = self.__dict__
         state["_space"] = _space
         state["generators"] = generators
-        state["order"] = order
+        object.__setattr__(self,"order",order)
         if prepared is not _unprepared:
             state["_native_ideal"] = prepared
 
@@ -169,6 +180,26 @@ class _Result(_RingValue):
 
 
 @dataclass(frozen=True, eq=False)
+class _PresentationResult(_Result):
+    _space: _CoordinateSpace
+    order: str
+    _record: dict
+    _fields = _Result._fields | {"value"}
+
+    @property
+    def value(self):
+        return deepcopy(self._record["result"]["value"])
+
+    @property
+    def ring(self):
+        return deepcopy(self._record["result"]["ring"])
+
+    @property
+    def coeffs(self):
+        return self._space.coeffs
+
+
+@dataclass(frozen=True, eq=False, repr=False)
 class _ModularValues(_Result):
     _space: _CoordinateSpace
     order: str
@@ -264,7 +295,7 @@ class _NativeIdealResult(_IdealResult):
         # session results here would retain the entire history of a product.
         state = self.__dict__
         state["_space"] = parent
-        state["order"] = order
+        object.__setattr__(self,"order",order)
         state["_native_ideal"] = handle
         state["_history"] = operation, left, right, compute, elapsed
 
@@ -319,6 +350,24 @@ class _Basis(_IdealResult):
     """Only the dispatcher can return a verified, reduced basis to the session."""
 
     _label = "Groebner basis"
+    is_standard = True
+
+    def __init__(self, space, order, record):
+        self.__dict__.update(_space=space, _record=record)
+        object.__setattr__(self,"order",order)
+
+    @cached_property
+    def generators(self):
+        # The complete reduced basis is already in the worker's record.
+        # Build live polynomials in the owning ring when an operation uses them.
+        space = self._space
+        return tuple(Polynomial(space, _decode_algebra_polynomial(text, space))
+                     for text in self._record["result"]["generators"])
+
+    def _generator_text(self, names):
+        if tuple(sorted(names)) == names:
+            return self._record["result"]["generators"]
+        return super()._generator_text(names)
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -602,6 +651,22 @@ class _PolynomialResult(_Result, _OrderedPolynomial):
         return self
 
 
+class _PresentedRemainder(_PolynomialResult):
+    @property
+    def coeffs(self):
+        return self.parent.coeffs
+
+    @property
+    def ring(self):
+        return deepcopy(self._record["result"]["ring"])
+
+    @property
+    def value(self):
+        return self
+
+    _fields = _PolynomialResult._fields | {"value"}
+
+
 class _NativeGCDResult(_PolynomialResult):
     """A computed GCD with its native value and the operands needed for replay."""
 
@@ -728,11 +793,27 @@ class _QuotientMembership(_ScalarResult):
 
     @property
     def variables(self):
-        return self.parent.variables
+        return self.parent.names
 
     @property
     def ring(self):
         return self.parent.ring
+
+
+class _PresentationBoolean(_ScalarResult):
+    _fields = _ScalarResult._fields | {"parent"}
+
+    @property
+    def parent(self):
+        return self._space
+
+    @property
+    def ring(self):
+        return deepcopy(self._record["result"]["ring"])
+
+    @property
+    def coeffs(self):
+        return self.parent.coeffs
 
 
 class _QuotientData:
@@ -1068,12 +1149,12 @@ _subspaces = WeakValueDictionary()
 _absolute_factor_spaces = WeakValueDictionary()
 
 
-def _number_field_space(names, field):
+def _number_field_space(names, field, **declaration):
     from .session_polynomial import _NumberField
     parameter = native.Dummy(field["generator"])
     row, = affine_request(["decode", parameter.name, field["minimal_polynomial"]])
     coefficient_field = _NumberField(parameter, native.from_row((parameter,), row), field["embedding"])
-    return _CoordinateSpace.named(names, coeffs=coefficient_field)
+    return _CoordinateSpace.named(names, coeffs=coefficient_field, **declaration)
 
 
 def _absolute_factor_space(source, field):
@@ -1092,10 +1173,13 @@ def _result_space(space, names):
         return space
     by_name = dict(zip(space.names, space.generators))
     survivors = tuple(by_name[name] for name in names)
-    projected = _subspaces.get(survivors)
+    key = (space, survivors)
+    projected = _subspaces.get(key)
     if projected is None:
-        projected = _CoordinateSpace(survivors)
-        _subspaces[survivors] = projected
+        weights = dict(zip(space.names, space.grading))
+        projected = _CoordinateSpace(survivors, _monomial_order=space._monomial_order,
+                                     _weights=tuple(weights[n] for n in names))
+        _subspaces[key] = projected
     return projected
 
 
@@ -1120,9 +1204,14 @@ def _declared_space(ring, variables):
     from .session_quotient import QuotientRing
     if (ring is None) == (variables is None):
         raise ValueError("Supply exactly one of ring=f.parent or variables=(x, y).")
-    if ring is not None and not isinstance(ring, (_CoordinateSpace, QuotientRing)):
+    space = ring if ring is not None else _coordinate_space(variables)
+    if not isinstance(space, (_CoordinateSpace, QuotientRing)):
+        from .session_localization import LocalRing
+        if isinstance(space, LocalRing):
+            raise TypeError("This operation requires polynomial coordinates. "
+                            "Use L.ambient.coordinates for a calculation in the ambient polynomial ring.")
         raise TypeError("Pass a live parent ring, for example ring=f.parent.")
-    return ring if ring is not None else _coordinate_space(variables)
+    return space
 
 
 def polynomial(source, *, ring=None, variables=None):
@@ -1161,43 +1250,35 @@ def polynomial(source, *, ring=None, variables=None):
     return Polynomial(space, native.from_kernel_row(generators, record["terms"]))
 
 
-def _polynomial_inputs(values, order, variables, default_space=None, *, ring=None, marked=False, finite=False):
-    from .session_quotient import QuotientElement, QuotientRing
+def _polynomial_inputs(values, order, variables, default_space=QQ, *, ring=None, marked=False, finite=False, inherit_order=False):
+    from .session_quotient import QuotientRing
     if variables is None and ring is None:
-        space = default_space
-        for f in values:
-            if isinstance(f, Polynomial):
-                if f._space is not QQ:
-                    space = f._space
-                    break
-                if space is None:
-                    space = QQ
-        if space is None:
-            if any(isinstance(f, QuotientElement) for f in values):
-                raise TypeError("Ideal generators must lie in an ambient polynomial ring. "
-                                "Use .representative to select an ambient polynomial explicitly.")
-            raise ValueError("For a constant or empty ideal, supply ring=QQ, ring=f.parent, or variables=(x, y).")
+        space = next((f.parent for f in values if isinstance(f, Polynomial) and f.parent is not QQ), default_space)
     else:
         space = _declared_space(ring, variables)
     if isinstance(space, QuotientRing):
         raise TypeError("This operation requires a polynomial ring. Use K.ambient for the ambient ring of a quotient K.")
     if space.coeffs is not QQ and not (finite if space.coeffs.characteristic else marked):
         raise ValueError("Algebra operations require polynomial coordinates over QQ.")
-    if space.has_relations and not (finite and space.coeffs.characteristic):
+    if space.has_relations and not (inherit_order or finite and space.coeffs.characteristic):
         raise ValueError("Algebra operations require polynomial coordinates with no quotient-ring relations.")
+    if inherit_order:
+        if order is not None and order != space._monomial_order:
+            raise ValueError(f"The parent ring uses {space._monomial_order!r}. Declare different monomial orders on separate rings.")
+        order = space._monomial_order
     # The common declaration already holds immutable polynomials in their exact
     # live parent. The general path also handles scalar embeddings and order-bearing results.
     if isinstance(values, tuple) and all(type(f) is Polynomial and f._space is space for f in values):
         polynomials = values
         if order is None:
-            order = "grevlex"
+            order = space._monomial_order
     else:
         polynomials = tuple(_polynomial(f, space) for f in values)
         if order is None:
             orders = {f.order for f in polynomials if isinstance(f, _OrderedPolynomial)}
             if len(orders) > 1:
                 raise ValueError("Choose an explicit monomial order for these polynomials.")
-            order = next(iter(orders), "grevlex")
+            order = next(iter(orders), space._monomial_order)
     if order not in ("lex", "grevlex"):
         raise ValueError("Unsupported monomial order. Choose lex or grevlex.")
     return space, polynomials, order
@@ -1211,27 +1292,32 @@ def _assemble_ideal(space, generators):
 
 
 def ideal(*generators, order=None, variables=None, ring=None):
-    """Return the ideal generated by the given elements in their parent ring.
+    """Return the ideal generated by the given elements in the specified or inferred ring.
 
     >>> R = ring("x", "y")
-    >>> L = localized_ring(ideal(x, y))
-    >>> J = ideal(L.fraction(x, 1+y))
-    >>> J.parent == L  # True
+    >>> Z = ideal(0)
+    >>> Z.parent == R  # True
+    >>> K = quotient_ring(Z)
+    >>> K(x+y).representative == x+y  # True
 
-    Docs: docs/thematic/prime-resolution.md#ideals-in-local-rings
+    Docs: docs/tutorial/rings.md#quotient-by-the-zero-ideal
     """
     from .session_localization import LocalRing, LocalFraction, LocalIdeal
     from .session_quotient import QuotientElement, QuotientIdeal, QuotientRing
+    if ring is None and variables is None and len(generators) == 1 and isinstance(generators[0], _Coordinates):
+        ring = generators[0].parent
     generators = _unpack(generators)
     if ring is None and isinstance(variables, _Coordinates) and isinstance(variables.parent, LocalRing):
         ring, variables = variables.parent, None
     if ring is None and variables is None:
         ring = next((f.parent for f in generators if isinstance(f, LocalFraction)), None)
     if isinstance(ring, LocalRing):
+        if order is not None and order != ring.order:
+            raise ValueError("A local ideal inherits the monomial order of its parent.")
         if variables is not None:
             raise ValueError("A local ideal already carries its ambient coordinates.")
         fractions = tuple(f if isinstance(f, LocalFraction) else ring.fraction(f) for f in generators)
-        return LocalIdeal(ring, fractions, "grevlex" if order is None else order)
+        return LocalIdeal(ring, fractions, ring.order if order is None else order)
     explicit_parent = variables is not None or ring is not None
     if explicit_parent:
         ring = _declared_space(ring, variables)
@@ -1246,8 +1332,8 @@ def ideal(*generators, order=None, variables=None, ring=None):
         # polynomial parent. A geometric generator determines that parent.
         ring = next((f.parent for f in generators if isinstance(f, Polynomial)
                      and f.coeffs.characteristic and f.parent is not f.coeffs), None)
-    space, generators, order = _polynomial_inputs(generators, order, None, ring=ring, finite=True)
-    if space.coeffs.characteristic:
+    space, generators, order = _polynomial_inputs(generators, order, None, ring=ring, finite=True, marked=True, inherit_order=True)
+    if space.coeffs is not QQ or space.has_relations:
         return PresentedIdeal(space, generators, order)
     return Ideal(space, generators, order, _assemble_ideal(space, generators))
 
@@ -1270,6 +1356,13 @@ def _decode_algebra_polynomial(text, space):
 def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_generators=None):
     result = record["result"]
     kind = result["type"]
+    if kind == "presentation-value":
+        if type(result["value"]) is bool:
+            return _PresentationBoolean(space, result["ring"]["order"], result["value"], record)
+        if result.get("action") == "reduce" and isinstance(space, _CoordinateSpace):
+            value = polynomial(result["value"], ring=space)
+            return _PresentedRemainder(space, value._value, result["ring"]["order"], record)
+        return _PresentationResult(space, result["ring"]["order"], record)
     if kind == "modular-values":
         relation = result.get("field_polynomial")
         def convert(value):
@@ -1346,9 +1439,10 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
         return _Normalization(space, order, record, tuple(components))
     if record["operation"] == "eliminate":
         return _EliminatedIdeal(space, polynomials(result["generators"]), order, record, inclusion())
-    if kind in ("basis", "ideal"):
-        cls = _Basis if kind == "basis" else _IdealResult
-        return cls(space, polynomials(result["generators"]), order, record)
+    if kind == "basis":
+        return _Basis(space, order, record)
+    if kind == "ideal":
+        return _IdealResult(space, polynomials(result["generators"]), order, record)
     if kind == "primary-decomposition":
         components = tuple(_PrimaryComponent(Ideal(space, polynomials(component["primary"]), order),
                                              Ideal(space, polynomials(component["prime"]), order))
@@ -1430,16 +1524,16 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
     raise ValueError(f"Unknown algebra result type {kind!r}.")
 
 
-def _evaluate(request, *, known_basis=False, typed_map=False):
+def _evaluate(request, *, known_basis=False, typed_map=False, standard_generators=False):
     from .algebra import calculate_algebra
 
-    status, record = calculate_algebra(request, known_basis=known_basis, _typed_map=typed_map)
+    status, record = calculate_algebra(request, known_basis=known_basis, _typed_map=typed_map, standard_generators=standard_generators)
     if status != 200:
         raise ValueError(record["error"]["message"])
     return record
 
 
-def _evaluate_live_quotient_ideal(request):
+def _evaluate_live_quotient_ideal(request, *, standard_generators=False):
     """Evaluate already-serialized live operands; the kernel may decline in-process work."""
     from .algebra import dispatch
 
@@ -1452,10 +1546,10 @@ def _evaluate_live_quotient_ideal(request):
         # Bound parsing before the native work gate. Every polynomial here is
         # already expanded by Atlas; a public request can contain arbitrary expressions.
         if short_exponent and all(len(group) <= 16 and all(len(row) <= 256 for row in group) for group in groups):
-            result = dispatch(request, known_basis=True, try_bounded_quotient=True)
+            result = dispatch(request, known_basis=True, try_bounded_quotient=True, standard_generators=standard_generators)
             if result is not None:
                 return result
-    return _evaluate(request, known_basis=True)
+    return _evaluate(request, known_basis=True, standard_generators=standard_generators)
 
 
 def algebra_request(source):
@@ -1469,9 +1563,27 @@ def algebra_request(source):
         return replay(request)
     record = _evaluate(request)
     names = request["ring"]["variables"]
-    space = _CoordinateSpace.named(names)
-    if record["operation"] == "polynomial-arithmetic" and isinstance(record["result"]["ring"]["field"], dict):
-        space = _number_field_space(names, record["result"]["ring"]["field"])
+    ring = request["ring"]
+    coeffs = QQ
+    field = ring.get("field")
+    marked = isinstance(field, dict) and "embedding" in field
+    if isinstance(field, dict) and not marked and record["operation"] in ("ring-presentation", "localized-ring"):
+        from .finite_fields import archived_field
+        coeffs = archived_field(ring["field"])
+    declaration = dict(order=ring.get("order", "grevlex"),
+                       grading=tuple(integer_from_decimal(str(w)) for w in ring.get("grading", ())))
+    if marked:
+        space = _number_field_space(names, record["result"]["ring"]["field"], **declaration)
+    else:
+        space = _CoordinateSpace.named(names, coeffs=coeffs, **declaration)
+    if record["operation"] in ("ring-presentation", "localized-ring"):
+        from .session_presentation import ideal_from_rows
+        if ring.get("relations"):
+            space = ideal_from_rows(space, ring["relations"]).quotient_ring
+        if record["operation"] == "localized-ring":
+            from .session_localization import replay_localization
+            space = replay_localization(space, request["operands"]["parameters"])
+        return _typed(record, space)
     if record["operation"] == "quotient-ring" and "relations" in request["ring"]:
         from .session_quotient import replay_further_quotient
         return replay_further_quotient(request, record, space)
@@ -1490,6 +1602,8 @@ def _require_ideal(value, *, allow_quotient=False):
 
 def _calculate(operation, left, compute, **operands):
     from .session_quotient import QuotientIdeal
+    if operation in ("normal-form", "membership") and isinstance(left, Ideal):
+        left = vars(left).get("_standard_basis", left)
     if isinstance(left, QuotientIdeal) and operation in QUOTIENT_IDEAL_OPERATIONS:
         parent = left.parent
         if "other_ideal" in operands:
@@ -1499,7 +1613,9 @@ def _calculate(operation, left, compute, **operands):
             operands["polynomial"] = str(parent._lift(operands["polynomial"]))
         operands["ideal"] = left._record["result"]["generators"]
         request = dict(operation=operation, ring=parent.ring, operands=operands, compute=compute)
-        return _typed(_evaluate_live_quotient_ideal(request), parent.ambient, quotient_parent=parent)
+        standard = operation in ("membership", "normal-form") and left.operation == "groebner"
+        record = _evaluate_live_quotient_ideal(request, standard_generators=standard)
+        return _typed(record, parent.ambient, quotient_parent=parent)
     accepts_cone = operation in ("tangent-cone-hilbert-series", "zariski-tangent-space", "embedding-dimension",
                                  "local-dimension", "local-smoothness")
     local_basis = (isinstance(left, _LocalStandardBasis)
@@ -1539,11 +1655,33 @@ def _calculate(operation, left, compute, **operands):
 
 
 def groebner(ideal, *, compute="auto"):
-    return _calculate("groebner", ideal, compute)
+    from .session_localization import LocalIdeal
+    if isinstance(ideal, (PresentedIdeal, LocalIdeal)):
+        from .session_presentation import standardize
+        return standardize(ideal, compute=compute)
+    if compute == "auto" and isinstance(ideal, Ideal) and "_standard_basis" in vars(ideal):
+        return vars(ideal)["_standard_basis"]
+    basis = _calculate("groebner", ideal, compute)
+    vars(basis)["is_standard"] = True
+    vars(basis)["_standard_basis"] = basis
+    vars(ideal).setdefault("_standard_basis", basis)
+    return basis
 
 
 def normal_form(polynomial, ideal, *, compute="auto"):
+    if isinstance(ideal, PresentedIdeal):
+        return _presented_reduction(polynomial, ideal, "reduce", compute)
     return _calculate("normal-form", ideal, compute, polynomial=polynomial)
+
+
+def _presented_reduction(element, ideal, action, compute):
+    parent = ideal.parent
+    basis = vars(ideal).get("_standard_basis", ideal)
+    ring = dict(ideal.ring, relations=list(map(str, parent.relation_ideal.generators)),
+                grading=list(map(integer_text, parent.ambient.grading)))
+    params = dict(action=action, generators=list(map(str, basis.generators)), polynomial=str(_polynomial(element, parent)))
+    request = dict(operation="ring-presentation", ring=ring, operands=dict(parameters=params), compute=compute)
+    return _typed(_evaluate(request), parent)
 
 
 def _local_point(point, dimension):
@@ -1568,6 +1706,23 @@ def local_normal_form(polynomial, ideal, *, point=None, compute="auto"):
 
 
 def membership(polynomial, ideal, *, compute="auto"):
+    from .session_localization import LocalIdeal
+    if isinstance(ideal, PresentedIdeal):
+        return _presented_reduction(polynomial, ideal, "contains", compute)
+    if isinstance(ideal, LocalIdeal):
+        numerator, _ = ideal.parent._pair(polynomial)
+        parent = ideal.parent
+        data = {k: v for k, v in parent._presentation.items() if k in
+                ("prime", "primes", "kind", "element", "quotient_relations")}
+        base = parent
+        while base._quotient_by is not None:
+            base = base.domain
+        ring = dict(variables=list(parent.names), relations=list(map(str, base.relation_ideal.generators)),
+                    grading=list(map(integer_text, parent.ambient.grading)), order=parent.order,
+                    field="QQ" if parent.coeffs is QQ else parent.coeffs.declaration)
+        data.update(action="contains", generators=[f._numerator for f in ideal.generators], polynomial=numerator)
+        request = dict(operation="localized-ring", ring=ring, operands=dict(parameters=data), compute=compute)
+        return _typed(_evaluate(request), ideal.parent)
     return _calculate("membership", ideal, compute, polynomial=polynomial)
 
 
@@ -2104,7 +2259,7 @@ def local_smoothness(ideal, *, point=None, compute="auto"):
 
 
 def algebra_bindings():
-    return {"polynomial": polynomial, "ideal": ideal, "groebner": groebner, "gcd": gcd, "factor": factor,
+    return {"polynomial": polynomial, "ideal": ideal, "standardize": standardize, "groebner": groebner, "gcd": gcd, "factor": factor,
             "hensel_factors": hensel_factors, "cancel_fraction": cancel_fraction, "squarefree_factor": squarefree_factor, "absolute_factor": absolute_factor, "polynomial_division": polynomial_division, "extended_gcd": extended_gcd,
             "resultant": resultant,
             "normal_form": normal_form, "membership": membership,

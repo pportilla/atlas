@@ -78,6 +78,14 @@ builtin_registration = session("Python built-in registered in the session", "ses
 # including its example, implementation and tests.
 _GROUPS = {
     "docs/reference/rings.md": {
+        **{name: Entry((session("Describe the denominator set", "session_localization", "def " + name + "("),),
+                       (example("Construct and inspect five rings", "ring_presentations",
+                                "five_presentations_at_both_entry_points"),))
+           for name in ("at_primes", "invert", "total_fractions")},
+        "standardize": Entry(
+            (native("Standard bases and ideal predicates", "ring_presentation", "Basis ordered_basis("),
+             session("Reuse a standard basis", "session_presentation", "def standardize(ideal,")),
+            (example("Check laziness and reuse", "ring_presentations", "inspection_is_passive_and_failed_checks_can_retry"),)),
         "localized_ring": Entry(
             (native("Certify a local polynomial ring and its fractions", "prime_localization", "JsonValue localization_operation("),),
             (example("Compute in a local ring and its quotient stalk", "prime_local_resolution",
@@ -88,7 +96,7 @@ _GROUPS = {
             (example("Resolve with an extension-field coefficient", "finite_extension_resolution", "field_and_ring_at_prompt_and_in_script"),
              example("Declare and use a prime coefficient field", "prime_field_cusp", "field_and_ring_at_prompt_and_in_script"))),
         "ring": Entry(
-            (session("Declare a ring and its generators", "session_polynomial", "def ring(*names, coeffs=QQ, fresh=False):"),),
+            (session("Declare a ring and its generators", "session_polynomial", "def ring(*names, coeffs=QQ, order="),),
             (example("Use the coordinates of a declared ring", "session_ring_names",
                      "ring_returns_the_session_parent_of_the_declared_coordinates"),)),
         "use_ring": Entry(
@@ -108,7 +116,7 @@ _GROUPS = {
             (example("Check which bindings survive deletion", "session_ring_names",
                      "deleting_a_ring_removes_everything_that_depends_on_it"),)),
         "coordinates": Entry(
-            (session("Coordinate declarations and parent rings", "session_polynomial", "def coordinates(*names, coeffs=QQ, fresh=False):"),),
+            (session("Coordinate declarations and parent rings", "session_polynomial", 'def coordinates(*names, coeffs=QQ, order="grevlex", grading=None, fresh=False):'),),
             (example("Redeclare coordinates and retain the same ring", "cli_session",
                      "coordinate_redeclaration_reuses_the_parent_at_prompt_and_in_script"),)),
         "modular_arithmetic": Entry(

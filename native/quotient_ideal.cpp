@@ -1,6 +1,7 @@
 // Ideals of A/B. Representatives are normal modulo B; testing membership and
 // computing a standard basis use the inverse image of the ideal in A.
 #include "quotient_ring.hpp"
+#include "ring_presentation.hpp"
 #include "ideal_arithmetic.hpp"
 #include "ideal_powers.hpp"
 #include "local_io.hpp"
@@ -61,7 +62,8 @@ Basis Ring::ideal_power(const Basis& rows, mpz_class exponent) const {
 Json::Value Ring::ideal_operation(const std::string& operation, Basis left, Basis right,
                                   const Polynomial& query, const mpz_class& exponent,
                                   const std::vector<std::string>& names) const {
-    left = project_generators(std::move(left));
+    const bool standard = operation == "standard-membership" || operation == "standard-normal-form";
+    if (!standard) left = project_generators(std::move(left));
     if (operation == "quotient-ring")
         return inverse_image(left).render(std::monostate{}, names);
 
@@ -69,9 +71,17 @@ Json::Value Ring::ideal_operation(const std::string& operation, Basis left, Basi
     Json::Value relations;
     result.removeMember("relations", &relations);
     result["ring"]["relations"] = std::move(relations);
-    if (operation == "normal-form" || operation == "membership") {
-        auto remainder = left.empty() ? normal(query) : inverse_image(left).normal(query);
-        if (operation == "membership") {
+    if (standard || operation == "normal-form" || operation == "membership") {
+        Polynomial remainder;
+        if (standard) {
+            // Standard representatives together with the relations generate
+            // the initial ideal of the inverse image. No completion is needed.
+            left.insert(left.end(), basis_.begin(), basis_.end());
+            remainder = prime::ordered_remainder(prime::AffineRing{nullptr, names}, query, left, lex_);
+        } else {
+            remainder = left.empty() ? normal(query) : inverse_image(left).normal(query);
+        }
+        if (operation == "membership" || operation == "standard-membership") {
             result["type"] = "boolean";
             result["value"] = remainder.empty();
         } else {
@@ -147,7 +157,9 @@ std::string ideal_request(std::istream& input, bool prepared, bool bounded) {
         auto left = read_rows(left_count);
         auto right = read_rows(right_count);
         Polynomial query;
-        if (operation == "membership" || operation == "normal-form") query = read_row();
+        if (operation == "membership" || operation == "normal-form" ||
+            (prepared && (operation == "standard-membership" || operation == "standard-normal-form")))
+            query = read_row();
         if (input.peek() != std::char_traits<char>::eof()) throw InvalidInput("Unexpected quotient ideal operands.");
         const auto power = parse_exponent(exponent);
         if (bounded && (names.size() > 2 || relations.size() > 3 ||

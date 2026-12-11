@@ -10,6 +10,7 @@ from .marked_field import flint_literal, record_field
 from .plane_backend import ordered_roots
 from .polynomial import InputError, parse_expression, rational_text
 from .point_geometry import request as point_request, support_profile
+from .session_presentation import cached_computation
 from .session_polynomial import Polynomial, QQ, _CoordinateSpace, _NumberField
 
 
@@ -19,12 +20,21 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 @dataclass(frozen=True, eq=False, repr=False)
 class _ChartSpace(_CoordinateSpace):
     # Record names (e.g. a3 and a6) can represent elements of the same field.
+    _monomial_order: str = field(default="lex", kw_only=True)
     aliases: dict[str, str] = field(default_factory=dict)
     ambient_equations: tuple[str, ...] = ()
 
     @cached_property
     def ambient(self):
         return replace(self, has_relations=False, ambient_equations=()) if self.has_relations else self
+
+    @cached_property
+    @cached_computation("map")
+    def map(self):
+        if self.ambient is self:
+            return super().map
+        from .session_maps import RingHomomorphism
+        return RingHomomorphism(self.ambient, self, _quotient_ideal=self.relation_ideal)
 
     @cached_property
     def presentation_relations(self):
@@ -42,6 +52,51 @@ class _ChartSpace(_CoordinateSpace):
         if self.coeffs is not QQ:
             relations.append(self.coeffs.minimal_polynomial)
         return reduced_basis(relations, self.polynomial_generators, order="lex")
+
+
+class PresentedQuotient(_ChartSpace):
+    """A quotient over a presented coefficient field, with native chart arithmetic."""
+
+    @classmethod
+    def from_ideal(cls, ideal):
+        source = ideal.parent
+        ambient = source.ambient
+        relations = (*map(str, source.relation_ideal.generators), *map(str, ideal.generators))
+        ring = cls(ambient.generators, coeffs=source.coeffs, has_relations=True,
+                   ambient_equations=relations, _monomial_order=ideal.order)
+        vars(ring).update(ambient=ambient, _quotient_by=ideal)
+        return ring
+
+    @property
+    def relation_basis(self):
+        return self
+
+    def remainder(self, value):
+        from .session_presentation import presentation_request
+        reduced = presentation_request(self, "reduce", generators=(), order=self.order, polynomial=str(value))
+        return chart_polynomial(reduced, self.ambient)._value
+
+    @cached_property
+    def relation_ideal(self):
+        if self._quotient_by.parent is self.ambient:
+            return self._quotient_by
+        return super().relation_ideal
+
+    @cached_property
+    def grading(self):
+        weights = self._quotient_by.parent.grading
+        return weights if not any(weights) or self._quotient_by.is_homogeneous else (0,) * len(weights)
+
+    @cached_property
+    @cached_computation("map")
+    def map(self):
+        from .session_maps import RingHomomorphism
+        return RingHomomorphism(self._quotient_by.parent, self, _quotient_ideal=self._quotient_by)
+
+    def __call__(self, value):
+        if isinstance(value, Polynomial) and value.parent is self:
+            return value
+        return self.map(value)
 
 
 def _expressions(value):

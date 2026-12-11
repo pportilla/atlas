@@ -13,7 +13,7 @@ from .session_algebra import (Ideal, _AbsoluteFactorization, _EliminatedIdeal, _
                               _RingValue, declare_ideal, polynomial as read_polynomial)
 from .session_ideal_native import ideal_constructor
 from .session_maps import RingHomomorphism
-from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap
+from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap, LocalizationRule
 from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .jung import JungResolution
@@ -21,7 +21,7 @@ from .session_values import Branch, Chart, Divisor, DualComplex, Resolution
 
 
 # Named calls with two positional arguments whose results always lie in a ring
-# of an operand, in QQ, or in the active ring. Only these run natively as a
+# of an operand, in QQ, or in an already named ring. Only these run natively as a
 # group in scripts, so every other call names its new rings statement by statement,
 # exactly as at the prompt. Session variables cannot shadow these built-in names.
 RING_PRESERVING_CALLS = frozenset({
@@ -43,6 +43,8 @@ def owner(value):
     """
     if type(value) in _PLAIN:
         return None
+    if isinstance(value, MethodType) and isinstance(value.__self__, (_CoordinateSpace, QuotientRing, LocalRing)):
+        return value.__self__
     if isinstance(value, (_CoordinateSpace, QuotientRing, LocalRing)):
         return value
     if isinstance(value, (Polynomial, QuotientElement, LocalFraction, LocalIdeal, _Coordinates)):
@@ -115,7 +117,9 @@ def referenced_rings(value, containers=None):
     """
     if type(value) in _PLAIN:
         return ()
-    if isinstance(value, (RingHomomorphism, LocalizationMap)):
+    if isinstance(value, LocalizationRule):
+        items = (*value.primes, value.element)
+    elif isinstance(value, (RingHomomorphism, LocalizationMap)):
         items = (value.domain, value.codomain)
     elif isinstance(value, LocalRing) or (isinstance(value, (LocalFraction, LocalIdeal, _Coordinates))
                                           and isinstance(value.parent, LocalRing)):
@@ -145,6 +149,10 @@ def referenced_rings(value, containers=None):
         parent = owner(value)
         if not is_ring(parent):
             return ()
+        if isinstance(parent, LocalRing):
+            return referenced_rings(parent, containers)
+        if "_quotient_by" in vars(parent) and isinstance(parent, _CoordinateSpace):
+            return (*referenced_rings(parent._quotient_by.parent, containers), parent)
         if not isinstance(parent, QuotientRing):
             if parent.coeffs.characteristic and parent is not parent.coeffs:
                 ambient = vars(parent).get("ambient")
@@ -155,9 +163,9 @@ def referenced_rings(value, containers=None):
         # Every further quotient retains its intermediate parents, down to the ambient ring.
         chain = [parent]
         while isinstance(parent, QuotientRing):
-            defining = parent.defining_ideal
+            defining = parent._quotient_by
             if isinstance(defining, _EliminatedIdeal):
-                # K.defining_ideal.inclusion still exposes both endpoint rings.
+                # K._quotient_by.inclusion still exposes both endpoint rings.
                 return (*referenced_rings(defining, containers), *reversed(chain))
             parent = defining.parent
             if is_ring(parent):
@@ -308,6 +316,21 @@ class SessionRings:
             raise ValueError("No ring is active. Pass ring=f.parent, or choose a default with use_ring(f.parent).")
         return self.active
 
+    def scalar_ideal_parent(self):
+        """Choose the ambient parent for an ideal whose generators supply none."""
+        if self.active is not None:
+            return self.active
+        # Quotients and localizations retain their ambient rings in the registry.
+        # Count each live parent once, even when it has several saved names.
+        spaces = {ring for ring in self._ring_of.values() if isinstance(ring, _CoordinateSpace)}
+        spaces -= {ring.coeffs for ring in spaces if ring.coeffs is not ring}
+        if len(spaces) > 1:
+            names = sorted(self.name_of(ring) for ring in spaces)
+            raise ValueError(f"Several ambient rings are available ({', '.join(names)}). "
+                             f"Choose a parent, for example {names[0]}.ideal(0), "
+                             "or select a default with use_ring(f.parent).")
+        return next(iter(spaces), QQ)
+
     def use(self, ring):
         if ring is QQ:
             raise ValueError("QQ has no coordinates. Choose a polynomial or quotient ring.")
@@ -345,6 +368,8 @@ class SessionRings:
 def _carries_ring(generators):
     if len(generators) == 1 and isinstance(generators[0], (tuple, list)):
         generators = generators[0]
+        if isinstance(generators, _Coordinates):
+            return True
     return any(isinstance(f, (Polynomial, QuotientElement, LocalFraction)) for f in generators)
 
 
@@ -419,13 +444,8 @@ def ring_bindings(rings):
         return read_polynomial(source, ring=ring, variables=variables)
 
     def ideal(*generators, order=None, variables=None, ring=None):
-        # Polynomial generators select their own parent. The active ring holds
-        # an empty ideal or one generated by rational numbers.
         if ring is None and variables is None and not _carries_ring(generators):
-            if rings.active is None:
-                raise ValueError("For an empty ideal or one generated by numbers, pass ring=f.parent, ring=QQ "
-                                 "or variables=(x, y), or choose a default ring with use_ring(f.parent).")
-            ring = rings.active
+            ring = rings.scalar_ideal_parent()
         return declare_ideal(*generators, order=order, variables=variables, ring=ring)
 
     ideal.__doc__ = declare_ideal.__doc__

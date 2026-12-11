@@ -1,3 +1,4 @@
+#include "ring_presentation.hpp"
 #include "prime_ideals.hpp"
 #include "rational_sparse_json.hpp"
 #include <flint/fmpz_mod_mpoly.h>
@@ -187,7 +188,7 @@ extern "C" const char *atlas_prime_field(const char *input) noexcept {
                 atlas::prime::Basis basis;
                 for (const auto &row : q["basis"])
                     basis.push_back(atlas::local::decode_row(row.asString(), names.size()));
-                f = ring.remainder(std::move(f), basis);
+                f = atlas::prime::ordered_remainder(ring,std::move(f),basis,q["order"] != "grevlex");
             }
             return atlas::local::encode_row(f);
         };
@@ -199,7 +200,7 @@ extern "C" const char *atlas_prime_field(const char *input) noexcept {
             atlas::prime::Basis generators;
             for (const auto &relation : q["relations"])
                 generators.push_back(ring.read(relation.asString()));
-            for (const auto &g : ring.basis(generators))
+            for (const auto &g : atlas::prime::ordered_basis(ring,generators,q["order"] != "grevlex"))
                 rows.append(atlas::local::encode_row(g));
             return rows;
         }

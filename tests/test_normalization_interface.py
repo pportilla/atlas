@@ -53,7 +53,7 @@ class NormalizationInterfaceTests(unittest.TestCase):
 
     def test_cusp_images_and_inverse_fractions_at_prompt_and_in_script(self):
         source = dedent("""\
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             I = ideal(y^2-x^3, order="lex")
             N = normalization(I)
             C = N.components[0]

@@ -74,7 +74,6 @@ _EXAMPLES = {
 
 _PURPOSES = {
     "coordinates": "Return the ordered generators of a polynomial ring.",
-    "ideal": "Create an ideal in its generators' parent ring, the ring you specify, or the active ring.",
     "quotient_ring": "Return the quotient of an ideal’s parent ring by that ideal.",
     "resolve": "Return the resolution of an affine ideal, a local ideal at its prime, or a hypersurface germ at the origin.",
     "recompute_dual_complex": "Rebuild the exceptional dual complex from a resolution’s recorded charts.",

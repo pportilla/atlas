@@ -21,7 +21,7 @@ class FiniteField(_CoordinateSpace):
     characteristic: int = 0
     degree: int = 1
     order: int = 0
-    _fields = _CoordinateSpace._fields | {"degree", "order"}
+    _fields = _CoordinateSpace._fields | {"degree", "order", "characteristic"}
 
     def __init__(self, declaration):
         super().__init__((), coeffs=self)
@@ -45,7 +45,7 @@ class FiniteField(_CoordinateSpace):
                            coefficient_field=self._declaration, variables=[g.name for g in generators], **arguments)
 
     def _row(self, operation, parent, **arguments):
-        row = self._request(operation, parent.generators, **arguments)
+        row = self._request(operation, parent.generators, order=parent._monomial_order, **arguments)
         return native.from_row(parent.polynomial_generators, row)
 
     def reduce(self, value, generators):
@@ -57,7 +57,7 @@ class FiniteField(_CoordinateSpace):
                          basis=parent.prime_chart_basis)
 
     def chart_basis(self, parent):
-        return self._request("chart_basis", parent.generators, relations=parent.ambient_equations)
+        return self._request("chart_basis", parent.generators, relations=parent.ambient_equations, order=parent._monomial_order)
 
     def polynomial(self, source, parent):
         source = native_expression_source(source, parent.names)

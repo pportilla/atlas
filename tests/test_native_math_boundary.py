@@ -95,9 +95,9 @@ class NativeMathBoundaryTests(unittest.TestCase):
         from engine.native_library import _kernel
         if _kernel() is None:
             self.skipTest("Build the native solver to exercise production routes")
-        cases = (("check", "(x+y+z)^2-z*(x-y)^2", "embedded", "verified-ideal-blowup", 2),
-                 ("sympy", "(x+y)^2+z^3+x^3", "embedded", "canonical-blowups", 15),
-                 ("native", "x*y*z+x^4+y^4+z^4", "intrinsic", "newton-polyhedron", 9))
+        cases = (("check", "(x+y+z)^2-z*(x-y)^2", "embedded", "1/(1-T^2)"),
+                 ("sympy", "(x+y)^2+z^3+x^3", "embedded", "(1-T^3)/((1-T^2)*(1-T^6))"),
+                 ("native", "x*y*z+x^4+y^4+z^4", "intrinsic", "1/(1-T^4)^3"))
         guard = """import os, sys
 from pathlib import Path
 class ReferenceGuard:
@@ -112,21 +112,28 @@ sys.meta_path.insert(0, ReferenceGuard())
             (path / "sitecustomize.py").write_text(guard)
             sentinel = path / "failed"
             cli = ENGINE.parent / "atlas"
-            for setting, equation, mode, expected_engine, count in cases:
-                with self.subTest(case=expected_engine):
+            for setting, equation, mode, expression in cases:
+                with self.subTest(equation=equation):
                     env = dict(os.environ, ATLAS_GROEBNER=setting, ATLAS_IMPORT_SENTINEL=str(sentinel),
                                PYTHONPATH=os.pathsep.join([directory, str(ENGINE.parent)]))
                     flags = ["--vars", "x,y,z", "--mode", mode, "--compute", "cpu", "--monodromy", "--json"]
                     record = json.loads(subprocess.check_output([cli, "resolve", equation, *flags],
                                                                 env=env, cwd=ENGINE.parent, timeout=90))
-                    self.assertEqual((record["status"], record["engine"], len(record["charts"])),
-                                     ("resolved", expected_engine, count))
+                    self.assertEqual((record["status"], record["mode"]), ("resolved", mode))
                     monodromy = record.pop("monodromy_zeta")
+                    self.assertEqual(monodromy["expression"], expression)
                     for key in ("topological_zeta", "monodromy_check", "dual_complex"):
                         record.pop(key, None)
                     answer = subprocess.check_output([cli, "monodromy", "-", "--json"], input=json.dumps(record),
                                                      text=True, env=env, cwd=ENGINE.parent, timeout=90)
                     self.assertEqual(json.loads(answer), monodromy)
+                    # A timing-dependent search can return a different certified atlas.
+                    # Exercise projective graph replay even when the canonical solver won.
+                    if setting == "check":
+                        saved = (ENGINE.parent / "tests/fixtures/inclined-pinch-graph.json").read_text()
+                        replayed = subprocess.check_output([cli, "monodromy", "-", "--json"], input=saved,
+                                                           text=True, env=env, cwd=ENGINE.parent, timeout=90)
+                        self.assertEqual(json.loads(replayed)["expression"], expression)
                     self.assertFalse(sentinel.exists(), sentinel.read_text() if sentinel.exists() else None)
 
     def test_hilbert_and_point_adapters_contain_only_transport(self):

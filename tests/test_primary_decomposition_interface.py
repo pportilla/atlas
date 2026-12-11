@@ -43,7 +43,7 @@ class PrimaryDecompositionInterfaceTests(unittest.TestCase):
 
     def test_prompt_and_script_reconstruct_an_ideal_with_an_embedded_prime(self):
         source = dedent("""\
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             I = ideal(x^2, x*y, order="lex")
             D = primary_decomposition(I, compute="cpu")
             a, b = D.components
@@ -63,7 +63,7 @@ class PrimaryDecompositionInterfaceTests(unittest.TestCase):
     def test_component_reuse_in_eliminated_coordinates(self):
         session = new_session(None)
         list(session.run(dedent("""
-            t, x, y = coordinates("t", "x", "y")
+            t, x, y = coordinates("t", "x", "y", order="lex")
             E = eliminate(ideal(t-x, x^2, y, order="lex"), t)
             D = primary_decomposition(groebner(E))
             Q, P = D.components[0].primary, D.components[0].prime

@@ -108,6 +108,8 @@ Call sites using L3:
 
 `trace_levels`, `replay_*` and `crt_pair` run the multi-prime Buchberger replay ([modular.cpp](modular.cpp), [modular_replay.cpp](modular_replay.cpp)). The multi-prime F4 trace ([f4_trace.cpp](f4_trace.cpp)) has no device form. A `gpu` request therefore uses the Buchberger trace.
 
+The finite rational Chow-form certificates use `modular::mul` for the dense border columns of the transposed Krylov recurrence. A standard column copies one existing coefficient. The F4 trace, univariate polynomial operations and integer bounds run on the host. [Projection](chow_projection.cpp) · [Certificates](chow-basis.md)
+
 ### L6. Ideal operations
 
 These reach the device through the layers below:

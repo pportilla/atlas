@@ -1,4 +1,6 @@
 from copy import deepcopy
+import json
+from pathlib import Path
 import unittest
 
 from engine.graph_record import _graph_request, graph_record_charts
@@ -9,10 +11,9 @@ from engine.strata import InvalidChart
 
 class NativeGraphReplayTests(unittest.TestCase):
     def test_displayed_strict_is_checked_in_its_chart_ring(self):
-        names = list("xyz")
-        equation = "(x+y+z)^2-z*(x-y)^2"
-        record = resolve(dict(polynomial=equation, variables=names, compute="cpu"))
-        polynomial = parse(equation, names)
+        fixture = Path(__file__).with_name("fixtures") / "inclined-pinch-graph.json"
+        record = json.loads(fixture.read_text())
+        polynomial = parse(record["polynomial"], record["variables"])
         expected = graph_record_charts(record, polynomial)
         alternate = deepcopy(record)
         chart = alternate["charts"][0]

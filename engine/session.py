@@ -13,7 +13,7 @@ from .modular_batch import modular_arithmetic
 from .polynomial import rational_text
 from .quick_budget import checked_seconds
 from .prime_resolution import verify_resolution
-from .session_localization import LocalIdeal, LocalRing, localized_ring
+from .session_localization import LocalIdeal, LocalRing, localized_ring, at_primes, invert, total_fractions
 from .session_algebra import Ideal, PresentedIdeal, _coordinate_space, algebra_bindings
 from .session_algebra import polynomial_arithmetic as calculate_polynomial
 from .session_expressions import Evaluator, SessionError
@@ -105,6 +105,8 @@ def new_session(calculate):
                 raise ValueError("An ideal already carries its ambient ring.")
             parent = polynomial.parent
             if local_input:
+                if parent.prime is None:
+                    raise ValueError("Germ resolution requires a local ring at a single specified prime.")
                 if prime is not None and prime is not parent and prime is not parent.prime:
                     raise ValueError("The specified prime differs from this local ideal's parent.")
                 prime = parent.prime
@@ -112,7 +114,7 @@ def new_session(calculate):
                 expression, options["local_ideal"] = polynomial.resolution_source()
             else:
                 expression = [str(g) for g in polynomial.generators]
-            names = list(parent.variables)
+            names = list(parent.names)
             if parent.has_relations or (parent.coeffs is not QQ and not isinstance(parent.coeffs, FiniteField)):
                 raise ValueError("Ideal resolution requires an affine polynomial ring over QQ or a finite field.")
         else:
@@ -124,7 +126,7 @@ def new_session(calculate):
         if prime is not None:
             selected = prime.prime if isinstance(prime, LocalRing) else prime
             if (not is_ideal or not isinstance(selected, (Ideal, PresentedIdeal)) or selected.parent is not parent
-                    or isinstance(prime, LocalRing) and prime.defining_ideal is not None and prime.defining_ideal is not polynomial):
+                    or isinstance(prime, LocalRing) and prime._ambient_relations is not None and prime._ambient_relations is not polynomial):
                 raise ValueError("The source ideal and specified prime must belong to the same ambient polynomial ring.")
             prime = selected
             options["prime"] = [str(g) for g in prime.generators]
@@ -244,7 +246,7 @@ def new_session(calculate):
                          ("polynomial_division", ("dividend", "divisor")), ("cancel_fraction", ("numerator", "denominator")),
                          ("extended_gcd", ("left", "right")), ("hensel_factors", ("polynomial", "left", "right"))):
         algebra[name] = with_scalar_default(algebra[name], inputs)
-    session.builtins.update({"QQ": QQ, "GF": GF, "verify_resolution": verify_resolution, "localized_ring": localized_ring, "coordinates": declare, "ring": ring, "resolve": resolve,
+    session.builtins.update({"QQ": QQ, "GF": GF, "at_primes": at_primes, "invert": invert, "total_fractions": total_fractions, "verify_resolution": verify_resolution, "localized_ring": localized_ring, "coordinates": declare, "ring": ring, "resolve": resolve,
                              "matrix_analysis": matrix_analysis, "modular_arithmetic": modular_arithmetic,
                              "recompute_dual_complex": recompute_dual_complex, "dual_complex": dual_complex,
                              "monodromy_check": monodromy_check, "zoo_search": zoo_search,

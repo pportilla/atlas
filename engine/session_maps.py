@@ -5,6 +5,7 @@ from functools import cached_property
 
 from .session_algebra import Ideal, PresentedIdeal, ideal, _polynomial
 from .session_polynomial import Polynomial, QQ, _CoordinateSpace
+from .session_presentation import cached_computation
 from .session_pullback import _ChartSpace
 from .session_quotient import QuotientElement, QuotientRing
 
@@ -29,8 +30,43 @@ def _representative(element):
 class RingHomomorphism:
     domain: _CoordinateSpace | QuotientRing
     codomain: _CoordinateSpace | QuotientRing
-    images: tuple
-    _fields = {"domain", "codomain", "images"}
+    _images: tuple | None = None
+    _identity: bool = False
+    _quotient_ideal: object = None
+    _fields = {"domain", "codomain", "images", "kernel", "compute_kernel"}
+
+    @property
+    def images(self):
+        return self.codomain.variables if self._images is None else self._images
+
+    def __deepcopy__(self, memo):
+        return self
+
+    @property
+    def kernel(self):
+        return vars(self).get("_kernel")
+
+    @cached_computation("_kernel")
+    def compute_kernel(self):
+        """Return and cache the kernel as an ideal in the domain.
+
+        >>> A = ring("x")
+        >>> A.map.compute_kernel().parent == A  # True
+
+        Docs: docs/tutorial/rings.md#ring-presentations-and-ideal-properties
+        """
+        if self._identity:
+            return self.domain.relation_ideal
+        if self._quotient_ideal is not None:
+            return self._quotient_ideal
+        from .session_presentation import presentation_request, ideal_from_rows
+        target = self.codomain
+        names, images = self.domain.names, tuple(map(str, self.images))
+        if self.domain.coeffs is target.coeffs and hasattr(target.coeffs, "minimal_polynomial"):
+            parameter = target.coeffs.parameter.name
+            names, images = (*names, parameter), (*images, parameter)
+        rows = presentation_request(target, "kernel", images=images, source_variables=names)
+        return ideal_from_rows(self.domain, rows)
 
     def session_attribute(self, name):
         if name in self._fields:
@@ -38,6 +74,8 @@ class RingHomomorphism:
         raise AttributeError(f"A ring homomorphism has no Atlas field {name!r}.")
 
     def __repr__(self):
+        if self._images is None:
+            return f"canonical map({self.domain} → {self.codomain})"
         return f"hom({self.domain} → {self.codomain}, images={self.images})"
 
     @cached_property
@@ -56,13 +94,15 @@ class RingHomomorphism:
         return Polynomial(target, value)
 
     def __call__(self, value):
+        if self._identity and getattr(value, "parent", None) is self.domain:
+            return value
         if isinstance(value, (Ideal, PresentedIdeal)):
             if value.parent is not self.domain:
                 raise ValueError("This ideal belongs to a different source ring.")
             images = tuple(self(g) for g in value.generators)
             if isinstance(self.codomain, _CoordinateSpace) and self.codomain.has_relations:
-                return PresentedIdeal(self.codomain, images, value.order)
-            return ideal(*images, ring=self.codomain, order=value.order)
+                return PresentedIdeal(self.codomain, images, self.codomain._monomial_order)
+            return ideal(*images, ring=self.codomain)
         element = _element(self.domain, value)
         return self._apply_representative(_representative(element))
 
@@ -87,7 +127,7 @@ def hom(domain, codomain, *, images):
     if domain.coeffs.characteristic or codomain.coeffs.characteristic:
         if domain.coeffs is not codomain.coeffs:
             raise ValueError("A map between these rings requires the same finite coefficient field.")
-    elif domain.coeffs is not QQ:
+    elif domain.coeffs is not QQ and domain.coeffs is not codomain.coeffs:
         raise ValueError("Maps from a chart over an algebraic coefficient field require "
                          "a choice of coefficient-field embedding. Currently hom accepts domains over QQ.")
     relations = ()
@@ -97,7 +137,7 @@ def hom(domain, codomain, *, images):
         if not isinstance(domain, _ChartSpace):
             raise ValueError("The domain must provide its defining relations.")
         relations = domain.presentation_relations
-    if not isinstance(images, (tuple, list)) or len(images) != len(domain.variables):
+    if not isinstance(images, (tuple, list)) or len(images) != len(domain.names):
         raise ValueError("Supply one image per domain generator in declaration order, as a tuple or list.")
     mapping = RingHomomorphism(domain, codomain, tuple(_element(codomain, image) for image in images))
     for relation in relations:

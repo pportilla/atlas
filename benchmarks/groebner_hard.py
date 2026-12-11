@@ -124,7 +124,7 @@ def main():
             for kind in best:
                 if kind == "default":
                     handle = library.atlas_groebner(data, len(data))
-                    route = ("exact", "modular", "Hilbert")[library.atlas_groebner_route(handle)]
+                    route = ("exact", "modular", "Hilbert", "shape")[library.atlas_groebner_route(handle)]
                 else:
                     handle = library.atlas_groebner_modular(data, len(data), counts, None)
                 if not handle:

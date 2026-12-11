@@ -52,6 +52,7 @@ test-triton: all
 DEVICE_PARITY_TESTS := tests.test_gpu_matrix tests.test_matrix_analysis tests.test_finite_saturation \
 	tests.test_jacobian_ring tests.test_ae_graded tests.test_ae_special tests.test_ae_codimension_interface \
 	tests.test_centre_selection tests.test_near_locus tests.test_small_extension_basis
+DEVICE_PARITY_TESTS += tests.test_groebner_chow tests.test_groebner.ModularRouteTests.test_routes_taken_when_coefficients_swell
 test-device-parity: all
 	$(PYTHON) -c 'import sys; from engine.gpu_replay import triton_available; sys.exit(0 if triton_available() else "No usable physical Triton device at the selected index")'
 	ATLAS_DEVICE_MIN_WORK=0 RESOLUTION_GPU_BACKEND=triton $(PYTHON) -m unittest $(DEVICE_PARITY_TESTS)

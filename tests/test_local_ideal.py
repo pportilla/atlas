@@ -25,7 +25,7 @@ class LocalIdealTests(unittest.TestCase):
                 session = new_session(calculate_resolution)
                 list(session.run(f'''
 K = {field}
-R = ring("x", "y", "z", coeffs=K)
+R = ring("x", "y", "z", coeffs=K, order="lex")
 c = {c}
 P = ideal(x,y,z,order="lex")
 L = localized_ring(P)
@@ -72,7 +72,7 @@ W = resolve(F)
         for field in ("QQ", "GF(2)", "GF(4)"):
             session = new_session(calculate_resolution)
             list(session.run(f'''
-R = ring("x","y","z",coeffs={field})
+R = ring("x","y","z",coeffs={field}, order="lex")
 P = ideal(x,y,z)
 B = ideal(z,order="lex")
 O = localized_ring(P,modulo=B)
@@ -91,7 +91,7 @@ T = resolve(ideal(z,x*y),prime=P,mode="intrinsic")
                 record = json.loads(json.dumps(v[name].record))
                 self.assertEqual(verify_resolution(record)["status"], "verified")
                 restored = Resolution(record).local_ideal
-                self.assertEqual(restored.parent.defining_ideal.order, "lex")
+                self.assertEqual(restored.parent.relation_ideal.order, "lex")
                 self.assertIs(restored.parent.prime, restored.prime)
                 self.assertEqual(restored.resolution_source(), v[name].local_ideal.resolution_source())
             self.assertIn(str(2**70), str(v["Z"].record["local_ideal"]["denominators"]))
@@ -138,6 +138,22 @@ N=localized_ring(Q)
         self.assertEqual(s.variables, before)
         list(s.run("delete_ring(L)"))
         self.assertNotIn("J", s.variables)
+
+    def test_polynomial_operations_on_local_coordinates(self):
+        setup = 'R=ring("x","y")\nf=y^2-x^3\nL=localized_ring(ideal(x,y))\n'
+        good = 'print(milnor_number(f,variables=L.ambient.coordinates).value)'
+        for operation in ('milnor_number(f,variables=L.coordinates)',
+                          'polynomial("x+y",variables=L.coordinates)'):
+            with self.subTest(operation=operation):
+                script = run_script(setup + 'f=' + operation)
+                self.assertNotEqual(script.returncode, 0)
+                self.assertIn("L.ambient.coordinates", script.stderr)
+                status, output, error = run_prompt(setup + 'f=' + operation + '\n' + good + '\nquit\n')
+                self.assertEqual(status, 0)
+                self.assertIn("L.ambient.coordinates", error)
+                self.assertIn("atlas> 2", output)
+        script = run_script(setup + good)
+        self.assertEqual((script.returncode, script.stdout.strip()), (0, "2"), script.stderr)
 
     def test_denominators_at_nonmaximal_and_nonrational_primes(self):
         for field, p, f, d in (("QQ", "ideal(x,z)", "x*y", "y"),

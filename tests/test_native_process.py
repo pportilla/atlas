@@ -14,6 +14,28 @@ def program(name, request, **options):
     return subprocess.run([str(BUILD / name)], input=request, capture_output=True, text=True, **options)
 
 
+@unittest.skipUnless((BUILD / "plane").is_file(), "Build the native plane worker.")
+class PlaneWorkerBudgetTests(unittest.TestCase):
+    def test_quick_field_roots_in_standalone_worker(self):
+        # macOS runs helper executables directly. Exercise the memory budget
+        # on that path even on platforms without the forked-helper library.
+        request = {"field_roots": [{"coefficients": ["-2", "0", "1"], "index": 1}]}
+        quick = program("plane", json.dumps(request), timeout=10)
+        exhaustive = program("plane", json.dumps(dict(request, exhaustive=True)), timeout=10)
+        self.assertEqual(quick.returncode, 0, quick.stderr)
+        self.assertEqual(json.loads(quick.stdout), json.loads(exhaustive.stdout))
+        self.assertEqual(json.loads(quick.stdout)["degree"], 2)
+
+    def test_quick_intrinsic_cusp_in_standalone_worker(self):
+        request = dict(terms=[[0, 2, "1"], [3, 0, "-1"]], variables=["x", "y"], mode="intrinsic")
+        answer = program("plane", json.dumps(request), timeout=10)
+        self.assertEqual(answer.returncode, 0, answer.stderr)
+        record = json.loads(answer.stdout)
+        self.assertEqual(record["status"], "resolved")
+        self.assertEqual([v["id"] for v in record["dual_complex"]["vertices"]], ["P1"])
+        self.assertEqual(len(record["charts"]), 2)
+
+
 @unittest.skipUnless(all(native_process.available(name) for name in native_process.HELPERS),
                      "Build the helper libraries with make.")
 class ForkedHelperPrograms(unittest.TestCase):

@@ -77,7 +77,7 @@ build/local_algebra: $(LOCAL_SOURCES) ae_codimension.hpp ae_tm_filt.hpp ae_tm_al
 build/primary_decomposition build/normalization build/localization build/ideal_sum build/ideal_product build/ideal_power build/symbolic_power build/quotient_ring: build/local_algebra
 	ln -sf local_algebra $@
 
-KERNEL_SOURCES := trace_levels.cpp groebner.cpp f4_trace.cpp ideal.cpp ideal_arithmetic.cpp prepared_ideal.cpp modular.cpp modular_replay.cpp hilbert.cpp euler.cpp euler_lattice.cpp affine.cpp zeta.cpp \
+KERNEL_SOURCES := trace_levels.cpp groebner.cpp f4_trace.cpp shape_basis.cpp chow_projection.cpp chow_norm.cpp ideal.cpp ideal_arithmetic.cpp prepared_ideal.cpp modular.cpp modular_replay.cpp hilbert.cpp euler.cpp euler_lattice.cpp affine.cpp zeta.cpp \
   graph_replay.cpp graph_wide.cpp field_wide.cpp field_coefficient.cpp common_field.cpp field_factorization.cpp marked_scalar.cpp lattice_volume.cpp toric_graph.cpp fan_cover.cpp centre_weights.cpp centre_search.cpp centre_affine_maximum.cpp surface_centre_choice.cpp binomial_fan.cpp newton_repair.cpp repair_geometry.cpp \
   atlas_incidence.cpp graph_centre_incidence.cpp graph_regular.cpp torus_sections.cpp fan_surface.cpp owned_chart_incidence.cpp chart_gluing.cpp marked_chart_geometry.cpp ordered_ideals.cpp monomial_resolution.cpp component_projection.cpp component_geometry.cpp finite_sheet_incidence.cpp identity_divisor.cpp monomial_quotient.cpp rational_arithmetic.cpp \
   triton_kernels.cpp triton_rank.cpp triton_trace.cpp triton_polynomial.cpp triton_matrix.cpp device_runtime.cpp device_matrix.cpp device_rational.cpp device_resultant.cpp monodromy.cpp point_geometry.cpp \
@@ -90,7 +90,7 @@ KERNEL_SOURCES += finite_locus.cpp membership_certificate.cpp canonical_blowup.c
 KERNEL_SOURCES += weighted_resolution.cpp plane_arrangement.cpp hyperplane_arrangement.cpp
 KERNEL_SOURCES += monodromy_local_b.cpp monodromy_weyl.cpp monodromy_transverse.cpp
 KERNEL_SOURCES += triton_factor_division.cpp hensel_factors.cpp modular_batch.cpp finite_field_batch.cpp
-KERNEL_SOURCES += prime_localization.cpp affine_ideal_resolution.cpp extension_polynomials.cpp extension_factors.cpp finite_extension.cpp prime_field.cpp prime_cusp.cpp prime_ideals.cpp small_finite_basis.cpp finite_f4.cpp finite_fglm.cpp prime_rees.cpp prime_crossings.cpp prime_resolution.cpp prime_witness_enumeration.cpp
+KERNEL_SOURCES += ring_presentation.cpp prime_localization.cpp affine_ideal_resolution.cpp extension_polynomials.cpp extension_factors.cpp finite_extension.cpp prime_field.cpp prime_cusp.cpp prime_ideals.cpp small_finite_basis.cpp finite_f4.cpp finite_fglm.cpp prime_rees.cpp prime_crossings.cpp prime_resolution.cpp prime_witness_enumeration.cpp
 KERNEL_SOURCES += absolute_factorization.cpp polynomial_gcd.cpp polynomial_gcd_image.cpp rational_factor_fallback.cpp
 KERNEL_SOURCES += point_jet.cpp chart_transition.cpp finite_saturation.cpp jacobian_ring.cpp
 KERNEL_OBJECTS := $(patsubst %.cpp,build/kernel/%.o,$(KERNEL_SOURCES))

@@ -1,0 +1,37 @@
+{
+  "trials": 7,
+  "operations_per_trial": 100,
+  "system": "x86_64",
+  "singular": "Singular for x86_64-Linux version 4.4.1 (44105, 64 bit) Dec  6 2025 11:10:58",
+  "conditions": "Median warm microseconds per operation. Inputs are expanded. Atlas includes JSON transport and parsing. Singular uses declared polynomials. Both exclude startup and result-property caches.",
+  "results": {
+    "standard": {
+      "atlas_us": 50.61,
+      "singular_us": 26.56
+    },
+    "standardize": {
+      "atlas_us": 64.39,
+      "singular_us": 16.41
+    },
+    "homogeneous": {
+      "atlas_us": 60.63,
+      "singular_us": 15.69
+    },
+    "map kernel": {
+      "atlas_us": 65.3,
+      "singular_us": 26.27
+    },
+    "two primes": {
+      "atlas_us": 49.39,
+      "singular_us": 36.25
+    },
+    "invert x": {
+      "atlas_us": 32.11,
+      "singular_us": 45.58
+    },
+    "total fractions": {
+      "atlas_us": 49.29,
+      "singular_us": 32.94
+    }
+  }
+}

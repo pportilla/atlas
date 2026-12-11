@@ -10,7 +10,7 @@ from tests.cli_support import run_prompt, run_script
 class HilbertSeriesSessionTests(unittest.TestCase):
     def test_prompt_and_script_expose_signed_sparse_terms(self):
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             S = hilbert_series(ideal(x^2, y^3, order="lex"), compute="cpu")
             print(S)
             print(S.type, S.scope, S.dimension, S.multiplicity, S.denominator_power)
@@ -31,7 +31,7 @@ class HilbertSeriesSessionTests(unittest.TestCase):
     def test_projected_ring_basis_reuse_and_record_ownership(self):
         session = new_session(None)
         list(session.run(dedent("""
-            x, y, z = coordinates("x", "y", "z")
+            x, y, z = coordinates("x", "y", "z", order="lex")
             J = eliminate(ideal(x-y, z^2, order="lex"), x)
             G = groebner(J)
             H = hilbert_series(G)

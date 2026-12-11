@@ -12,7 +12,7 @@ from tests.cli_support import run_prompt, run_script
 class ZariskiTangentSessionTests(unittest.TestCase):
     def test_fractional_tangent_direction_at_prompt_and_in_script(self):
         source = dedent("""
-            x, y = coordinates("x", "y")
+            x, y = coordinates("x", "y", order="lex")
             u, v = x-1/2, y+2/3
             I = ideal(u^2+3*u-2*v, order="lex")
             V = zariski_tangent_space(I, point=[1/2,"-4/6"], compute="cpu")

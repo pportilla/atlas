@@ -90,8 +90,8 @@ class IdealPowerInterfaceTests(unittest.TestCase):
         self.assertEqual(small.record["replay"], full["replay"])
 
     def test_concurrent_power_polynomials_and_formatted_generators(self):
-        z, a = coordinates("z", "a")
         for order in ("lex", "grevlex"):
+            z, a = coordinates("z", "a", order=order)
             with self.subTest(order=order):
                 I = ideal((z + 2*a)**5, z**3*a, order=order)
                 P = ideal_power(I, 2, compute="cpu")

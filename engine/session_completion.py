@@ -13,7 +13,7 @@ def _members(value):
     if isinstance(value, dict):
         return {name: isroutine(item) for name, item in value.items() if _public_name(name)}
 
-    cls = type(value)
+    cls = value if isinstance(value, type) else type(value)
     if isinstance(value, _RecordView):
         names = {name: False for name in value._record if _public_name(name)}
         declared = value._members
@@ -32,7 +32,7 @@ def _saved_value(path, session):
     parts = path.split(".")
     if not all(_public_name(part) for part in parts):
         return None
-    value = session.variables.get(parts[0])
+    value = session.variables.get(parts[0], session.builtins.get(parts[0]))
     for name in parts[1:]:
         if isinstance(value, dict):
             value = value.get(name)
@@ -44,9 +44,20 @@ def _saved_value(path, session):
             else:
                 value = value._record.get(name)
         else:
-            # Linked fields and methods can invoke the solver. Complete a saved
-            # result directly once the user has chosen to evaluate that field.
-            return None
+            from .session_localization import LocalRing, LocalizationMap
+            from .session_maps import RingHomomorphism
+            from .session_algebra import Ideal
+            from .session_polynomial import _Coordinates, _RingIdeals
+            if isinstance(value, _RingIdeals) and name == "map":
+                value = vars(value).get("map", LocalizationMap if isinstance(value, LocalRing) else RingHomomorphism)
+            elif isinstance(value, _RingIdeals) and name == "relation_ideal":
+                value = vars(value).get("relation_ideal", Ideal)
+            elif isinstance(value, _RingIdeals) and name in ("coordinates", "variables"):
+                value = _Coordinates
+            elif isinstance(value, (RingHomomorphism, LocalizationMap)) and name in ("domain", "codomain", "kernel"):
+                value = getattr(value, name)
+            else:
+                return None
     return value
 
 

@@ -27,7 +27,7 @@ class RingOwnershipTests(unittest.TestCase):
             g = include(f) + z
             print(g == Y^2+X^3+z, f.parent == x.parent, g.parent == z.parent)
             A = quotient_ring(ideal(f))
-            p = A.projection
+            p = A.map
             print(p.domain == f.parent, p.codomain == A, p(f) == 0, p(x) == A(x))
         """, ["True True True", "True True True True"])
 
@@ -92,7 +92,7 @@ class RingOwnershipTests(unittest.TestCase):
             "intersection(I,J)", "quotient(I,J)", "localize(I,J)",
             "normal_form(u,I)", "local_normal_form(v,I)", "membership(u,I)",
             "eliminate(I,u)", "resultant(x,y,u)", "gcd(x,u)",
-            "A(u)", "A(B(v))", "A.projection(u)", "A(x) + B(u)",
+            "A(u)", "A(B(v))", "A.map(u)", "A(x) + B(u)",
             "hom(x.parent, u.parent, images=(x,v))",
         )
         for command in cases:

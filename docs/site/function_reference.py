@@ -42,6 +42,7 @@ BASIS = ('A quotient-basis result. When `.finite` is true, `.basis` lists polyno
          'of a vector-space basis over `QQ` and `.dimension` is its length. Both are `None` for infinite dimension.')
 
 DECLARATION = dict(
+    order=ORDER, grading="One integer weight per variable. Defaults to zero weights.",
     names='One or more distinct coordinate names, passed as individual strings in generator order. '
           'Use letters, digits and underscores, beginning with a letter, up to 24 characters.',
     coeffs='The rational field `QQ`, a finite field `GF(q)`, or the live marked field of an algebraic factor or chart.',
@@ -84,8 +85,13 @@ FUNCTIONS = {
     'coordinates': entry('One polynomial generator for a single name, or an ordered tuple of generators '
                          'for multiple names. Each generator has the declared ring as its `.parent`.',
                          **DECLARATION),
+    'at_primes': entry('A localization rule for the complement of the union of the primes.',
+                       primes='One or more prime ideals with the same parent, or a list of them.'),
+    'invert': entry('A localization rule for powers of one element.', element='The element to make invertible.'),
+    'total_fractions': entry('A localization rule for all nonzerodivisors.'),
+    'standardize': entry('A cached standard basis in the same live ring.', ideal='An ideal of the ring.', compute=COMPUTE),
     'ring': entry('The polynomial ring over the chosen coefficient field. A direct assignment such as `R = ring("x", "y")` also '
-                  'binds its generators to `x` and `y`. Read them in order from `R.coordinates`.', **DECLARATION),
+                  'binds its generators to `x` and `y`. Read them in order from `R.variables`.', localization='Apply this rule to a supplied base ring.', **DECLARATION),
     'use_ring': entry('The selected ring, or `None` after clearing the selection.',
                      ring='Polynomial, chart or quotient ring to select, or `None` to clear it. '
                            'The ground field `QQ` has no coordinates to select.'),
@@ -101,16 +107,16 @@ FUNCTIONS = {
                         ring='Ring in which to read the formula. If both `ring` and `variables` are omitted, '
                              'the active ring supplies the coordinates.',
                         variables='All generators of the parent in order. Use this in place of `ring`.'),
-    'ideal': entry('An ideal with fields `.parent`, `.generators` and `.order`.',
+    'ideal': entry('An ideal with its parent, generators, inherited order, and lazy Boolean properties `.is_standard` and `.is_homogeneous`.',
                    generators='Polynomials, exact rational scalars, residue classes or local fractions, passed separately or '
                               'as one list or tuple. No generators gives the zero ideal.',
-                   order=ORDER + ' A quotient ideal uses its parent’s order.',
+                   order='Defaults to the parent ring’s order. An explicit order must match the parent.',
                    variables='Ordered generators of the target ring. Use this in place of `ring`.',
                    ring='Ring in which to form the ideal. Polynomials and residue classes supply their own parent. '
                         'For zero generators or for numbers alone, pass the ring or select it with `use_ring`. '
                         'With `ring=K`, ambient polynomials are projected into the quotient `K`.'),
     'quotient_ring': entry('The ring of residue classes. Its `.coordinates` belong to the quotient, '
-                           '`.ambient` gives the polynomial ring, and `.projection` maps the '
+                           '`.ambient` gives the polynomial ring, and `.map` maps the '
                            'defining ideal’s parent to the quotient.',
                            ideal=QUOTIENT_IDEAL, compute=COMPUTE,
                            fresh='Set to `True` for an independent quotient. By default the same '

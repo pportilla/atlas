@@ -43,7 +43,7 @@ def _live_quotient_row(names, source):
     return row
 
 
-def quotient_ideal(operation, ring, operands, *, known_relations, try_bounded):
+def quotient_ideal(operation, ring, operands, *, known_relations, try_bounded, standard_generators=False):
     names = ring["variables"]
     relations = ring["relations"]
     left, right = operands["ideal"], operands.get("other_ideal", ())
@@ -52,7 +52,8 @@ def quotient_ideal(operation, ring, operands, *, known_relations, try_bounded):
         if not known_relations:
             raise ValueError("A bounded quotient calculation requires a trusted reduced relation basis.")
         opcode = "quotient_ideal_bounded"
-    request = [opcode, " ".join(names), ring["order"], operation, operands.get("exponent", "0"),
+    action = "standard-" + operation if standard_generators else operation
+    request = [opcode, " ".join(names), ring["order"], action, operands.get("exponent", "0"),
                f"{len(relations)} {len(left)} {len(right)}"]
     rows = [*relations, *left, *right]
     if "polynomial" in operands:

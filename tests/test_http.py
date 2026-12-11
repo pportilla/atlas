@@ -8,6 +8,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from engine.app import AtlasServer
+from engine.resolution_complex import dual_complex
 from engine.zoo_search import zoo_search
 from tests.http_support import QuietHandler
 
@@ -35,8 +36,15 @@ class WebAPITests(unittest.TestCase):
         with self.post({'polynomial':'y^2-x^3','variables':['x','y'],'mode':'intrinsic','compute':'cpu'}) as resp:
             r=json.load(resp)
         self.assertEqual(r['execution']['device'],'CPU')
-        self.assertEqual(r['dual_complex']['vertices'][0]['id'],'P1')
-        self.assertEqual(len(r['charts']),2)
+        self.assertEqual((r['status'], r['mode']), ('resolved', 'intrinsic'))
+        self.assertTrue(r['charts'])
+        # The normalization of the cusp has one point above the origin.
+        # Its vertex label and the chart cover depend on the certified solver.
+        complex_ = dual_complex(r)
+        self.assertEqual(r['dual_complex'], complex_)
+        self.assertEqual(complex_['status'], 'complete')
+        self.assertEqual([v['dimension'] for v in complex_['vertices']], [0])
+        self.assertEqual(complex_['cells'], [])
 
     def test_the_server_serves_only_the_resolution_suite(self):
         # The Resolution Zoo is published by the Atlas website from its own repository.

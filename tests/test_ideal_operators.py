@@ -25,7 +25,7 @@ class IdealOperatorTests(unittest.TestCase):
         self.assertEqual(ideal.__qualname__, "ideal")
         self.assertEqual(str(signature(ideal)), "(*generators, order=None, variables=None, ring=None)")
         self.assertIs(pickle.loads(pickle.dumps(ideal)), ideal)
-        x, y = coordinates("x", "y")
+        x, y = coordinates("x", "y", order="lex")
         declared = ideal(x, y, ring=x.parent, order="lex")
         self.assertIsInstance(declared, Ideal)
         self.assertIs(declared.parent, x.parent)
@@ -53,7 +53,7 @@ class IdealOperatorTests(unittest.TestCase):
         for binding in ("installed", "ctypes"):
             backend = patch.object(session_ideal_native, "_compiled", return_value=None) if binding == "ctypes" else nullcontext()
             with self.subTest(binding=binding), backend:
-                z, a = coordinates("z", "a")
+                z, a = coordinates("z", "a", order="lex")
                 exponent = 2**70 + 1
                 coefficient = 2**150 + 3
                 f = polynomial(f"{coefficient}/7*z^{exponent}+a", ring=z.parent)
@@ -162,7 +162,7 @@ class IdealOperatorTests(unittest.TestCase):
         # Keep proper order and ownership across an intermediate result when
         # its old names and source ideals are no longer in the workspace.
         source = dedent("""
-            z, a = coordinates("z", "a")
+            z, a = coordinates("z", "a", order="lex")
             I = ideal(z^2 + a, 0, order="lex")
             J = ideal(a, ring=z.parent)
             P = ideal_product(I, J)
@@ -211,7 +211,7 @@ class IdealOperatorTests(unittest.TestCase):
 
     def test_arithmetic_composes_and_preserves_the_parent(self):
         source = dedent("""
-            x, y = coordinates("x", "y")
+            x, y = coordinates("x", "y", order="lex")
             I = ideal(x^2, y, order="lex")
             J = ideal(x, y^2)
             S = I + J
@@ -229,7 +229,7 @@ class IdealOperatorTests(unittest.TestCase):
             W = ideal(k*x^n+y) * ideal(x^2)
             print(W.generators == (k*x^(n+2)+x^2*y,))
         """).lstrip()
-        expected = ["True True lex lex", "grevlex grevlex", "True", "True", "True True",
+        expected = ["True True lex lex", "lex lex", "True", "True", "True True",
                     "True", "True True", "True", "True"]
         script = run_script(source)
         self.assertEqual((script.returncode, script.stderr), (0, ""))

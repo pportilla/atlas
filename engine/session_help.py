@@ -1,6 +1,7 @@
 """Contextual help for saved session values, using their live parents."""
 
 from fractions import Fraction
+from types import MethodType
 from typing import NamedTuple
 
 from .help_card import usage_card
@@ -8,11 +9,11 @@ from .jacobian_ring import (AlgebraicClass, CertificateCheck, ClassRelations, Gr
                             IntersectionNumber, JacobianElement, JacobianExperiment, JacobianRing, deadline_expired)
 from .polynomial import integer_text
 from .session_algebra import Ideal, PresentedIdeal, _AbsoluteFactorization, _LinearSolution, _NormalizedComponent, _Result, _ScalarResult
-from .session_function_help import function_documentation, function_help
+from .session_function_help import function_documentation, function_help, session_signature
 from .session_maps import RingHomomorphism
 from .session_panel import workspace
-from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap
-from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace, _NumberField
+from .session_localization import LocalRing, LocalFraction, LocalIdeal, LocalizationMap, LocalizationRule
+from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace, _NumberField, _RingIdeals
 from .session_quotient import QuotientElement, QuotientIdeal, QuotientRing
 from .session_rings import RingDeletion
 
@@ -24,6 +25,7 @@ QUOTIENT_IDEALS = "docs/tutorial/rings.md#create-an-ideal-in-a-quotient-ring"
 MAPS = "docs/tutorial/rings.md#move-a-polynomial-between-rings"
 SAVED_VALUES = "docs/tutorial/prompt-and-scripts.md#inspect-a-saved-value"
 COHOMOLOGY = "docs/reference/cohomology.md#"
+PRESENTATIONS = "docs/tutorial/rings.md#ring-presentations-and-ideal-properties"
 RINGS = "docs/tutorial/rings.md#name-select-and-delete-rings"
 CHARTS = "docs/tutorial/resolving-a-cusp.md#look-inside-a-chart"
 
@@ -35,7 +37,7 @@ class _FieldHelp(NamedTuple):
 
 
 _IDEAL_QUOTIENT = _FieldHelp("{n} is the quotient of {owner}.parent by {owner}.",
-                             "{n}.defining_ideal\n{n}.coordinates", QUOTIENTS)
+                             "{n}.relation_ideal\n{n}.coordinates", QUOTIENTS)
 _FURTHER_QUOTIENT = _IDEAL_QUOTIENT._replace(reference=QUOTIENT_IDEALS)
 _RESIDUE_COORDINATES = _FieldHelp("{n} contains the ordered residue classes of the generators in {owner}.",
                                   "{n}\n{owner}.ambient.coordinates", QUOTIENTS)
@@ -44,10 +46,8 @@ _DECLARATION_EXECUTIONS = _FieldHelp("{n} records the latest quotient declaratio
                                      "{n}\n{owner}.execution", QUOTIENTS)
 _QUOTIENT_PRESENTATION = _FieldHelp("{n} records the variables, monomial order and relations of the quotient.",
                                     "{n}.variables\n{n}.relations", QUOTIENTS)
-_PROJECTION = _FieldHelp("{n} maps the parent of {owner}.defining_ideal to {owner}.",
-                         "{n}.domain\n{n}.images", MAPS)
 _RELATIONS = _FieldHelp("{n} contains the defining relations in {owner}.ambient.",
-                        "{n}\n{owner}.defining_ideal.generators", QUOTIENTS)
+                        "{n}\n{owner}.relation_ideal.generators", QUOTIENTS)
 _VARIABLE_NAMES = _FieldHelp("{n} gives the ordered variable names of {owner}.", "{n}", POLYNOMIALS)
 _MULTIPLICITY = _FieldHelp("{n}(factor) gives the largest power of a nonconstant factor that divides {owner}.",
                            "{n}({owner}.parent.coordinates[0])", CHARTS)
@@ -63,14 +63,18 @@ _DELETION_FIELDS = {
 
 _SIMPLE_TYPES = {bool: "a boolean", int: "an integer", Fraction: "a rational number", str: "a string",
                  list: "a list", tuple: "a tuple", dict: "a record", type(None): "None"}
-_RING_VALUES = (LocalRing, LocalizationMap, LocalFraction, LocalIdeal, Polynomial, Ideal, PresentedIdeal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
+_RING_VALUES = (LocalizationRule, LocalRing, LocalizationMap, LocalFraction, LocalIdeal, Polynomial, Ideal, PresentedIdeal, _Result, _NormalizedComponent, _Coordinates, _CoordinateSpace, RingHomomorphism)
 
 
 def algebra_help_values(session):
     """Index help topics without evaluating any mathematical fields."""
-    values = {}
+    values = {"QQ.ideal": QQ.ideal}
     functions = {id(value) for value in session.builtins.values() if callable(value)}
     for name, value in session.variables.items():
+        if isinstance(value, _RingIdeals):
+            values[name + ".ideal"] = value.ideal
+        if isinstance(value, MethodType) and value.__func__ is _RingIdeals.ideal:
+            values[name] = value
         if (isinstance(value, (*_RING_VALUES, _NumberField, tuple))
                 or type(value) in _SIMPLE_TYPES or id(value) in functions):
             values[name] = value
@@ -79,6 +83,26 @@ def algebra_help_values(session):
         if isinstance(value, (Polynomial, _CoordinateSpace, Ideal, PresentedIdeal, QuotientRing)):
             values[name + ".variables"] = _VARIABLE_NAMES
             values[name + ".coeffs"] = value.coeffs
+        if isinstance(value, _RingIdeals):
+            values[name + ".map.kernel"] = _FieldHelp("{n} is None until {owner}.compute_kernel() is called.", "{n}", PRESENTATIONS)
+            values[name + ".map.compute_kernel"] = _FieldHelp("{n}() computes and caches the kernel in the domain.",
+                                                              "{n}()", PRESENTATIONS)
+            for field, description in {
+                "variables": "contains the ordered elements owned by {owner}",
+                "relation_ideal": "is the ideal of polynomial relations in {owner}.ambient",
+                "grading": "gives the integer weights in variable order",
+                "order": "gives the order of the polynomial presentation",
+                "localization": "gives the denominator rule for {owner}",
+                "map": "is the canonical map into {owner}",
+            }.items():
+                values[f"{name}.{field}"] = _FieldHelp("{n} " + description + ".", "{n}", PRESENTATIONS)
+        if isinstance(value, (Ideal, PresentedIdeal, LocalIdeal)):
+            for field, description in (("is_standard", "the supplied generators form a standard basis"),
+                                       ("is_homogeneous", "the ideal is homogeneous in its parent grading")):
+                values[f"{name}.{field}"] = _FieldHelp("{n} computes once whether " + description + ".", "{n}", PRESENTATIONS)
+        if isinstance(value, (RingHomomorphism, LocalizationMap)):
+            values[f"{name}.compute_kernel"] = _FieldHelp("{n}() computes and caches the kernel in the domain.", "{n}()", PRESENTATIONS)
+            values[f"{name}.kernel"] = _FieldHelp("{n} is None until {owner}.compute_kernel() is called.", "{n}", PRESENTATIONS)
         if isinstance(value, Polynomial):
             method = _MULTIPLICITY
             if value.parent.has_relations:
@@ -104,10 +128,8 @@ def algebra_help_values(session):
             for field in ("coordinates", "gens", "generators"):
                 values[name + "." + field] = _RESIDUE_COORDINATES
             values[name + ".ambient.coordinates"] = _AMBIENT_COORDINATES
-            values[name + ".defining_ideal"] = value.defining_ideal
             values[name + ".declaration_executions"] = _DECLARATION_EXECUTIONS
             values[name + ".relations"] = _RELATIONS
-            values[name + ".projection"] = _PROJECTION
         if isinstance(value, (QuotientRing, QuotientElement, QuotientIdeal)):
             values[name + ".ring"] = _QUOTIENT_PRESENTATION
         if isinstance(value, (RingHomomorphism, LocalizationMap)):
@@ -146,15 +168,23 @@ def algebra_value_help(name, value, variables=None, active=None):
     if isinstance(value, _FieldHelp):
         context = {"n": name, "owner": name.rpartition(".")[0]}
         return usage_card(value.description.format(**context), value.examples.format(**context), value.reference)
+    if isinstance(value, MethodType) and value.__func__ is _RingIdeals.ideal:
+        parent = next((key for key, obj in (variables or {}).items() if obj is value.__self__), None)
+        return usage_card(f"Return the ideal generated by the given elements in {parent or value.__self__}.",
+                          f"{name}(0).parent", "docs/tutorial/rings.md#quotient-by-the-zero-ideal",
+                          signature=f"{name}{session_signature(value)}")
     from .finite_fields import FiniteExtensionField, PrimeField
     reference = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
+    if isinstance(value, LocalizationRule):
+        return usage_card(f"{name} describes the {value.kind} localization rule.",
+                          f"{name}.kind\n{name}.primes\n{name}.element", PRESENTATIONS)
     if isinstance(value, LocalIdeal):
         parent = next((key for key, obj in (variables or {}).items() if obj is value.parent), name + ".parent")
         return usage_card(f"{name} is an ideal in the local ring {parent}, given by {len(value.generators)} generators.",
                           f"{name}.parent\n{name}.generators\n{name}.prime",
                           "docs/thematic/prime-resolution.md#ideals-in-local-rings")
     if isinstance(value, LocalRing):
-        return usage_card(f"{name} is the local ring of {value.domain} at {value.prime}.",
+        return usage_card(f"{name} is the local ring {value}.",
                           f"{name}.domain\n{name}.prime\n{name}.map.codomain", reference)
     if isinstance(value, LocalizationMap):
         return usage_card(f"{name} maps {value.domain} into {value.codomain}.",
@@ -219,7 +249,7 @@ def algebra_value_help(name, value, variables=None, active=None):
         if isinstance(value, QuotientRing):
             default = 'polynomial("1")' if selected else f"use_ring({name})"
             return usage_card(f"{name} is {status}quotient ring {presentation}.",
-                              f"{name}.coordinates\n{name}.ambient.coordinates\n{name}.defining_ideal\n{default}",
+                              f"{name}.coordinates\n{name}.ambient.coordinates\n{name}.relation_ideal\n{default}",
                               QUOTIENTS)
         kind = "coordinate ring" if value.has_relations else "polynomial ring"
         if isinstance(value.coeffs, FiniteExtensionField):
