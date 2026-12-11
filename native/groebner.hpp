@@ -19,7 +19,7 @@ using u64 = std::uint64_t;
 constexpr u64 HI = 0x8000800080008000ULL;
 constexpr int MAX_VARIABLES = 32;
 constexpr int MAX_STRIDE = MAX_VARIABLES / 4 + 1;
-constexpr u64 MAX_DEGREE = 32767;
+constexpr unsigned long MAX_DEGREE = 32767;  // Also compared with GMP exponents.
 
 struct Limit : std::runtime_error {
     using std::runtime_error::runtime_error;

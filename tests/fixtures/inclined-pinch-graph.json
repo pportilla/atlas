@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "status": "resolved",
+  "engine": "verified-ideal-blowup",
+  "variables": [
+    "x",
+    "y",
+    "z"
+  ],
+  "polynomial": "-x^2*z+2*x*y*z-y^2*z+x^2+2*x*y+2*x*z+y^2+2*y*z+z^2",
+  "mode": "embedded",
+  "scope": "germ_at_origin",
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "base_field": "Q",
+  "geometric_field": "algebraic closure of Q",
+  "steps": [
+    {
+      "id": "B",
+      "type": "blowup of an ideal",
+      "generators": [
+        "x + 1/2*z",
+        "y + 1/2*z"
+      ]
+    }
+  ],
+  "charts": [
+    {
+      "id": "G1",
+      "coordinates": [
+        "x",
+        "y",
+        "z",
+        "r1_2"
+      ],
+      "ambient_ideal": [
+        "r1_2*x + 1/2*r1_2*z - y - 1/2*z"
+      ],
+      "strict_transform": [
+        "r1_2*y*z + 1/2*r1_2*z^2 - r1_2*y - 1/2*r1_2*z + x*z - 2*y*z - 1/2*z^2 - x - 2*y - 3/2*z",
+        "r1_2^2*z - r1_2^2 - 2*r1_2*z - 2*r1_2 + z - 1"
+      ],
+      "map": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "exceptional": [
+        {
+          "id": "E1",
+          "equation": "x + 1/2*z, y + 1/2*z",
+          "ideal": [
+            "x + 1/2*z",
+            "y + 1/2*z"
+          ]
+        }
+      ],
+      "pivot_generator": "x + 1/2*z",
+      "projective_coordinates": [
+        "1",
+        "r1_2"
+      ]
+    },
+    {
+      "id": "G2",
+      "coordinates": [
+        "x",
+        "y",
+        "z",
+        "r2_1"
+      ],
+      "ambient_ideal": [
+        "-r2_1*y - 1/2*r2_1*z + x + 1/2*z"
+      ],
+      "strict_transform": [
+        "r2_1^2*z - r2_1^2 - 2*r2_1*z - 2*r2_1 + z - 1"
+      ],
+      "map": {
+        "x": "x",
+        "y": "y",
+        "z": "z"
+      },
+      "exceptional": [
+        {
+          "id": "E1",
+          "equation": "x + 1/2*z, y + 1/2*z",
+          "ideal": [
+            "x + 1/2*z",
+            "y + 1/2*z"
+          ]
+        }
+      ],
+      "pivot_generator": "y + 1/2*z",
+      "projective_coordinates": [
+        "r2_1",
+        "1"
+      ]
+    }
+  ],
+  "certificate": {
+    "method": "saturation of the projective graph, geometric Jacobian tests and overlap incidence",
+    "verified_affine_strata": 8,
+    "center_source": "smooth reduced singular locus",
+    "projective_coordinates": [
+      "U1",
+      "U2"
+    ],
+    "boundary_ideals": [
+      [
+        "x + 1/2*z",
+        "y + 1/2*z"
+      ]
+    ],
+    "candidates_examined": 1,
+    "atlas_verification": "Embedded normal crossings on the owned origin fibre"
+  }
+}

@@ -139,6 +139,22 @@ N=localized_ring(Q)
         list(s.run("delete_ring(L)"))
         self.assertNotIn("J", s.variables)
 
+    def test_polynomial_operations_on_local_coordinates(self):
+        setup = 'R=ring("x","y")\nf=y^2-x^3\nL=localized_ring(ideal(x,y))\n'
+        good = 'print(milnor_number(f,variables=L.ambient.coordinates).value)'
+        for operation in ('milnor_number(f,variables=L.coordinates)',
+                          'polynomial("x+y",variables=L.coordinates)'):
+            with self.subTest(operation=operation):
+                script = run_script(setup + 'f=' + operation)
+                self.assertNotEqual(script.returncode, 0)
+                self.assertIn("L.ambient.coordinates", script.stderr)
+                status, output, error = run_prompt(setup + 'f=' + operation + '\n' + good + '\nquit\n')
+                self.assertEqual(status, 0)
+                self.assertIn("L.ambient.coordinates", error)
+                self.assertIn("atlas> 2", output)
+        script = run_script(setup + good)
+        self.assertEqual((script.returncode, script.stdout.strip()), (0, "2"), script.stderr)
+
     def test_denominators_at_nonmaximal_and_nonrational_primes(self):
         for field, p, f, d in (("QQ", "ideal(x,z)", "x*y", "y"),
                                ("GF(4)", "ideal(x,z,y^2+y+K.generator)", "x*(y^2+y+K.generator)", "y")):

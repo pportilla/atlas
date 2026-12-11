@@ -995,9 +995,14 @@ def _declared_space(ring, variables):
     from .session_quotient import QuotientRing
     if (ring is None) == (variables is None):
         raise ValueError("Supply exactly one of ring=f.parent or variables=(x, y).")
-    if ring is not None and not isinstance(ring, (_CoordinateSpace, QuotientRing)):
+    space = ring if ring is not None else _coordinate_space(variables)
+    if not isinstance(space, (_CoordinateSpace, QuotientRing)):
+        from .session_localization import LocalRing
+        if isinstance(space, LocalRing):
+            raise TypeError("This operation requires polynomial coordinates. "
+                            "Use L.ambient.coordinates for a calculation in the ambient polynomial ring.")
         raise TypeError("Pass a live parent ring, for example ring=f.parent.")
-    return ring if ring is not None else _coordinate_space(variables)
+    return space
 
 
 def polynomial(source, *, ring=None, variables=None):

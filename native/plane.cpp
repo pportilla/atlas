@@ -6,6 +6,9 @@
 #include "three_graph_zetas.hpp"
 #include "four_graph_zetas.hpp"
 #include "quadratic_translate_zetas.hpp"
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 #include <optional>
 #include <string_view>
 #include "plane_resolver.hpp"
@@ -15,13 +18,23 @@
 // reservations (for example BLAS thread buffers) and, in a forked solver, the
 // parent's mappings count here but not against the calculation's budget.
 static rlim_t mapped_bytes(){
-    FILE* statm=fopen("/proc/self/statm","r");
-    unsigned long pages=0;
-    if(statm){
-        if(fscanf(statm,"%lu",&pages)!=1) pages=0;
+#ifdef __APPLE__
+    mach_task_basic_info_data_t info{};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                  reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+        return info.virtual_size;
+#else
+    FILE* statm = fopen("/proc/self/statm", "r");
+    if (statm) {
+        unsigned long pages;
+        const bool ok = fscanf(statm, "%lu", &pages) == 1;
         fclose(statm);
+        const long page_size = sysconf(_SC_PAGESIZE);
+        if (ok && page_size > 0) return rlim_t(pages) * rlim_t(page_size);
     }
-    return rlim_t(pages)*rlim_t(sysconf(_SC_PAGESIZE));
+#endif
+    throw Fail("Could not measure the virtual address space of the exact-arithmetic worker.");
 }
 
 static int program(){
@@ -33,9 +46,13 @@ static int program(){
         // at most 1 GiB beyond the address space mapped at its start.
         struct rlimit limit;
         if (quick && getrlimit(RLIMIT_AS,&limit)==0) {
-            const rlim_t budget=mapped_bytes()+(rlim_t(1)<<30);
-            if (limit.rlim_cur==RLIM_INFINITY || limit.rlim_cur>budget) limit.rlim_cur=budget;
-            if(setrlimit(RLIMIT_AS,&limit)!=0) throw Fail("Could not bound the exact-arithmetic worker.");
+            const rlim_t allowance = rlim_t(1) << 30;
+            const rlim_t budget = min(mapped_bytes(), RLIM_INFINITY - allowance) + allowance;
+            if (limit.rlim_cur > budget) {
+                limit.rlim_cur = budget;
+                if (setrlimit(RLIMIT_AS, &limit) != 0)
+                    throw Fail("Could not bound the exact-arithmetic worker.");
+            }
         }
         if (req.isMember("contact_zetas") || req.isMember("three_graphs")) {
             out=polynomial_graph_contact(req);
