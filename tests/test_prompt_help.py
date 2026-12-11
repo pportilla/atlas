@@ -128,13 +128,14 @@ class PromptHelpTests(unittest.TestCase):
 
     def test_help_follows_live_algebra_values_and_function_aliases(self):
         setup = ('x, y = coordinates("x", "y")\nf = x^2+y\nI = ideal(f)\nA = quotient_ring(I)\n'
-                 'a = A(x)\nphi = A.projection\nalias = factor\nd = dimension(I)\nP = x.parent\n')
+                 'a = A(x)\nphi = A.map\nalias = factor\nd = dimension(I)\nP = x.parent\nmake = P.ideal\n')
         for topic, example_part in (("P", "P.coordinates"), ("f", "ring=f.parent"),
                                     ("f.parent", "f.parent.coordinates"), ("I", "I.generators"),
                                     ("I.parent", "ring=I.parent"), ("I.quotient_ring", "I.quotient_ring.coordinates"),
                                     ("A", "A.ambient.coordinates"), ("A.coordinates", "residue classes"),
                                     ("A.ambient.coordinates", "polynomial generators"),
-                                    ("A.declaration_executions", "A.execution"),
+                                    ("A.declaration_executions", "A.execution"), ("P.ideal", "P.ideal(0).parent"),
+                                    ("make", "make(0).parent"), ("A.ideal", "A.ideal(0).parent"),
                                     ("a", "a.representative"), ("phi", "phi.images"), ("d", "d.value"),
                                     ("phi.codomain", "phi.codomain.coordinates"), ("alias", "alias(")):
             with self.subTest(topic=topic):
@@ -196,7 +197,7 @@ class PromptHelpTests(unittest.TestCase):
         self.assertNotIn("gens", vars(ring))
         with patch.object(QuotientRing, "apply", side_effect=AssertionError("help computed a quotient class")):
             values = algebra_help_values(session)
-            for name in ("f", "K", "K.projection", "K.coordinates", "J", "J.generators", "J.quotient_ring"):
+            for name in ("f", "K", "K.map", "K.coordinates", "J", "J.generators", "J.quotient_ring"):
                 card = algebra_value_help(name, values[name], session.variables)
                 self.assertIn("\n\nDocs  ", card)
                 if name == "J":
@@ -218,7 +219,7 @@ class PromptHelpTests(unittest.TestCase):
                                    ("d", "d records that deleting QQ[t] removed the names t, R3.", "d.names"),
                                    ("d.names", "d.names lists the saved names that d removed", "len(d.names)"),
                                    ("rings", "until you name it", 'R = ring("x", "y")'),
-                                   ("ring", 'ring(*names, coeffs=QQ, fresh=False)', "R.coordinates")):
+                                   ("ring", "ring(*names, coeffs=QQ, order='grevlex', grading=None, localization=None, fresh=False)", "R.coordinates")):
             with self.subTest(topic=topic):
                 card, error = self.ask(setup + "help " + topic)
                 self.assertEqual(error, "")

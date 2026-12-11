@@ -37,7 +37,7 @@ def setup(n, polys, order):
     def expression(poly):
         return "+".join("*".join([f"({coefficient})", *[f"{x}^{e}" for x, e in zip(names, m) if e]])
                         for m, coefficient in poly.items() if coefficient)
-    coordinates = ", ".join(names) + " = coordinates(" + ", ".join(map(repr, names)) + ")"
+    coordinates = ", ".join(names) + " = coordinates(" + ", ".join(map(repr, names)) + ", order=" + repr(order) + ")"
     ideal = "I = ideal(" + ", ".join(map(expression, polys)) + ", order=" + repr(order) + ")"
     return coordinates + "\n" + ideal + "\n"
 

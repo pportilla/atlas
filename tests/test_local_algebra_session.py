@@ -36,7 +36,7 @@ class LocalAlgebraSessionTests(unittest.TestCase):
 
     def test_quotient_bases_and_cusp_invariants_at_both_entry_points(self):
         source = dedent("""
-            x, y = coordinates("x", "y")
+            x, y = coordinates("x", "y", order="lex")
             I = ideal(x^2*(x-1), y, order="lex")
             G = quotient_basis(I, compute="cpu")
             L = local_quotient_basis(I, compute="cpu")

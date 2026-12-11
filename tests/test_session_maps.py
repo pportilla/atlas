@@ -136,6 +136,6 @@ sixth = ground.inclusion(1).parent == I.parent
                    "operands": {"ideal": ["x-y", "y^2"], "variables": ["x"]}}
         list(session.run(f"saved = algebra_request({json.dumps(request)!r})"))
         included = session.variables["saved"].inclusion
-        self.assertEqual(included.domain.variables, ("y",))
-        self.assertEqual(included.codomain.variables, ("x", "y"))
+        self.assertIs(included.domain.variables, included.domain.coordinates)
+        self.assertEqual(tuple(map(str, included.codomain.variables)), ("x", "y"))
         self.assertEqual(included(included.domain.coordinates[0]), included.codomain.coordinates[1])

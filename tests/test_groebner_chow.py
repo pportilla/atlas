@@ -8,12 +8,12 @@ from tests.cli_support import run_prompt, run_script
 class ChowBasisSessionTests(unittest.TestCase):
     def test_exact_shape_and_wide_fallback_at_prompt_and_in_scripts(self):
         source = dedent("""
-            x,y = coordinates("x","y",coeffs=QQ)
+            x,y = coordinates("x","y",coeffs=QQ, order="lex")
             a = 2^150+3
             G = groebner(ideal(x^2-y, y^2-a*x-1, order="lex"))
             X,Y = x,y
             R = x.parent
-            u,v = coordinates("x","y",coeffs=QQ,fresh=True)
+            u,v = coordinates("x","y",coeffs=QQ,fresh=True, order="lex")
             print(G.generators[0].parent == R)
             print(u.parent == R)
             print(normal_form(a*X-Y^2+1,G) == 0)

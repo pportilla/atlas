@@ -38,7 +38,7 @@ class PrimeCuspTests(unittest.TestCase):
             C = Z.chart("C2")
             E = Z.divisor("E3")
             s,t = C.coordinates
-            print(k.order, R.characteristic, k.coordinates, R == f.parent)
+            print(k.order, R.coeffs.characteristic, k.coordinates, R == f.parent)
             print(C.pullback(f) == s^2*t^6*(1+s), C.pullback(f).multiplicity(E.equation_in(C)))
             print(C.parent.coeffs == k, Z.polynomial.parent == R, Z.branches[0].meets)
             print(recompute_dual_complex(Z).cells == Z.dual_complex.cells)

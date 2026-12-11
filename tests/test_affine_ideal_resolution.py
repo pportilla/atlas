@@ -146,7 +146,7 @@ class AffineIdealResolutionTests(unittest.TestCase):
         source = """
 K=GF(4)
 a=K.generator
-R=ring("x","y","z","w",coeffs=K)
+R=ring("x","y","z","w",coeffs=K, order="lex")
 I=ideal(x*z+a*y^2,x*w+a*y*z,y*w+z^2,order="lex")
 Z=resolve(I,scope="global_affine")
 C=Z.chart("C1")

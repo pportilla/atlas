@@ -18,12 +18,12 @@ from tests.cli_support import run_prompt, run_script
 class QuotientRingSessionTests(unittest.TestCase):
     def test_prompt_and_script(self):
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             A = quotient_ring(ideal(x*y-1, order="lex"))
             u, v = A.gens
             print(u.inverse() == v, (1/u).representative == y, u^-3 == v^3)
             print(A(x^2*y) == u, (x-u).representative, (x+v)*u == A(x^2+1))
-            print(u.parent == A, A.order, A.defining_ideal.generators == (x*y-1,))
+            print(u.parent == A, A.order, A.map.compute_kernel().generators == (x*y-1,))
             D = quotient_ring(ideal(x^2))
             t = D(x)
             print(t^2 == 0, t.is_unit(), (1+t).inverse() == 1-t, -t == 0-t)
@@ -31,7 +31,7 @@ class QuotientRingSessionTests(unittest.TestCase):
             I = ideal(y^2+x^5)
             K = I.quotient_ring
             L = quotient_ring(I, fresh=True)
-            print(K == quotient_ring(I), K.defining_ideal == I, L != K, L.ambient == K.ambient)
+            print(K == quotient_ring(I), K.map.compute_kernel() == I, L != K, L.ambient == K.ambient)
             B = quotient_ring(I, compute="cpu")
             print(B == K, B(x) + K(x) == K(2*x), K.declaration_executions.cpu.requested)
         """).lstrip()
@@ -69,7 +69,7 @@ class QuotientRingSessionTests(unittest.TestCase):
             self.assertIs(relations.quotient_ring, ring)
             self.assertIs(quotient_ring(relations), ring)
             self.assertEqual(compute.call_count, 1)
-        self.assertIs(ring.defining_ideal, relations)
+        self.assertIs(ring.map.compute_kernel(), relations)
         self.assertIs(copy(ring), ring)
         self.assertIs(deepcopy(ring(x)).parent, ring)
         derived = relations + relations
@@ -77,8 +77,8 @@ class QuotientRingSessionTests(unittest.TestCase):
         for clone in (copy, deepcopy):
             copied = clone(derived)
             self.assertIs(copied.quotient_ring, derived_parent)
-            self.assertIs(copied.quotient_ring.defining_ideal, copied)
-        self.assertEqual(ring.defining_ideal.generators, (2*x, x**2))
+            self.assertIs(copied.quotient_ring.map.compute_kernel(), copied)
+        self.assertEqual(ring.map.compute_kernel().generators, (2*x, x**2))
         self.assertEqual(ring.relations, (x,))
         independent = quotient_ring(relations, fresh=True)
         for other in (independent, quotient_ring(ideal(2*x, x**2))):
@@ -122,6 +122,8 @@ class QuotientRingSessionTests(unittest.TestCase):
 
     def test_scalar_ring_zero_ring_and_exact_wide_inputs(self):
         q = quotient_ring(ideal(variables=()))
+        self.assertIs(ideal(0).parent, q.ambient)
+        self.assertIs(ideal().parent, q.ambient)
         self.assertEqual(q.gens, ())
         self.assertEqual((q(Fraction(1, 3)) / 2).representative, Fraction(1, 6))
         zero = quotient_ring(ideal(1, variables=()))
@@ -139,15 +141,15 @@ class QuotientRingSessionTests(unittest.TestCase):
                 "operands": {"ideal": ["x-y", "x+y"], "action": "add", "polynomial": "y", "other_polynomial": "1"}}
         value = algebra_request(json.dumps(data))
         self.assertEqual(value.representative, 1)
-        self.assertIs(value.parent.defining_ideal.quotient_ring, value.parent)
+        self.assertIs(value.parent.map.compute_kernel().quotient_ring, value.parent)
         x, y = value.parent.ambient.coordinates
-        self.assertEqual(value.parent.defining_ideal.generators, (x-y, x+y))
+        self.assertEqual(value.parent.map.compute_kernel().generators, (x-y, x+y))
         self.assertIn("--gen x-y --gen x+y", value.parent.record["replay"]["command"])
         declaration = dict(data, operands={"ideal": ["2*x", "x^2"], "action": "declare"})
         replayed = algebra_request(json.dumps(declaration))
-        self.assertIs(replayed.defining_ideal.quotient_ring, replayed)
+        self.assertIs(replayed.map.compute_kernel().quotient_ring, replayed)
         x, y = replayed.ambient.coordinates
-        self.assertEqual(replayed.defining_ideal.generators, (2*x, x**2))
+        self.assertEqual(replayed.map.compute_kernel().generators, (2*x, x**2))
         self.assertEqual(replayed.relations, (x,))
         self.assertIsNot(replayed.ambient, value.parent.ambient)
         with patch("engine.algebra.calculate_algebra", wraps=calculate_algebra) as call:
@@ -169,19 +171,19 @@ class QuotientRingSessionTests(unittest.TestCase):
         session = new_session(None)
         list(session.run(first.record["replay"]["script"].splitlines()[0]))
         result = session.variables["result"]
-        defining = result.defining_ideal
+        defining = result.map.compute_kernel()
         source = defining.parent
         x, y = source.ambient.coordinates
         self.assertIsNot(result, first)
         self.assertIs(result, defining.quotient_ring)
         self.assertIs(result.ambient, source.ambient)
-        self.assertIs(source, result.projection.domain)
-        self.assertEqual(source.defining_ideal.generators, (2*x**5 + 2*y**2,))
+        self.assertIs(source, result.map.domain)
+        self.assertEqual(source.map.compute_kernel().generators, (2*x**5 + 2*y**2,))
         self.assertEqual(defining.generators, (source(y), -source(y)**2))
-        self.assertEqual(result.projection(source(y)), 0)
+        self.assertEqual(result.map(source(y)), 0)
         self.assertEqual(ideal(source(y), ring=result).generators, (result(0),))
         self.assertIn("L = K/J", workspace(dict(K=source, J=defining, L=result)).header()[0])
-        sibling = quotient_ring(source.defining_ideal, fresh=True)
+        sibling = quotient_ring(source.map.compute_kernel(), fresh=True)
         for call in (lambda: result(sibling(x)), lambda: ideal(sibling(x), ring=result),
                      lambda: ideal(result(x), source(y)), lambda: ideal(source(y), result(x))):
             with self.assertRaisesRegex(ValueError, "different quotient rings"):
@@ -196,7 +198,7 @@ class QuotientRingSessionTests(unittest.TestCase):
             print(K.coordinates, K.ambient.coordinates)
             print(u.parent == K, v.parent == K, K.ambient.coordinates == (x, y))
             print(v^2+u^5 == 0, y^2+x^5 == 0)
-            print(K.projection(x) == u, u.coordinates == K.gens, v.representative == y)
+            print(K.map(x) == u, u.coordinates == K.gens, v.representative == y)
         """).lstrip()
         expected = ["([x], [y]) (x, y)", "True True True", "True False", "True True True"]
         run = run_script(source)

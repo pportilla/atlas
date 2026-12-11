@@ -95,9 +95,9 @@ class QuotientIdealTests(unittest.TestCase):
             u,v = K.coordinates
             J = ideal(v)
             L = J.quotient_ring
-            print(L.defining_ideal == J, J.parent == K, L == quotient_ring(J))
+            print(L.map.compute_kernel() == J, J.parent == K, L == quotient_ring(J))
             print(L.ambient == K.ambient, L(v) == 0, L(u)^2 == 0, L(u) == L(x))
-            print(L.projection.domain == K, L.projection.codomain == L, L.projection(u) == L(x))
+            print(L.map.domain == K, L.map.codomain == L, L.map(u) == L(x))
             H = ideal((u,v),ring=L)
             print(H.parent == L, H.generators == (L(x),L(0)))
         """, ["True True True", "True True True True", "True True True", "True True"])
@@ -105,12 +105,13 @@ class QuotientIdealTests(unittest.TestCase):
     def test_generators_and_remainders_respect_the_parent_monomial_order(self):
         self.check_session("""
             x,y = coordinates("x","y")
-            A = ideal(x-y^2,order="lex").quotient_ring
+            u,v = coordinates("x","y",order="lex")
+            A = ideal(u-v^2).quotient_ring
             B = ideal(x-y^2,order="grevlex").quotient_ring
-            I = ideal(x,ring=A)
+            I = ideal(u,ring=A)
             J = ideal(y^2,ring=B)
-            print(I.generators[0].representative == y^2, J.generators[0].representative == x)
-            print(normal_form(y+x,I) == A(y), normal_form(y+y^2,J) == B(y))
+            print(I.generators[0].representative == v^2, J.generators[0].representative == x)
+            print(normal_form(v+u,I) == A(v), normal_form(y+y^2,J) == B(y))
         """, ["True True", "True True"])
 
     def test_workspace_tracks_quotient_ideals_and_their_generators_without_reduction(self):

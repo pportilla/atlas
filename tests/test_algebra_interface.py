@@ -89,7 +89,7 @@ class AlgebraInterfaceTests(unittest.TestCase):
         self.assertEqual(status, 200, api)
 
         source = (
-            'x, y = coordinates("x", "y", coeffs=QQ)\n'
+            'x, y = coordinates("x", "y", coeffs=QQ, order="lex")\n'
             'I = ideal(x^2-1, y-x, order="lex")\n'
             'R = normal_form(x^2+y/2, I, compute="cpu")\n'
             'print(R.json)\n'

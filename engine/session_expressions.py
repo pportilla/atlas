@@ -15,7 +15,7 @@ from .jacobian_ring import AlgebraicClass, JacobianElement
 from .native_polynomial import scalar_arithmetic
 from .session_algebra import Ideal, _Result, _binary_ideals, ideal_power
 from .session_localization import LocalRing, LocalFraction, LocalizationMap
-from .session_polynomial import Polynomial
+from .session_polynomial import Polynomial, _CoordinateSpace
 from .session_quotient import QuotientElement
 from .session_rings import RING_PRESERVING_CALLS, SessionRings
 from .session_values import Divisor, DualComplex, Resolution
@@ -373,7 +373,7 @@ class Evaluator:
             if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
                 target = statement.targets[0]
                 value, function, fresh, known = self._assignment_value(statement.value)
-                if isinstance(target, ast.Name) and function is not None and function is self.builtins.get("ring"):
+                if isinstance(target, ast.Name) and function is not None and function is self.builtins.get("ring") and isinstance(value, _CoordinateSpace):
                     self._bind_ring(target, value, fresh)
                 else:
                     protected = function is not None and function is self.builtins.get("coordinates") and not fresh
@@ -426,8 +426,8 @@ class Evaluator:
     def _bind_ring(self, target, ring, fresh):
         name = self._target_name(target)
         generators = ring.coordinates
-        self._check_coordinate_bindings(ring.variables, generators, None, ring_name=name, fresh=fresh)
-        self._store_bindings((name, *ring.variables), (ring, *generators), naming=True)
+        self._check_coordinate_bindings(ring.names, generators, None, ring_name=name, fresh=fresh)
+        self._store_bindings((name, *ring.names), (ring, *generators), naming=True)
 
     def _bind(self, target, value, *, declaration=None, naming=False, known_collection=False):
         # naming marks a direct assignment, which renames a ring that Atlas named.

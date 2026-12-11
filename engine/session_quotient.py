@@ -5,20 +5,21 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 
-from .session_algebra import (Ideal, _IdealResult, _OrderedPolynomial, _Result, _decode_algebra_polynomial, _evaluate,
+from .session_algebra import (Ideal, PresentedIdeal, _IdealResult, _OrderedPolynomial, _Result, _decode_algebra_polynomial, _evaluate,
                               _evaluate_live_quotient_ideal, _polynomial, _require_ideal, _typed, polynomial)
-from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace
+from .session_presentation import cached_computation
+from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace, _RingIdeals
 
 
 @dataclass(frozen=True, eq=False, repr=False)
-class QuotientRing(_Result):
+class QuotientRing(_Result, _RingIdeals):
     _space: _CoordinateSpace
     order: str
     _record: dict
-    defining_ideal: Ideal
+    _quotient_by: Ideal
     relations: tuple[Polynomial, ...]
-    _fields = _Result._fields | {"defining_ideal", "relations", "gens", "generators", "apply", "element",
-                                "projection", "declaration_executions"}
+    _fields = _Result._fields | _RingIdeals._ring_fields | {"relations", "gens", "generators", "apply", "element",
+                                "declaration_executions", "ideal"}
 
     def __copy__(self):
         return self
@@ -43,9 +44,34 @@ class QuotientRing(_Result):
         return self.__dict__.setdefault("gens", images)
 
     @cached_property
-    def projection(self):
-        from .session_maps import hom
-        return hom(self.defining_ideal.parent, self, images=self.gens)
+    @cached_computation("map")
+    def map(self):
+        from .session_maps import RingHomomorphism
+        return RingHomomorphism(self._quotient_by.parent, self, _quotient_ideal=self._quotient_by)
+
+    @property
+    def names(self):
+        return self.ambient.names
+
+    @property
+    def variables(self):
+        return self.coordinates
+
+    @cached_property
+    def relation_ideal(self):
+        if self._quotient_by.parent is self.ambient:
+            return self._quotient_by
+        return self.ambient.ideal(*self.relations, order=self.order)
+
+    localization = None
+    has_relations = True
+
+    @cached_property
+    def grading(self):
+        weights = self._quotient_by.parent.grading
+        if any(weights) and not self._quotient_by.is_homogeneous:
+            return (0,) * len(weights)
+        return weights
 
     @property
     def generators(self):
@@ -57,11 +83,19 @@ class QuotientRing(_Result):
         return self.gens
 
     @property
+    def _ambient_presentation(self):
+        ring = dict(self._record["result"]["ring"])
+        if any(self.ambient.grading):
+            from .polynomial import integer_text
+            ring["grading"] = list(map(integer_text, self.ambient.grading))
+        return ring
+
+    @property
     def ring(self):
-        return dict(super().ring, relations=list(self._record["result"]["relations"]))
+        return dict(self._ambient_presentation, relations=list(self._record["result"]["relations"]))
 
     def __repr__(self):
-        ambient = f"QQ[{', '.join(self.variables)}]" if self.variables else "QQ"
+        ambient = f"QQ[{', '.join(self.names)}]" if self.names else "QQ"
         return f"{ambient}/({', '.join(map(str, self.relations)) or '0'}) ({self.order})"
 
     def _lift(self, value, *, project=False):
@@ -72,7 +106,7 @@ class QuotientRing(_Result):
                     return value.representative
                 if not project:
                     break
-                source = source.defining_ideal.parent
+                source = source._quotient_by.parent
             raise ValueError("These elements belong to different quotient rings.")
         return _polynomial(value, self._space)
 
@@ -86,7 +120,7 @@ class QuotientRing(_Result):
         if exponent is not None:
             operands["exponent"] = exponent
         mode = self._record["execution"]["requested"] if compute is None else compute
-        request = dict(operation="quotient-ring", ring=super().ring, operands=operands, compute=mode)
+        request = dict(operation="quotient-ring", ring=self._ambient_presentation, operands=operands, compute=mode)
         # These rows came from this ring's native declaration. Replay of a public
         # request always computes a basis before constructing a ring object.
         record = _evaluate(request, known_basis=True)
@@ -219,7 +253,8 @@ class QuotientIdeal(_IdealResult):
     _native_ideal = None
 
     def __init__(self, parent, order, record):
-        self.__dict__.update(_space=parent, order=order, _record=record)
+        self.__dict__.update(_space=parent, _record=record)
+        object.__setattr__(self,"order",order)
 
     @cached_property
     def generators(self):
@@ -244,7 +279,7 @@ class QuotientIdeal(_IdealResult):
 
     @property
     def variables(self):
-        return self.parent.variables
+        return self.parent.names
 
     @property
     def ring(self):
@@ -301,16 +336,35 @@ def quotient_parent_from_record(record, space, relations, defining_ideal, replay
 
 def quotient_ring(ideal, *, compute="auto", fresh=False):
     """Return the default quotient for this ideal. Use fresh=True for an independent ring."""
-    ideal = _require_ideal(ideal, allow_quotient=True)
+    from .session_localization import LocalIdeal, quotient_local_ideal
     if type(fresh) is not bool:
         raise ValueError("fresh must be True or False.")
+    if isinstance(ideal, (LocalIdeal, PresentedIdeal)):
+        from .session_pullback import PresentedQuotient
+        if compute not in ("auto", "cpu"):
+            raise ValueError("This quotient declaration uses cpu or auto.")
+        if not fresh:
+            return ideal.quotient_ring
+        return quotient_local_ideal(ideal, fresh=True) if isinstance(ideal, LocalIdeal) else PresentedQuotient.from_ideal(ideal)
+    ideal = _require_ideal(ideal, allow_quotient=True)
     existing = ideal.__dict__.get("quotient_ring")
     if existing is not None and not fresh and compute == "auto":
         return existing
     rows = ideal._record["result"]["generators"] if isinstance(ideal, QuotientIdeal) else [str(f) for f in ideal.generators]
     request = dict(operation="quotient-ring", ring=ideal.ring, compute=compute,
                    operands=dict(action="declare", ideal=rows))
-    record = _evaluate_live_quotient_ideal(request) if isinstance(ideal, QuotientIdeal) else _evaluate(request)
+    if isinstance(ideal, QuotientIdeal):
+        record = _evaluate_live_quotient_ideal(request)
+    else:
+        from .session_algebra import _Basis
+        basis = vars(ideal).get("_standard_basis", ideal)
+        if isinstance(basis, _Basis):
+            from .algebra_replay import make_replay
+            normalized = dict(request["operands"], ideal=basis._record["result"]["generators"])
+            record = _evaluate(dict(request, operands=normalized), known_basis=True)
+            record["replay"] = make_replay(request, request["operands"])
+        else:
+            record = _evaluate(request)
     if fresh or existing is None:
         space = ideal.parent.ambient if isinstance(ideal, QuotientIdeal) else ideal.parent
         declared = _typed(record, space, defining_ideal=ideal)

@@ -110,7 +110,7 @@ struct Handle {
     void* ideal;
     PyObject* values;  // Optional tuple of immutable session expressions.
     PyTypeObject* handle_type; // Held alive by the instance's type or its bases.
-    PyObject *space, *generators, *order; // Present for a public declared ideal.
+    PyObject *space, *generators; // Present for a public declared ideal.
 };
 
 PyObject* owned(PyTypeObject* type, void* ideal, PyTypeObject* instance_type = nullptr) {
@@ -131,14 +131,12 @@ int traverse(Handle* self, visitproc visit, void* arg) {
     Py_VISIT(self->values);
     Py_VISIT(self->space);
     Py_VISIT(self->generators);
-    Py_VISIT(self->order);
     return 0;
 }
 int clear(Handle* self) {
     Py_CLEAR(self->values);
     Py_CLEAR(self->space);
     Py_CLEAR(self->generators);
-    Py_CLEAR(self->order);
     return 0;
 }
 void destroy(Handle* self) {
@@ -271,7 +269,8 @@ PyObject* public_ideal(PyObject* module, PyObject* args, PyObject* kwargs) {
     auto* subclass = reinterpret_cast<PyTypeObject*>(PyTuple_GetItem(state,1));
     auto* polynomial_type = PyTuple_GetItem(state,2);
     auto fallback = [&] { return PyObject_Call(PyTuple_GetItem(state,3),args,kwargs); };
-    auto* order = PyTuple_GetItem(state,4);
+    PyObject* order = nullptr;
+    OwnedReference inherited_order{nullptr};
     PyObject* requested_ring = nullptr;
     if (kwargs) {
         requested_ring = PyDict_GetItemString(kwargs,"ring");
@@ -301,6 +300,11 @@ PyObject* public_ideal(PyObject* module, PyObject* args, PyObject* kwargs) {
         if (!space) return nullptr;
         if (i == 0) {
             parent.value = space;
+            if (order) {
+                inherited_order.value = PyObject_GetAttrString(space,"_monomial_order");
+                if (!inherited_order.value) return nullptr;
+                if (PyObject_RichCompareBool(order,inherited_order.value,Py_EQ) != 1) return fallback();
+            }
             if (requested_ring && requested_ring != Py_None && parent.value != requested_ring) return fallback();
         } else {
             bool same = space == parent.value;
@@ -329,7 +333,6 @@ PyObject* public_ideal(PyObject* module, PyObject* args, PyObject* kwargs) {
         auto* declared = reinterpret_cast<Handle*>(result);
         declared->space = Py_NewRef(parent.value);
         declared->generators = Py_NewRef(items);
-        declared->order = Py_NewRef(order);
     }
     return result;
 }
@@ -347,13 +350,11 @@ PyObject* make_constructor(PyObject* type, PyObject* args) {
         PyErr_SetString(PyExc_TypeError,"Expected a native ideal value type.");
         return nullptr;
     }
-    OwnedReference order{PyUnicode_InternFromString("grevlex")};
-    if (!order.value) return nullptr;
     // A module-bound builtin retains its qualified name, signature and pickle identity.
     OwnedReference context{PyModule_Create(&constructor_module)};
     if (!context.value) return nullptr;
     auto* config = static_cast<ConstructorConfig*>(PyModule_GetState(context.value));
-    config->definition = PyTuple_Pack(5,type,value_type,polynomial_type,fallback,order.value);
+    config->definition = PyTuple_Pack(4,type,value_type,polynomial_type,fallback);
     OwnedReference module{PyObject_GetAttrString(fallback,"__module__")};
     if (!config->definition || !module.value) return nullptr;
     return PyCFunction_NewEx(&ideal_function,context.value,module.value);
@@ -384,7 +385,6 @@ PyMemberDef members[] = {
     {"_values", T_OBJECT_EX, offsetof(Handle,values), 0, nullptr},
     {"_space", T_OBJECT_EX, offsetof(Handle,space), READONLY, nullptr},
     {"generators", T_OBJECT_EX, offsetof(Handle,generators), READONLY, nullptr},
-    {"order", T_OBJECT_EX, offsetof(Handle,order), READONLY, nullptr},
     {nullptr,0,0,0,nullptr}
 };
 PyGetSetDef getters[] = {

@@ -136,7 +136,7 @@ x, y = coordinates("x", "y", coeffs=QQ)
     def test_reuse_basis_and_polynomial_in_original_coordinates(self):
         from engine.algebra import calculate_algebra
 
-        x, y = coordinates("x", "y")
+        x, y = coordinates("x", "y", order="lex")
         I = ideal(x**2-1, y-x, order="lex")
         basis = groebner(I, compute="cpu")
         # Even a Python caller editing the exported JSON must not be able to
@@ -174,7 +174,7 @@ x, y = coordinates("x", "y", coeffs=QQ)
             ideal(0, variables=(y, x))
 
     def test_elimination_supplies_surviving_coordinates_and_scalar_field(self):
-        x, y = coordinates("x", "y")
+        x, y = coordinates("x", "y", order="lex")
         I = ideal(x**2 - 1, y - x, order="lex")
         projected = eliminate(I, x, compute="cpu")
         t, = projected.coordinates

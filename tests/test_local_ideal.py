@@ -25,7 +25,7 @@ class LocalIdealTests(unittest.TestCase):
                 session = new_session(calculate_resolution)
                 list(session.run(f'''
 K = {field}
-R = ring("x", "y", "z", coeffs=K)
+R = ring("x", "y", "z", coeffs=K, order="lex")
 c = {c}
 P = ideal(x,y,z,order="lex")
 L = localized_ring(P)
@@ -72,7 +72,7 @@ W = resolve(F)
         for field in ("QQ", "GF(2)", "GF(4)"):
             session = new_session(calculate_resolution)
             list(session.run(f'''
-R = ring("x","y","z",coeffs={field})
+R = ring("x","y","z",coeffs={field}, order="lex")
 P = ideal(x,y,z)
 B = ideal(z,order="lex")
 O = localized_ring(P,modulo=B)
@@ -91,7 +91,7 @@ T = resolve(ideal(z,x*y),prime=P,mode="intrinsic")
                 record = json.loads(json.dumps(v[name].record))
                 self.assertEqual(verify_resolution(record)["status"], "verified")
                 restored = Resolution(record).local_ideal
-                self.assertEqual(restored.parent.defining_ideal.order, "lex")
+                self.assertEqual(restored.parent.relation_ideal.order, "lex")
                 self.assertIs(restored.parent.prime, restored.prime)
                 self.assertEqual(restored.resolution_source(), v[name].local_ideal.resolution_source())
             self.assertIn(str(2**70), str(v["Z"].record["local_ideal"]["denominators"]))

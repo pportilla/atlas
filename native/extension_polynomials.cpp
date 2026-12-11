@@ -1,5 +1,6 @@
 // Transport for live K-polynomials. Rows crossing the ABI use one column
 // per geometric generator followed by the coefficient generator.
+#include "ring_presentation.hpp"
 #include "prime_ideals.hpp"
 namespace atlas::prime {
 namespace {
@@ -53,7 +54,7 @@ Json::Value extension_polynomial(const AffineRing &r, const Json::Value &q) {
         Basis generators;
         for (const auto &relation : q["relations"])
             generators.push_back(r.read(relation.asString()));
-        for (const auto &g : r.basis(generators))
+        for (const auto &g : ordered_basis(r,generators,q["order"] != "grevlex"))
             rows.append(encode(g));
         return rows;
     }
@@ -75,6 +76,6 @@ Json::Value extension_polynomial(const AffineRing &r, const Json::Value &q) {
     Basis basis;
     for (const auto &row : q["basis"])
         basis.push_back(decode(row, width));
-    return encode(r.remainder(std::move(f), basis));
+    return encode(ordered_remainder(r,std::move(f),basis,q["order"] != "grevlex"));
 }
 } // namespace atlas::prime

@@ -4,7 +4,7 @@ This manual documents every function of the Atlas session and the values they re
 
 Each subject page opens with a short introduction and a complete example, followed by one entry per function. An entry gives the signature, what each input and option means, what the function returns and which fields to read from the result, and an example that the test suite runs. It links to the guide sections that use the function, to its C++ implementation and to its tests.
 
-In a signature, the arguments after `*` or after a variable-length argument such as `*generators` are passed by name, as in `ideal(x, order="lex")` or `resolve(f, mode="intrinsic")`.
+In a signature, the arguments after `*` or after a variable-length argument such as `*generators` are passed by name, as in `ring("x", order="lex")` or `resolve(f, mode="intrinsic")`.
 
 ## Session functions
 

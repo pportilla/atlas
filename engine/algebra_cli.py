@@ -11,6 +11,8 @@ from .series_display import format_hilbert_series
 
 
 OPERATION_DESCRIPTIONS = {
+    "ring-presentation": "compute an ideal predicate, basis or map kernel in a ring presentation",
+    "localized-ring": "compute with fractions and ideals in a localized ring",
     "modular-arithmetic": "compute exact modular arithmetic, reconstruction and Hensel lifts",
     "matrix-analysis": "compute exact rational linear algebra and solve a system",
     "polynomial-arithmetic": "compute an exact arithmetic operation on rational polynomials",
@@ -121,6 +123,9 @@ def register_parser(subparsers):
         parser = operations.add_parser(name, aliases=["localize"] if name == "localization" else [],
                                        help=OPERATION_DESCRIPTIONS[name], description=OPERATION_DESCRIPTIONS[name])
         parser.set_defaults(operation=name)
+        parser.add_argument("--grading", type=_comma_list, metavar="W1,W2", help="ordered integer grading weights")
+        if "parameters" in keys:
+            parser.add_argument("--parameters", type=_step, required=True, metavar="JSON", help="native action and operands")
         if name == "ae-codimension":
             parser.epilog = (
                 "Each component must vanish at the origin. With --json, result.finite is\n"
@@ -154,7 +159,7 @@ def register_parser(subparsers):
         order_help = ("tie-breaker among terms of lowest degree in translated coordinates (default: grevlex)"
                       if name in POINT_OPERATIONS else "monomial order (default: grevlex)")
         parser.add_argument("--order", metavar="{lex,grevlex}", help=order_help)
-        if name in QUOTIENT_IDEAL_OPERATIONS:
+        if name in QUOTIENT_IDEAL_OPERATIONS or "parameters" in keys:
             parser.add_argument("--relation", dest="relations", action="append", metavar="POLY",
                                 help="defining relation of the parent quotient ring (repeatable)")
             parser.add_argument("--quotient-ring", action="store_true",
@@ -281,6 +286,9 @@ def _show(record):
     ring = result["ring"]
     names = ", ".join(ring["variables"])
     field = ring["field"]
+    if result["type"] == "presentation-value":
+        print(result_json(result["value"]))
+        return
     field_name = f"QQ[{field['generator']}]" if isinstance(field, dict) else field
     ring_name = f"{field_name}[{names}]" if names else field_name
     if "relations" in ring:
@@ -414,6 +422,8 @@ def run(args):
         ring["relations"] = args.relations or []
     if args.field is not None:
         ring["field"] = args.field
+    if args.grading is not None:
+        ring["grading"] = args.grading
     if args.order is not None:
         ring["order"] = args.order
     request = {

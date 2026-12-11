@@ -29,6 +29,7 @@ print(phi(y^2 - x^3))                       # 0
 | A greatest common divisor or a resultant | `gcd(f, g)`, `resultant(f, g, x)` |
 | Division with remainder | `polynomial_division(f, g)` |
 | A quotient ring | `quotient_ring(ideal(f))` |
+| The zero ideal in a specified ring | `R.ideal(0)` or `ideal(0, ring=R)` |
 | A ring map given by the images of the coordinates | `hom(R, S, images=(...))` |
 | Exact linear algebra over $\mathbb Q$ | `matrix_analysis(rows)` |
 | Arithmetic modulo an integer | `modular_arithmetic(action, values, modulus)` |
@@ -38,8 +39,7 @@ print(phi(y^2 - x^3))                       # 0
 `GF(p)` returns the prime field with `p` elements. Atlas checks primality in
 C++. The field is a live parent with an empty coordinate tuple. Its
 `.order` and `.characteristic` are both `p`. A polynomial ring over this
-field owns its own ordered generators. Its `.coeffs` is the field and its
-`.characteristic` is inherited from that field.
+field owns its own ordered generators. Read its characteristic as `R.coeffs.characteristic`.
 
 ```atlas
 k = GF(2)

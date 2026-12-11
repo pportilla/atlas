@@ -69,8 +69,8 @@ print(resultant(t^2 - x, t^3 - y, t).polynomial)           # -x^3+y^2
 The default monomial order is graded reverse lexicographic. Pass `order="lex"` for the lexicographic order.
 
 ```atlas
-R = ring("x", "y")
-I = ideal(x^2 - 1, y - x, order="lex")
+R = ring("x", "y", order="lex")
+I = ideal(x^2 - 1, y - x)
 print(groebner(I).generators)                              # (x-y, y^2-1)
 ```
 

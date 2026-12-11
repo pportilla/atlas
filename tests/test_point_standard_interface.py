@@ -47,7 +47,8 @@ class PointStandardInterfaceTests(unittest.TestCase):
 
     def assert_replays(self, record):
         replay = record["replay"]
-        self.assertIn(record["operation"].replace("-", "_") + "(", replay["script"])
+        name = record["operation"].replace("-", "_") if record["result"]["ring"]["variables"] else "algebra_request"
+        self.assertIn(name + "(", replay["script"])
         args = shlex.split(replay["command"])
         self.assertEqual(args[:3], ["./atlas", "algebra", record["operation"]])
         for repeated in (run_script(replay["script"]), shell(args)):
@@ -209,7 +210,7 @@ class PointStandardInterfaceTests(unittest.TestCase):
         for names, generators, point, query, reduction in cases:
             with self.subTest(generators=generators, point=point):
                 source = (
-                    f"{', '.join(names)} = coordinates({', '.join(map(repr, names))})\n"
+                    f"{', '.join(names)} = coordinates({', '.join(map(repr, names))},order='lex')\n"
                     f"I = ideal({', '.join(generators)}, order='lex')\n"
                     f"B = local_standard_basis(I, point={point!r}, compute='cpu')\n"
                     "print(B.json)\n"

@@ -280,7 +280,8 @@ class Resolution(_RecordView):
             if source_space is not None and (source_space.coeffs is not field or
                                              source_space.names != tuple(record["variables"])):
                 raise ValueError("The saved resolution and supplied source ring disagree.")
-            source_space = source_space or _CoordinateSpace.named(record["variables"], coeffs=field)
+            source_space = source_space or _CoordinateSpace.named(record["variables"], coeffs=field,
+                                                                  order=record.get("ideal_order", record.get("prime_order", "grevlex")))
             if (not _from_solver and source_ideal is not None
                     and (source_ideal.order != record["ideal_order"] or
                          source_ideal.generators != tuple(polynomial(g, ring=source_space) for g in record["generators"]))):
@@ -288,15 +289,17 @@ class Resolution(_RecordView):
             if (not _from_solver and source_polynomial is not None
                     and source_polynomial != field.polynomial(record["polynomial"], source_space)):
                 raise ValueError("The saved resolution and supplied source equation disagree.")
-        self._source_space = source_space or _CoordinateSpace.named(record["variables"])
+        self._source_space = source_space or _CoordinateSpace.named(record["variables"], order=record.get("ideal_order", "grevlex"))
         if "prime" in record:
-            from .session_algebra import ideal, polynomial
+            from .session_algebra import Ideal, PresentedIdeal, polynomial
             from .session_localization import localized_ring
 
             if source_prime is None or not _from_solver:
                 generators = tuple(polynomial(g, ring=self._source_space) for g in record["prime"])
                 if source_prime is None:
-                    source_prime = ideal(*generators, ring=self._source_space, order=record["prime_order"])
+                    # Older receipts may record a different order for the prime.
+                    cls = Ideal if self._source_space.coeffs is QQ else PresentedIdeal
+                    source_prime = cls(self._source_space, generators, record["prime_order"])
                 elif source_prime.order != record["prime_order"] or source_prime.generators != generators:
                     raise ValueError("The supplied prime and saved source disagree.")
             self.prime = source_prime

@@ -37,7 +37,7 @@ class AlgebraReplayTests(unittest.TestCase):
         self.assertIn("--gen=--gen", shlex.split(replay["command"]))
 
     def test_ideals_with_only_scalar_generators(self):
-        self.check_replay([], "normal-form", dict(ideal=[], polynomial="-2/3"))
+        self.check_replay([], "normal-form", dict(ideal=[], polynomial="-2/3"), fallback=True)
         self.check_replay(["x"], "intersection", dict(ideal=["1/2"], other_ideal=[]))
 
     def test_elimination_uses_named_coordinates(self):

@@ -49,7 +49,10 @@ POLYNOMIAL_ACTION_OPERANDS = {
     "differentiate": ("variable",),
     "substitute": ("images",),
 }
+PRESENTATION_OPERATIONS = {"ring-presentation": "ring-presentation", "localized-ring": "localization"}
+
 OPERATION_OPERANDS = {
+    **dict.fromkeys(PRESENTATION_OPERATIONS, ("parameters",)),
     "matrix-analysis": ("rows",),
     "modular-arithmetic": ("action", "values", "modulus"),
     "polynomial-arithmetic": ("action", "polynomial"),
@@ -148,14 +151,18 @@ def _request(data):
         raise InputError("Choose cpu, auto or gpu for compute.")
 
     ring = data["ring"]
-    _fields(ring, "ring", ("variables",), ("field", "order", "relations"))
+    _fields(ring, "ring", ("variables",), ("field", "order", "relations", "grading"))
     names = _names(ring["variables"])
     if operation == "ae-codimension" and not names:
         raise InputError("A map germ requires at least one source coordinate.")
     field = ring.get("field", "QQ")
-    if isinstance(field, dict) and operation == "polynomial-arithmetic":
+    if isinstance(field, dict) and (operation == "polynomial-arithmetic"
+                                   or operation in PRESENTATION_OPERATIONS and "embedding" in field):
         from .marked_arithmetic import checked_field
         field = checked_field(field, names)
+    elif isinstance(field, dict) and operation in PRESENTATION_OPERATIONS:
+        from .finite_fields import archived_field
+        field = archived_field(field).declaration
     elif field != "QQ":
         raise InputError("The supported coefficient field is QQ.")
     order = ring.get("order", "grevlex")
@@ -258,8 +265,18 @@ def _request(data):
             raise InputError("Choose one or more declared variables to eliminate.")
 
     parent = {"field": field, "variables": names, "order": order}
+    if "grading" in ring:
+        weights = ring["grading"]
+        if not isinstance(weights, list) or len(weights) != len(names) or any(
+                type(w) is not int and not (isinstance(w, str) and re.fullmatch(r"[+-]?[0-9]+", w)) for w in weights):
+            raise InputError("Supply one integer grading weight per variable.")
+        parent["grading"] = [integer_text(w) if type(w) is int else w for w in weights]
+    if operation in PRESENTATION_OPERATIONS:
+        params = operands["parameters"]
+        if not isinstance(params, dict) or set(params) & {"operation","variables","coefficient_field","relations","order"}:
+            raise InputError("Pass action parameters separately from the ring presentation.")
     if "relations" in ring:
-        if operation not in QUOTIENT_IDEAL_OPERATIONS:
+        if operation not in QUOTIENT_IDEAL_OPERATIONS and operation not in PRESENTATION_OPERATIONS:
             raise InputError(f"{operation} is not yet available over a quotient ring.")
         if operation == "quotient-ring" and operands["action"] != "declare":
             raise InputError("Use the declare action to take the quotient by an ideal of a quotient ring.")
@@ -270,7 +287,7 @@ def _request(data):
     return {"operation": operation, "ring": parent, "operands": operands, "compute": compute}
 
 
-def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
+def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_generators=False):
     """Compute a structured success record, raising for invalid or unfinished work.
 
     known_basis is private worker metadata supplied only for a basis previously
@@ -285,6 +302,34 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
     operation, ring = request["operation"], request["ring"]
     names = ring["variables"]
     field = ring["field"]
+    if operation in PRESENTATION_OPERATIONS:
+        from .kernel_json import kernel_json
+        params = dict(request["operands"]["parameters"])
+        relations = ring.get("relations", [])
+        descriptor = {"kind": "rational"} if field == "QQ" else field
+        if params.get("action") == "homogeneous":
+            params.setdefault("grading", ring.get("grading", ["0"] * len(names)))
+        if isinstance(field, dict) and "embedding" in field:
+            generator, modulus = field["generator"], field["minimal_polynomial"]
+            names, relations = [*names, generator], [*relations, modulus]
+            descriptor = {"kind": "rational"}
+            params.update(coefficient_axis=True, modulus=modulus)
+            if "grading" in params:
+                params["grading"] = [*params["grading"], "0"]
+            if "primes" in params:
+                params["primes"] = [[*rows, modulus] for rows in params["primes"]]
+            if "prime" in params:
+                params["prime"] = [*params["prime"], modulus]
+            if params.get("action") == "kernel":
+                params["source_variables"] = [*params["source_variables"], generator]
+                params["images"] = [*params["images"], generator]
+        with algebra_execution(request["compute"]) as execution:
+            value = kernel_json("atlas_prime_resolution", PRESENTATION_OPERATIONS[operation], **params,
+                                variables=names, coefficient_field=descriptor, order=ring["order"], relations=relations)
+            observed = execution.report()
+        return dict(status="ok", operation=operation, result=dict(type="presentation-value", value=value, ring=ring,
+                                                                  action=params.get("action")),
+                    execution=observed, replay=make_replay(request, request["operands"]))
     modulus = None
     if isinstance(field, dict):
         names = [*names, field["generator"]]
@@ -316,7 +361,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
         from .algebra_ideals import quotient_ideal
         with algebra_execution(request["compute"]) as execution:
             result = quotient_ideal(operation, ring, operands, known_relations=known_basis,
-                                   try_bounded=try_bounded_quotient)
+                                   try_bounded=try_bounded_quotient, standard_generators=standard_generators)
             if result is None:
                 return None
             observed = execution.report()
@@ -373,12 +418,14 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False):
             "execution": observed, "replay": make_replay(request, operands)}
 
 
-def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _typed_map=False):
+def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _typed_map=False, standard_generators=False):
     """Run one operation in an isolated worker and return (HTTP status, record)."""
     from .worker_process import run_worker
 
     args = ["engine.algebra_worker"]
-    if known_basis:
+    if standard_generators:
+        args.append("--standard-quotient-generators")
+    elif known_basis:
         args.append("--known-basis")
     try:
         if isinstance(request, dict) and request.get("operation") in ("ae-codimension", "ae_codimension"):

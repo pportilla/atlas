@@ -53,7 +53,7 @@ class IdealSessionTests(unittest.TestCase):
             V = zariski_tangent_space(I, point=(q,half))
             print(V.dimension, V.point)
         """).lstrip()
-        expected = ["True lex grevlex", "grevlex grevlex", "0 ['1', '1/2']"]
+        expected = ["True grevlex grevlex", "grevlex grevlex", "0 ['1', '1/2']"]
         script = run_script(source)
         self.assertEqual((script.returncode, script.stderr), (0, ""))
         self.assertEqual(script.stdout.splitlines(), expected)
@@ -69,7 +69,7 @@ class IdealSessionTests(unittest.TestCase):
 
     def test_prompt_and_script_preserve_result_rings(self):
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             D = ideal(x^2*y)
             Q = quotient(D, ideal(x))
             M = intersection(ideal(x), ideal(y))

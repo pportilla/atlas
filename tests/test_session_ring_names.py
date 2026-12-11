@@ -97,7 +97,7 @@ class RingNameTests(unittest.TestCase):
             make = ring
             T = make(a, b)
             print(T.variables, (s+t).parent == T)
-        """, ["True True True", "True True True False", "False True True True True", "('s', 't') True"])
+        """, ["True True True", "True True True False", "False True True True True", "(s, t) True"])
         status, out, err = run_prompt("R = ring('x','y')\nf = y^2+x^5\n:workspace\nquit\n")
         self.assertEqual((status, err), (0, ""))
         self.assertRegex(out, r"R = QQ\[x, y\]\s+Coordinates\s+x, y\s+Polynomials\s+f = x\^5\+y\^2")
@@ -267,7 +267,7 @@ class RingNameTests(unittest.TestCase):
             A = ideal_sum(B, I)
             print(R2.variables, R3.variables)
             print(A.parent == R1, C.parent == R3, D.parent == R1)
-        """, ["('y', 'z') ('x', 'z')", "True True True"])
+        """, ["(y, z) (x, z)", "True True True"])
 
     def test_native_groups_do_not_rebind_ring_names(self):
         session = session_with('''
@@ -279,6 +279,51 @@ class RingNameTests(unittest.TestCase):
         names = session.variables
         self.assertIs(names["R3"], names["u"].parent)
         self.assertIs(names["R2"].parent, names["R1"])
+
+    def test_zero_ideal_quotients_keep_their_source_and_wide_representatives(self):
+        self.check_at_both_entry_points("""
+            Q = quotient_ring(ideal(0))
+            print(Q.map.domain == QQ, Q(3/7) == 3/7)
+            R = ring("x", "y", order="lex")
+            alias = R
+            K = quotient_ring(ideal(x^3-y^2, order="lex"))
+            L = quotient_ring(ideal(0))
+            f = 18446744073709551629*x^18446744073709551617 + y/7
+            print(L.map.domain == R, L.relations, L(f).representative == f, L(f).parent == L)
+            print(L(x^3-y^2) == 0, K(x^3-y^2) == 0)
+            Z = K.ideal(0)
+            M = quotient_ring(Z)
+            print(M.map.compute_kernel() == Z, M.map.domain == K, M.map(K(x^3-y^2)) == 0, M.order)
+            A = localized_ring(R.ideal(x,y))
+            make = alias.ideal
+            print(make(0).parent == R, A.ideal(0).parent == A, ideal([]).parent == R)
+            selected = use_ring(K)
+            print(ideal([0]).parent == K, make(0).parent == R, ideal(x-x).parent == R)
+            print(ideal(Q.coordinates).parent == Q)
+        """, ["True True", "True () True True", "False True", "True True True lex",
+              "True True True", "True True True", "True"])
+
+    def test_independent_ambient_rings_require_a_choice_for_a_scalar_ideal(self):
+        setup = 'R = ring("x")\nZ = ideal(0)\nu = coordinates("x", fresh=True)\nS = u.parent\n'
+        ambiguous = "Z = ideal(0)\n"
+        script = run_script(setup + ambiguous)
+        self.assertEqual(script.returncode, 2)
+        self.assertIn("Several ambient rings are available (R, S)", script.stderr)
+        for bad in (ambiguous, "Z = R.ideal(u-u)\n"):
+            status, out, err = run_prompt(setup + bad + "print(Z.parent == R, S.ideal(0).parent == S)\n"
+                                          + "removed = delete_ring(S)\nprint(ideal(0).parent == R)\nquit\n")
+            self.assertEqual(status, 0)
+            self.assertTrue(err)
+            self.assertIn("True True\natlas> atlas> True", out)
+
+    def test_numeric_ideals_use_a_finite_field_then_its_polynomial_ring(self):
+        self.check_at_both_entry_points("""
+            k = GF(5)
+            print(ideal(0).parent == k)
+            R = ring("x", coeffs=k)
+            Z = ideal(5)
+            print(Z.parent == R, Z.generators[0] == 0, k.ideal(0).parent == k)
+        """, ["True", "True True True"])
 
     def test_active_ring_reads_strings_and_holds_ideals_of_numbers(self):
         session = session_with('''

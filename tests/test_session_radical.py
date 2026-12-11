@@ -11,7 +11,7 @@ class RadicalSessionTests(unittest.TestCase):
     def test_prompt_and_script_reuse_the_radical_of_a_mixed_dimensional_ideal(self):
         # The common zero set is the line x=0 and the isolated point (1,1).
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             I = ideal(x*(x-1), x*(y-1)^2, order="lex")
             J = radical(I, compute="cpu")
             print(J.type, J.operation, J.order, J.coordinates == I.coordinates)
@@ -30,7 +30,7 @@ class RadicalSessionTests(unittest.TestCase):
     def test_radical_of_saved_basis_after_elimination(self):
         session = new_session(None)
         list(session.run(dedent("""
-            t, x, y = coordinates("t", "x", "y")
+            t, x, y = coordinates("t", "x", "y", order="lex")
             E = eliminate(ideal(t-x, x+y^2, x-y^2, order="lex"), t)
             B = groebner(E)
             J = radical(B)

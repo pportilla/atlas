@@ -11,7 +11,7 @@ from tests.cli_support import run_prompt, run_script
 class TangentConeSessionTests(unittest.TestCase):
     def test_translated_cusp_at_prompt_and_in_script(self):
         source = dedent("""
-            x, y = coordinates("x", "y")
+            x, y = coordinates("x", "y", order="lex")
             I = ideal((y+2/3)^2-(x-1/2)^3, order="lex")
             C = tangent_cone(I, point=["2/4",-2/3], compute="cpu")
             u, v = C.coordinates

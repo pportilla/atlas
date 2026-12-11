@@ -31,7 +31,7 @@ class LocalStandardBasisSessionTests(unittest.TestCase):
 
     def test_local_membership_and_unit_certificate_at_prompt_and_in_script(self):
         source = dedent("""
-            x, y = coordinates("x", "y", coeffs=QQ)
+            x, y = coordinates("x", "y", coeffs=QQ, order="lex")
             g = x+1/2
             m = ideal(g, y+1/3)
             I = ideal(g*(x-1), y+1/3, order="lex")
