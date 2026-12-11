@@ -38,6 +38,11 @@ code { font-size: .9em; overflow-wrap: anywhere; }
 .output-pane { border-left: 1px solid var(--rule); padding-left: clamp(26px, 3.1vw, 45px); padding-bottom: 30px; scroll-margin-top: 16px; }
 .output-pane:focus, .workspace:focus { outline: none; }
 
+.site-about { padding-block: 22px 36px; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: 15px; }
+.site-about p { max-width: 76ch; }
+.site-about p + p { margin-top: 10px; }
+.site-about a { overflow-wrap: anywhere; }
+
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span:first-child, legend { color: var(--ink); font-size: 15px; font-weight: 600; }
 input[type="text"], textarea, select {
