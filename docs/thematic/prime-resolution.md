@@ -189,6 +189,12 @@ In intrinsic mode the strict equations become relations in `C.parent`.
 In embedded mode Atlas certifies a smooth strict transform transverse to every
 exceptional stratum. Principalization of the input ideal is a stronger condition.
 
+Finite-field resolution and saved-record verification compute the same reduced
+lex bases in the polynomial ring of each chart. Atlas can work directly with
+extension coefficients in small fields, including `GF(4)`. It rebuilds the
+charts and their bases when a record is replayed.
+[Native algorithms and field representations](../../native/KERNEL.md#lex-bases-for-finite-field-resolution)
+
 ### The geometric scope over QQ and finite fields
 
 | Input | Domain certified | Saved data |

@@ -1,22 +1,12 @@
 #include "quotient_packed.hpp"
+#include "packed_exponents.hpp"
 #include <algorithm>
 
 namespace atlas::quotient_ring {
-namespace {
-using Word = std::uint64_t;
-constexpr Word guard = 0x8080808080808080ULL;
-constexpr Word invalid = ~Word(0);
-
-Word pack(const local::Powers& e, bool lex) {
-    Word result = 0;
-    for (size_t j = 0; j < e.size(); ++j) {
-        const auto& k = e[lex ? j : e.size()-1-j];
-        if (k > 127) return invalid;
-        result = (result << 8) | k.get_ui();
-    }
-    return result;
-}
-}
+using packed_exponents::divides;
+using packed_exponents::guard;
+using packed_exponents::invalid;
+using packed_exponents::pack;
 
 std::unique_ptr<PackedReducer> PackedReducer::make(const local::Basis& basis,
         const std::vector<local::Powers>& heads, size_t width, bool lex) {
@@ -47,7 +37,7 @@ std::unique_ptr<PackedReducer> PackedReducer::make(const local::Basis& basis,
 bool PackedReducer::normal_word(Word& power, bool& negative) const {
     for (;;) {
         const auto it = std::find_if(rules_.begin(),rules_.end(),[power](const Rule& r) {
-            return (((power | guard)-r.head) & guard) == guard;
+            return divides(r.head,power);
         });
         if (it == rules_.end()) return true;
         if (it->tail.empty()) { power = invalid; return true; } // zero modulo a monomial generator
@@ -95,7 +85,7 @@ std::optional<local::Polynomial> PackedReducer::finish(Terms& f) const {
         const auto c = node.mapped().q;
         if (fmpq_is_zero(c)) continue;
         auto rule = std::find_if(rules_.begin(),rules_.end(),[e](const Rule& r) {
-            return (((e | guard)-r.head) & guard) == guard;
+            return divides(r.head,e);
         });
         if (rule == rules_.end()) {
             local::Powers powers(width_);

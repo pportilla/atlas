@@ -64,6 +64,9 @@ build/bench_ae_codimension: ../benchmarks/ae_codimension_kernel.cpp ae_codimensi
 build/bench_ideal_powers: ../benchmarks/ideal_powers_kernel.cpp ideal_powers.hpp local_io.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) -I. $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs jsoncpp flint)
 
+build/bench_extension_basis: ../benchmarks/extension_basis.cpp $(GROEBNER_LIB)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) -I. $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner $(shell $(PKG_CONFIG) --libs jsoncpp flint) -lgmpxx -lgmp
+
 build/bench_ideal_operators: ../benchmarks/ideal_operators_kernel.cpp prepared_ideal.hpp local_io.hpp $(GROEBNER_LIB)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags jsoncpp flint) -I. $< -o $@ $(LDFLAGS) -Lbuild $(LOCAL_RPATH) -lgroebner -lgmpxx -lgmp $(shell $(PKG_CONFIG) --libs jsoncpp flint)
 
@@ -87,7 +90,7 @@ KERNEL_SOURCES += finite_locus.cpp membership_certificate.cpp canonical_blowup.c
 KERNEL_SOURCES += weighted_resolution.cpp plane_arrangement.cpp hyperplane_arrangement.cpp
 KERNEL_SOURCES += monodromy_local_b.cpp monodromy_weyl.cpp monodromy_transverse.cpp
 KERNEL_SOURCES += triton_factor_division.cpp hensel_factors.cpp modular_batch.cpp finite_field_batch.cpp
-KERNEL_SOURCES += prime_localization.cpp affine_ideal_resolution.cpp extension_polynomials.cpp extension_factors.cpp finite_extension.cpp prime_field.cpp prime_cusp.cpp prime_ideals.cpp prime_rees.cpp prime_crossings.cpp prime_resolution.cpp prime_witness_enumeration.cpp
+KERNEL_SOURCES += prime_localization.cpp affine_ideal_resolution.cpp extension_polynomials.cpp extension_factors.cpp finite_extension.cpp prime_field.cpp prime_cusp.cpp prime_ideals.cpp small_extension_basis.cpp prime_rees.cpp prime_crossings.cpp prime_resolution.cpp prime_witness_enumeration.cpp
 KERNEL_SOURCES += absolute_factorization.cpp polynomial_gcd.cpp polynomial_gcd_image.cpp rational_factor_fallback.cpp
 KERNEL_SOURCES += point_jet.cpp chart_transition.cpp finite_saturation.cpp jacobian_ring.cpp
 KERNEL_OBJECTS := $(patsubst %.cpp,build/kernel/%.o,$(KERNEL_SOURCES))

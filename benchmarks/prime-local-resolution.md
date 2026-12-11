@@ -52,3 +52,6 @@ They are medians in microseconds on logical CPU 0, seven trials of 30 calls.
 Using the constant term to test units at the coordinate origin reduced GF(4)
 replay from 750.7 to 738.0 µs in the repeated run. Singular was still faster
 for this GF(4) check and for the standalone fraction tests over both fields.
+
+The direct extension-field kernel has since been compared with both Singular
+field representations on this same germ. [Updated replay and basis timings](extension-basis.md#three-chart-replay-at-the-origin)

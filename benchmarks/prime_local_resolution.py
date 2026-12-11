@@ -17,7 +17,7 @@ from engine.session_localization import localized_ring
 from engine.session_polynomial import coordinates, QQ
 
 
-def benchmark(finite, trials, batch):
+def benchmark(finite, trials, batch, singular_galois=False):
     field = GF(4) if finite else QQ
     c = "a" if finite else "1"
     request = dict(
@@ -35,6 +35,8 @@ def benchmark(finite, trials, batch):
     setup = (
         "ring A=(2,a),(localInv,x,y,z),lp; minpoly=a^2+a+1;" if finite else "ring A=0,(localInv,x,y,z),lp;"
     )
+    if finite and singular_galois:
+        setup = 'ring A=(2^2,a),(localInv,x,y,z),lp; if(a^2+a+1!=0){ERROR("wrong GF(4) presentation");}'
     script = (
         'LIB "elim.lib"; system("--ticks-per-sec",1000000);\n'
         + setup
@@ -129,8 +131,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trials", type=int, default=7)
     parser.add_argument("--batch", type=int, default=30)
+    parser.add_argument("--singular-galois", action="store_true", help="use Singular’s built-in GF(4)")
     args = parser.parse_args()
     for finite in (False, True):
         print("GF(4)" if finite else "QQ")
-        for op, times in benchmark(finite, args.trials, args.batch).items():
+        for op, times in benchmark(finite, args.trials, args.batch, args.singular_galois).items():
             print(f"{op}: {statistics.median(times):.1f} µs   {', '.join(f'{v:.1f}' for v in times)}")

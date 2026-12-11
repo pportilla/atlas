@@ -281,6 +281,40 @@ The elements the engine produces are combinations of the $f_k^h$, so they lie in
 
 The Hilbert series used is exact, because $G_0$ is a certified basis. A Hilbert function taken from a computation modulo one prime would be faster to obtain, but it can be too large when the prime is unlucky, and pairs would then be dropped that should not be.
 
+## Lex bases for finite-field resolution
+
+Affine chart construction, localization and certificate replay call
+`AffineRing::basis`. It returns the monic reduced lex basis in the original
+ordered geometric coordinates. For a presented field of order at most 256,
+the sparse kernel stores each coefficient in one byte. Binary extensions use XOR
+for addition and logarithm tables for products. The kernel finds a primitive
+element in the supplied presentation. Odd-characteristic extensions tabulate
+the power-basis sums and products directly. Two presentations of the same
+order can give different products on the same codes. A thread reuses the tables
+while it works in that presentation. Every replay recomputes its polynomial bases.
+[Field arithmetic](small_extension_field.hpp) · [Basis algorithms](small_extension_basis.cpp)
+
+Small sparse systems use Buchberger division with a contiguous row of nonzero
+terms. Each geometric exponent has a guard bit to detect overflow before a term
+enters that row. The queue visits critical pairs by increasing degree of their
+least common multiple. Relatively prime leading monomials certify a pair
+immediately. The chain criterion discards a pair when a third head divides
+its least common multiple and both connecting pairs already have standard
+representations. After completion, minimal leading monomials and reduced
+tails give the canonical basis. A packed exponent overflow restarts on the
+original equations with GMP exponents. Larger workloads can use elimination
+over the prime field with the coefficient modulus adjoined.
+
+For affine-linear equations the coefficient matrix already determines the
+reduced lex basis. In a degree-$d$ extension, Atlas expands each equation
+$f$ to the prime-field rows for $f,af,\ldots,a^{d-1}f$. Each variable and
+the constant have a block of $d$ columns in power-basis order. An
+extension-field pivot contributes a full identity block in prime-field RREF.
+The first row of that block decodes to the monic extension-field equation. A
+pivot in the constant block gives the unit ideal. The implementation uses
+`modular::rref`, which also handles dependent equations and free variables.
+[Device matrix layer](DEVICE.md) · [Comparisons with Singular](../benchmarks/extension-basis.md)
+
 ## References
 
 [BW] Thomas Becker and Volker Weispfenning, *Gröbner Bases: A Computational Approach to Commutative Algebra* (1993). Chapter 5 gives the division, membership and pair-update algorithms used here. [Book](https://doi.org/10.1007/978-1-4612-0913-3)

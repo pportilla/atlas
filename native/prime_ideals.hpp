@@ -31,6 +31,8 @@ struct AffineRing {
     Poly derivative(const Poly &f, size_t i) const;
     Poly substitute(const Poly &f, const Basis &images) const;
     Basis basis(const Basis &generators) const;
+    // Sparse finite-field completion with GMP exponents, also for intermediate overflow.
+    Basis wide_finite_basis(const Basis &generators) const;
     // A Groebner basis gives the ideal normal form. For a single divisor,
     // the optional output collects the ordinary division quotient.
     Poly remainder(Poly f, const Basis &basis, Poly *single_divisor_quotient = nullptr) const;

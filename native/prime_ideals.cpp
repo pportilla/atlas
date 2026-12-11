@@ -1,4 +1,6 @@
 #include "prime_ideals.hpp"
+#include "small_extension_basis.hpp"
+#include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include "local_io.hpp"
 #include "flint_polynomial.hpp"
@@ -58,6 +60,7 @@ struct Vector {
     ~Vector() { fmpz_mod_mpoly_vec_clear(v, c.ctx); }
     Vector(const Vector &) = delete;
 };
+
 } // namespace
 std::string AffineRing::text(const Poly &f) const {
     if (!extension)
@@ -163,6 +166,64 @@ Poly AffineRing::substitute(const Poly &f, const Basis &images) const {
     }
     return read(local::format_polynomial(f, substitutions));
 }
+// FLINT's naive Buchberger routine reads leading exponents into machine words.
+// Keep sparse GMP powers throughout completion and interreduction for wide inputs.
+Basis AffineRing::wide_finite_basis(const Basis &fs) const {
+    Basis basis;
+    auto insert = [&](Poly f) {
+        f = remainder(std::move(f), basis);
+        if (f.empty())
+            return false;
+        const auto leading = f.rbegin()->second;
+        if (leading != 1)
+            for (auto &[e, c] : f)
+                c = divide(c, leading);
+        basis.push_back(std::move(f));
+        return basis.back() == one();
+    };
+    for (const auto &f : fs)
+        if (insert(f))
+            return {one()};
+    for (size_t j = 1; j < basis.size(); ++j)
+        for (size_t i = 0; i < j; ++i) {
+            const auto &a = basis[i].rbegin()->first, &b = basis[j].rbegin()->first;
+            Powers lcm(a.size());
+            bool coprime = true;
+            for (size_t v = 0; v < a.size(); ++v) {
+                coprime &= a[v] == 0 || b[v] == 0;
+                lcm[v] = std::max(a[v], b[v]);
+            }
+            if (coprime)
+                continue;
+            Poly pair;
+            for (size_t index : {i, j}) {
+                const auto &g = basis[index];
+                const auto &head = g.rbegin()->first;
+                for (auto t = std::next(g.rbegin()); t != g.rend(); ++t) {
+                    auto e = t->first;
+                    for (size_t v = 0; v < e.size(); ++v)
+                        e[v] += lcm[v] - head[v];
+                    accumulate(pair, e, index == i ? t->second : subtract(0, t->second));
+                }
+            }
+            if (insert(std::move(pair)))
+                return {one()};
+        }
+    Basis out;
+    for (const auto &g : basis) {
+        const auto &head = g.rbegin()->first;
+        if (std::any_of(basis.begin(), basis.end(), [&](const Poly &other) {
+                return &other != &g && local::monomial_divides(other.rbegin()->first, head);
+            }))
+            continue;
+        Poly tail(g.begin(), std::prev(g.end()));
+        tail = remainder(std::move(tail), basis);
+        tail.insert(*g.rbegin());
+        out.push_back(std::move(tail));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
 Basis AffineRing::basis(const Basis &fs) const {
     if (fs.empty())
         return {};
@@ -189,6 +250,10 @@ Basis AffineRing::basis(const Basis &fs) const {
             for (const auto &[e, c] : f)
                 if (c >= field->modulus())
                     prime_coefficients = false;
+        }
+        if (!prime_coefficients || (names.size() <= 8 && fs.size() <= 8)) {
+            if (auto direct = small_extension_basis(*this, fs))
+                return std::move(*direct);
         }
         if (prime_coefficients)
             return AffineRing{field, names}.basis(fs);
@@ -226,6 +291,8 @@ Basis AffineRing::basis(const Basis &fs) const {
             if (f.size() == 1 && f.begin()->first == Powers(names.size()))
                 return {one()};
             t.assign(f);
+            if (t.v->bits >= FLINT_BITS)
+                return wide_finite_basis(fs);
             fmpz_mod_mpoly_vec_append(input.v, t.v, c.ctx);
         }
     if (!input.v->length)
@@ -243,35 +310,34 @@ Poly AffineRing::remainder(Poly f, const Basis &gb, Poly *quotient) const {
         return f;
     Poly out;
     while (!f.empty()) {
-        const auto [e, c] = *f.rbegin();
-        bool divided = false;
-        for (const auto &g : gb) {
-            if (g.empty())
-                continue;
-            const auto &d = g.rbegin()->first;
-            Powers shift = e;
-            for (size_t j = 0; j < d.size(); ++j)
-                shift[j] -= d[j];
-            if (std::any_of(shift.begin(), shift.end(), [](const auto &a) { return a < 0; }))
-                continue;
-            const auto factor = divide(c, g.rbegin()->second);
-            if (quotient)
-                quotient->emplace(shift, factor);
-            for (const auto &[u, a] : g) {
-                auto k = u;
-                for (size_t j = 0; j < k.size(); ++j)
-                    k[j] += shift[j];
-                auto &v = f[k];
-                v = subtract(v, product(factor, a));
-                if (!v)
-                    f.erase(k);
-            }
-            divided = true;
-            break;
+        auto lead = f.extract(std::prev(f.end()));
+        const auto &e = lead.key();
+        const auto reducer = std::find_if(gb.begin(), gb.end(), [&](const Poly &g) {
+            return !g.empty() && local::monomial_divides(g.rbegin()->first, e);
+        });
+        if (reducer == gb.end()) {
+            out.insert(out.begin(), std::move(lead));
+            continue;
         }
-        if (!divided) {
-            out.emplace(e, c);
-            f.erase(e);
+        const auto &g = *reducer;
+        const auto &[head, lc] = *g.rbegin();
+        if (g.size() == 1 && !quotient)
+            continue;
+        Powers shift = e;
+        for (size_t j = 0; j < shift.size(); ++j)
+            shift[j] -= head[j];
+        const auto factor = lc == 1 ? lead.mapped() : divide(lead.mapped(), lc);
+        if (quotient)
+            quotient->emplace(shift, factor);
+        // The extracted leading term cancels exactly, including in an extension.
+        for (auto term = std::next(g.rbegin()); term != g.rend(); ++term) {
+            auto k = term->first;
+            for (size_t j = 0; j < k.size(); ++j)
+                k[j] += shift[j];
+            auto pos = f.try_emplace(std::move(k)).first;
+            pos->second = subtract(pos->second, product(factor, term->second));
+            if (!pos->second)
+                f.erase(pos);
         }
     }
     return out;

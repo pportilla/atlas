@@ -69,6 +69,7 @@ The C++ entry points are in [device_matrix.hpp](device_matrix.hpp): `modular::ec
 
 Call sites using L2:
 
+- [small_extension_basis.cpp](small_extension_basis.cpp) uses modular row reduction for affine-linear ideals over small extension fields. A block of prime-field columns represents one extension-field coefficient.
 - [ae_filtered_surface.cpp](ae_filtered_surface.cpp) uses modular ranks for divisor restrictions and filtered target products. Its exact cancellations use the L3 rational echelon form.
 - [finite_saturation.cpp](finite_saturation.cpp): unit tests, ranks of powers of the multiplication matrix, kernel and image echelon forms.
 - [jacobian_ring.cpp](jacobian_ring.cpp): modular full-rank certificates and minors.
