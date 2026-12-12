@@ -1,6 +1,7 @@
 // Kernel timing on pre-parsed polynomials. Report the actual basis for the Singular comparison.
 #include "affine_ideal_resolution.hpp"
 #include "finite_f4.hpp"
+#include "ring_presentation.hpp"
 #include <chrono>
 #include <iostream>
 
@@ -15,8 +16,9 @@ int main() {
         names.push_back(name.asString());
     AffineRing ring(p, names, read_extension(d, p));
     auto input = read_basis(ring, q["generators"]);
+    const bool lex = q["monomial_order"] != "grevlex";
     auto start = std::chrono::steady_clock::now();
-    auto basis = ring.basis(input);
+    auto basis = ordered_basis(ring, input, lex);
     out["first_us"] = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
     out["basis"] = texts(ring, basis);
     const auto &stats = finite_f4::stats;
@@ -29,11 +31,11 @@ int main() {
     int batch = q["batch"].asInt();
     auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(q["warmup"].asDouble());
     while (std::chrono::steady_clock::now() < until)
-        ring.basis(input);
+        ordered_basis(ring, input, lex);
     for (int trial = 0; trial < q["trials"].asInt(); ++trial) {
         auto start = std::chrono::steady_clock::now();
         for (int i = 0; i < batch; ++i)
-            ring.basis(input);
+            ordered_basis(ring, input, lex);
         auto elapsed = std::chrono::steady_clock::now() - start;
         out["microseconds"].append(std::chrono::duration<double, std::micro>(elapsed).count() / batch);
     }

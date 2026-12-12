@@ -126,6 +126,53 @@ def _names(names):
     return names
 
 
+def _grading(weights, names):
+    if not isinstance(weights, list) or len(weights) != len(names) or any(
+            type(w) is not int and not (isinstance(w, str) and re.fullmatch(r"[+-]?[0-9]+", w)) for w in weights):
+        raise InputError("Supply one integer grading weight per variable.")
+    return [integer_text(w if type(w) is int else integer_from_decimal(w)) for w in weights]
+
+
+def _polynomial_list(rows, label):
+    if not isinstance(rows, list) or not all(isinstance(row, str) for row in rows):
+        raise InputError(f"{label} must be an array of polynomial strings.")
+
+
+def _presentation_parameters(operation, parameters, names):
+    """Validate public operands before extending the presentation with a coefficient axis."""
+    common = ("action", "generators", "polynomial", "grading")
+    if operation == "ring-presentation":
+        specific = ("source_variables", "images", "contraction")
+    else:
+        specific = ("kind", "element", "prime", "primes", "quotient_relations", "other_generators",
+                    "left", "right", "exponent")
+    _fields(parameters, "parameters", (), common + specific)
+    params = parameters.copy()
+    for key in ("generators", "other_generators", "quotient_relations", "contraction", "prime"):
+        if key in params:
+            _polynomial_list(params[key], key)
+    if "polynomial" in params and not isinstance(params["polynomial"], str):
+        raise InputError("polynomial must be a polynomial string.")
+    if "grading" in params:
+        params["grading"] = _grading(params["grading"], names)
+    if params.get("action") == "kernel":
+        source = _names(params.get("source_variables"))
+        images = params.get("images")
+        _polynomial_list(images, "images")
+        if len(images) != len(source):
+            raise InputError("Supply one polynomial image per source coordinate.")
+    if operation == "localized-ring":
+        if params.get("kind") not in (None, "at_primes", "invert", "total"):
+            raise InputError("Choose at_primes, invert or total for the localization kind.")
+        if params.get("kind") == "invert" and not isinstance(params.get("element"), str):
+            raise InputError("Supply the element to invert as a polynomial string.")
+        if "primes" in params and not isinstance(params["primes"], list):
+            raise InputError("Supply an array of prime ideals.")
+        for rows in params.get("primes", ()):
+            _polynomial_list(rows, "Each prime")
+    return params
+
+
 def _degrees(values):
     if not isinstance(values, list):
         raise InputError("degrees must be an array of nonnegative integers.")
@@ -162,7 +209,12 @@ def _request(data):
         field = checked_field(field, names)
     elif isinstance(field, dict) and operation in PRESENTATION_OPERATIONS:
         from .finite_fields import archived_field
-        field = archived_field(field).declaration
+        try:
+            field = archived_field(field).declaration
+        except (ValueError, TypeError) as error:
+            raise InputError(str(error)) from error
+        if field.get("generator") in names:
+            raise InputError("A coordinate name would shadow the coefficient-field generator.")
     elif field != "QQ":
         raise InputError("The supported coefficient field is QQ.")
     order = ring.get("order", "grevlex")
@@ -248,9 +300,8 @@ def _request(data):
         # These two operations have always returned an explicit origin point.
         operands = dict(operands, point=["0"] * len(names))
     for key in ("ideal", "other_ideal", "prime", "components", "factors"):
-        if key in operands and (not isinstance(operands[key], list)
-                                or not all(isinstance(f, str) for f in operands[key])):
-            raise InputError(f"{key} must be an array of polynomial strings.")
+        if key in operands:
+            _polynomial_list(operands[key], key)
     if "components" in operands and not operands["components"]:
         raise InputError("A map germ requires at least one target component.")
     for key in ("polynomial", "other_polynomial", "numerator", "denominator"):
@@ -266,25 +317,28 @@ def _request(data):
 
     parent = {"field": field, "variables": names, "order": order}
     if "grading" in ring:
-        weights = ring["grading"]
-        if not isinstance(weights, list) or len(weights) != len(names) or any(
-                type(w) is not int and not (isinstance(w, str) and re.fullmatch(r"[+-]?[0-9]+", w)) for w in weights):
-            raise InputError("Supply one integer grading weight per variable.")
-        parent["grading"] = [integer_text(w) if type(w) is int else w for w in weights]
+        parent["grading"] = _grading(ring["grading"], names)
     if operation in PRESENTATION_OPERATIONS:
-        params = operands["parameters"]
-        if not isinstance(params, dict) or set(params) & {"operation","variables","coefficient_field","relations","order"}:
-            raise InputError("Pass action parameters separately from the ring presentation.")
+        operands = dict(parameters=_presentation_parameters(operation, operands["parameters"], names))
     if "relations" in ring:
         if operation not in QUOTIENT_IDEAL_OPERATIONS and operation not in PRESENTATION_OPERATIONS:
             raise InputError(f"{operation} is not yet available over a quotient ring.")
         if operation == "quotient-ring" and operands["action"] != "declare":
             raise InputError("Use the declare action to take the quotient by an ideal of a quotient ring.")
         relations = ring["relations"]
-        if not isinstance(relations, list) or not all(isinstance(f, str) for f in relations):
-            raise InputError("ring.relations must be an array of polynomial strings.")
+        _polynomial_list(relations, "ring.relations")
         parent["relations"] = relations
     return {"operation": operation, "ring": parent, "operands": operands, "compute": compute}
+
+
+def _success(request, operands, result, execution):
+    """Keep ring metadata in sync with the coordinates returned by the kernel."""
+    source = request["ring"]
+    if "grading" in source and result["ring"] is not source:
+        weights = dict(zip(source["variables"], source["grading"]))
+        result["ring"]["grading"] = [weights[name] for name in result["ring"]["variables"]]
+    return {"status": "ok", "operation": request["operation"], "result": result,
+            "execution": execution, "replay": make_replay(request, operands)}
 
 
 def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_generators=False):
@@ -327,9 +381,8 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
             value = kernel_json("atlas_prime_resolution", PRESENTATION_OPERATIONS[operation], **params,
                                 variables=names, coefficient_field=descriptor, order=ring["order"], relations=relations)
             observed = execution.report()
-        return dict(status="ok", operation=operation, result=dict(type="presentation-value", value=value, ring=ring,
-                                                                  action=params.get("action")),
-                    execution=observed, replay=make_replay(request, request["operands"]))
+        result = dict(type="presentation-value", value=value, ring=ring, action=params.get("action"))
+        return _success(request, request["operands"], result, observed)
     modulus = None
     if isinstance(field, dict):
         names = [*names, field["generator"]]
@@ -354,8 +407,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
             started = perf_counter_ns()
             operands["ideal"] = [parse(text) for text in operands["ideal"]]
             result, observed = calculate_cpu(operation, ring, operands, canonical=True, started=started)
-            return {"status": "ok", "operation": operation, "result": result,
-                    "execution": observed, "replay": make_replay(request, operands)}
+            return _success(request, operands, result, observed)
 
     if "relations" in ring:
         from .algebra_ideals import quotient_ideal
@@ -365,8 +417,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
             if result is None:
                 return None
             observed = execution.report()
-        return {"status": "ok", "operation": operation, "result": result,
-                "execution": observed, "replay": make_replay(request, operands)}
+        return _success(request, operands, result, observed)
 
     with algebra_execution(request["compute"]) as execution:
         for key in ("ideal", "other_ideal", "prime", "images", "factors"):
@@ -414,8 +465,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
                 handler_options["known_basis"] = True
         result = handler.handle(operation, ring, result_operands, **handler_options)
         observed = execution.report()
-    return {"status": "ok", "operation": operation, "result": result,
-            "execution": observed, "replay": make_replay(request, operands)}
+    return _success(request, operands, result, observed)
 
 
 def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _typed_map=False, standard_generators=False):
@@ -429,7 +479,6 @@ def calculate_algebra(request, *, known_basis=False, timeout=None, owner=None, _
         args.append("--known-basis")
     try:
         if isinstance(request, dict) and request.get("operation") in ("ae-codimension", "ae_codimension"):
-            from . import native_library
             try:
                 request = _request(request)
                 if not _typed_map:

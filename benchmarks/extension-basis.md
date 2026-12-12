@@ -88,3 +88,36 @@ Pearce's ICMS 2026 presentation describes compressed monomial columns and
 capped batches for prime-field F4. M4RIE provides dense binary-extension
 matrix algorithms for comparison with the bit-plane reductions in Atlas.
 [ICMS 2026 F4 talk](https://icms-conference.org/2026/HPCA.html) · [M4RIE](https://github.com/malb/m4rie)
+
+## Finite-field grevlex regression
+
+The public benchmark declares `GF(7)[x0,...,x(n-1)]` with its default grevlex order.
+Generator `i` is the sum of the variables from `xi` to the last variable.
+The reduced basis consists of the variables themselves. Each fresh session times
+the first reduction of `x0+1` in the quotient and the first call to `groebner(I)`
+on the original ideal. The reduced value is 1. The timer excludes declarations and
+process startup. Baseline and current checkouts alternate over nine trials on an AMD
+Ryzen 7 6800H. [Session benchmark](finite_grevlex_session.py)
+
+| Variables | Basis terms, 8433a6b → fixed | `groebner(I)`, 8433a6b → fixed | First quotient reduction, 8433a6b → fixed |
+|---|---:|---:|---:|
+| 8 | 36 → 8 | 2.797 → 0.703 ms | 4.236 → 1.788 ms |
+| 16 | 136 → 16 | 52.645 → 1.509 ms | 51.460 → 1.004 ms |
+
+Rerunning the original timing harness against the pre-regression checkout
+(`5f1a77f`) gave first quotient reductions of 1.649 and 1.014 ms there, and
+1.676 and 1.004 ms with the fix, respectively. All eight rational control cases
+also returned the same bases as that checkout.
+
+The native grevlex benchmark compares the monic rows with Singular 4.4.1 using
+`dp` and `option(redSB)`. All 15 systems agreed. Across seven warmed batches of
+100 bases, the median for the 8-variable triangular system was 2.14 µs in Atlas
+and 10.09 µs in Singular. For 16 variables the medians were 7.52 µs and 26.53 µs.
+Singular's Galois-field implementation was faster on GF(4) cyclic 6, at 1.106 ms
+against 1.167 ms in Atlas. [Native benchmark](extension_basis.py)
+
+```sh
+python3 benchmarks/finite_grevlex_session.py --trials 9 --baseline-tree /path/to/8433a6b
+make -C native -f groebner.mk build/bench_extension_basis
+python3 benchmarks/extension_basis.py --order grevlex --trials 7 --batch 100 --warmup 0.2
+```

@@ -312,7 +312,6 @@ def _execution(timing, action):
 # Session values. Each one belongs to the polynomial ring of its hypersurface.
 
 class _CohomologyValue(_Result):
-    order = "grevlex"
     operation = OPERATION
     _fields = _Result._fields | {"jacobian_ring"}
 
@@ -326,6 +325,11 @@ class _CohomologyValue(_Result):
     @property
     def _space(self):
         return self.jacobian_ring._space
+
+    @property
+    def order(self):
+        # The ambient presentation is independent of the kernel's grevlex basis.
+        return self._space.order
 
     def _steps(self):
         """The steps of a request that reconstructs this value in a fresh session."""
@@ -430,7 +434,7 @@ class JacobianRing(_CohomologyValue):
 
     @cached_property
     def jacobian_ideal(self):
-        return Ideal(self._space, self.gradient, "grevlex")
+        return Ideal(self._space, self.gradient, self.order)
 
     @property
     def hilbert_numerator(self):
@@ -1425,15 +1429,16 @@ def _present(value, names):
     return value
 
 
-def _present_step(action, outcome, names):
+def _present_step(action, outcome, ring):
     """Present one step outcome, {"result": ...} or {"error": ...}."""
+    names = ring["variables"]
     if action == "basis" and "result" in outcome:
         return {"result": [_text(row, names) for row in outcome["result"]]}
     presented = _present(outcome, names)
     if action in ("class", "intersection", "relations") and "result" in presented:
         # The premise subjects resolve in this result, as in the record of a value: it
         # names the ordered coordinates of its expressions, as that record's ring does.
-        presented["result"]["ring"] = {"field": "QQ", "variables": list(names), "order": _CohomologyValue.order}
+        presented["result"]["ring"] = deepcopy(ring)
     return presented
 
 
@@ -1486,7 +1491,7 @@ def handle(operation, ring, operands):
         request["seconds"] = operands["seconds"]
     data = experiment(request)
     return {"type": "jacobian-ring", "ring": ring, "summary": _present(data["summary"], names),
-            "steps": [_present_step(step["action"], item, names) for step, item in zip(steps, data["steps"])]}
+            "steps": [_present_step(step["action"], item, ring) for step, item in zip(steps, data["steps"])]}
 
 
 class _Outcome(NamedTuple):
@@ -1654,7 +1659,8 @@ def replay(request):
     names, operands = checked["ring"]["variables"], checked["operands"]
     steps = operands["steps"]
     rows = [_step_rows(step, names) for step in steps]
-    space = _CoordinateSpace.named(names)
+    space = _CoordinateSpace.named(names, order=checked["ring"]["order"],
+                                   grading=tuple(map(integer_from_decimal, checked["ring"].get("grading", ()))))
     ring = jacobian_ring(polynomial(operands["polynomial"], ring=space), seconds=operands.get("seconds"),
                          compute=checked.get("compute", "auto"))
     with ring._context.within_budget():
@@ -1683,8 +1689,8 @@ class JacobianExperiment(_CohomologyValue):
 
     @cached_property
     def _presented(self):
-        names = self.variables
-        return tuple(_present_step(o.action, {"result": o.result} if o.error is None else {"error": o.error}, names)
+        ring = self._request["ring"]
+        return tuple(_present_step(o.action, {"result": o.result} if o.error is None else {"error": o.error}, ring)
                      for o in self._outcomes)
 
     @property

@@ -1,4 +1,4 @@
-"""Regression cases for native extension-field lex bases used by chart replay."""
+"""Reduced finite-field bases for polynomial rings and chart replay."""
 import os
 import random
 import unittest
@@ -11,12 +11,50 @@ from engine.native_library import replay_scope
 
 
 class SmallExtensionBasisTests(unittest.TestCase):
-    def assert_basis(self, field, variables, generators, expected):
+    def assert_basis(self, field, variables, generators, expected, order="lex"):
         domain = dict(characteristic=field.characteristic, coefficient_field=field.declaration,
                       variables=variables)
-        got = kernel_json("atlas_prime_field", "chart_basis", relations=generators, **domain)
+        got = kernel_json("atlas_prime_field", "chart_basis", relations=generators, order=order, **domain)
         want = [kernel_json("atlas_prime_field", "parse", source=f, **domain) for f in expected]
         self.assertCountEqual(got, want)
+
+    def test_grevlex_removes_redundant_heads_and_reduces_tails(self):
+        for field in (GF(7), GF(4), GF(257), GF(289)):
+            c = "2" if field.degree == 1 else "a"
+            variables = ["x", "y", "free"]
+            rows = [f"{c}*x^3-{c}*x*y", "x^2-y", "x*y-1", "0"]
+            expected = ["x^2-y", "x*y-1", "y^2-x"]
+            with self.subTest(field=field.declaration):
+                for generators in (rows, list(reversed(rows))):
+                    self.assert_basis(field, variables, generators, expected, "grevlex")
+                self.assert_basis(field, variables, ["x+y", "y"], ["x", "y"], "grevlex")
+                self.assert_basis(field, variables, ["x+y", "y", "x+1"], ["1"], "grevlex")
+                self.assert_basis(field, variables, ["0"], [], "grevlex")
+
+    def test_grevlex_survives_input_and_intermediate_exponent_overflow(self):
+        for field in (GF(7), GF(4)):
+            c = "3" if field.degree == 1 else "a"
+            scale = field.characteristic**85 + 1
+            for n in (80, 2**70 + 5):
+                with self.subTest(field=field.declaration, n=n):
+                    f = f"x^{n}-{c}*y^{n-1}"
+                    g = f"x*y^{n-1}-1"
+                    # The S-polynomial creates a y power outside the packed range.
+                    expected = [f, g, f"y^{2*(n-1)}-x^{n-1}/{c}"]
+                    self.assert_basis(field, ["x", "y"], [f"{scale}*({f})", g], expected, "grevlex")
+
+    def test_grevlex_triangular_linear_systems(self):
+        for n in (8, 16):
+            names = [f"x{i}" for i in range(n)]
+            rows = ["+".join(names[i:]) for i in range(n)]
+            self.assert_basis(GF(7), names, rows, names, "grevlex")
+
+    def test_grevlex_batched_positive_dimensional_ideal(self):
+        names = [f"x{i}" for i in range(6)]
+        for field, c in ((GF(7), "3"), (GF(4), "a")):
+            reduced = [f"{x}^2-{c}*{names[(i+1) % len(names)]}" for i, x in enumerate(names)]
+            mixed = [f"({a})+{c}*({b})" for a, b in zip(reduced, reduced[1:])] + [reduced[-1]]
+            self.assert_basis(field, [*names, "free"], mixed, reduced, "grevlex")
 
     def test_sparse_completion_and_canonical_reduction(self):
         for field in [GF(4), GF(8, modulus=[1, 1, 0, 1]), GF(9, modulus=[1, 0, 1]),
@@ -142,6 +180,7 @@ class SmallExtensionBasisTests(unittest.TestCase):
         field = GF(4)
         inputs = [f"x{i}+a*x9+1" for i in range(8)]
         with patch.dict(os.environ, {"ATLAS_DEVICE_MIN_WORK": "0", "RESOLUTION_GPU_BACKEND": "triton"}):
-            with replay_scope("gpu") as scope:
-                self.assert_basis(field, names, inputs, inputs)
-                self.assertTrue(scope.report()["device_stages"])
+            for order in ("lex", "grevlex"):
+                with replay_scope("gpu") as scope:
+                    self.assert_basis(field, names, inputs, inputs, order)
+                    self.assertTrue(scope.report()["device_stages"])

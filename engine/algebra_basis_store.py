@@ -5,7 +5,8 @@ import json
 import secrets
 from threading import Lock
 
-from .algebra import calculate_algebra, error_record
+from .algebra import _grading, _names, calculate_algebra, error_record
+from .polynomial import InputError
 
 
 class AlgebraBasisStore:
@@ -55,9 +56,14 @@ class AlgebraBasisStore:
             ring = request.get("ring")
             if not isinstance(ring, dict):
                 return 400, error_record("invalid_request", "ring must be an object.")
+            if "grading" in ring:
+                try:
+                    ring = dict(ring, grading=_grading(ring["grading"], _names(ring.get("variables"))))
+                except InputError as error:
+                    return 400, error_record("invalid_request", str(error))
             if {"field": "QQ", "order": "grevlex", **ring} != basis_ring:
                 return 400, error_record("basis_ring_mismatch",
-                    "The saved basis requires its original field, ordered variables and monomial order.")
+                    "The saved basis requires its original field, ordered variables, grading and monomial order.")
             expanded = dict(operands, ideal=generators)
             del expanded["basis_ref"]
             # Only a stored server result can set this worker argument. The

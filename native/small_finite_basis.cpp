@@ -27,7 +27,7 @@ class SparseBasis {
     const SmallFiniteField &k;
     std::vector<Row> rows;
     size_t work = 0;
-    const bool batching, prune_joins, probe;
+    const bool batching, prune_joins, probe, lex_output;
     const size_t starting_columns = finite_f4::stats.columns;
     finite_f4::Order order;
     static constexpr size_t row_limit = 2048;
@@ -203,10 +203,10 @@ class SparseBasis {
     }
 
 public:
-    SparseBasis(const SmallFiniteField &field, Strategy strategy)
+    SparseBasis(const SmallFiniteField &field, Strategy strategy, bool lex_output)
         : k(field), batching(strategy != Strategy::scalar),
           prune_joins(strategy == Strategy::graded || strategy == Strategy::probe),
-          probe(strategy == Strategy::probe), order{strategy == Strategy::graded} {}
+          probe(strategy == Strategy::probe), lex_output(lex_output), order{!lex_output || strategy == Strategy::graded} {}
 
     std::optional<Basis> compute(const AffineRing &ring, const Basis &fs) {
         for (const auto &f : fs) {
@@ -239,7 +239,7 @@ public:
             normal.insert(normal.begin(), row.front());
             minimal.push_back(std::move(normal));
         }
-        if (order.graded) {
+        if (order.graded && lex_output) {
             auto lex = finite_f4::change_to_lex(k, ring.names.size(), minimal);
             if (lex)
                 ++finite_f4::stats.order_changes;
@@ -301,7 +301,7 @@ std::optional<Basis> linear_basis(const AffineRing &ring, const Basis &fs, const
 }
 } // namespace
 
-std::optional<Basis> small_finite_basis(const AffineRing &ring, const Basis &fs) {
+std::optional<Basis> small_finite_basis(const AffineRing &ring, const Basis &fs, bool lex) {
     const size_t width = ring.names.size();
     const bool linear_candidate = width >= 8 && fs.size() >= 6 && width <= 256 && fs.size() <= 256;
     const bool sparse_candidate = width <= 8 && fs.size() <= 128;
@@ -333,11 +333,13 @@ std::optional<Basis> small_finite_basis(const AffineRing &ring, const Basis &fs)
                                  (width >= 5 || fs.size() >= 5 || input_terms >= 32);
         auto compute = [&](Strategy strategy) {
             const size_t before = finite_f4::stats.batches;
-            auto basis = SparseBasis(*table, strategy).compute(ring, fs);
+            auto basis = SparseBasis(*table, strategy, lex).compute(ring, fs);
             if (basis && finite_f4::stats.batches != before)
                 ++finite_f4::stats.completed_bases;
             return basis;
         };
+        if (!lex)
+            return compute(batch_pairs ? Strategy::graded : Strategy::scalar);
         if (width >= 5 && fs.size() >= width) {
             bool higher_degree = false;
             for (const auto &f : fs)
@@ -369,7 +371,7 @@ std::optional<Basis> small_finite_basis(const AffineRing &ring, const Basis &fs)
         }
         return compute(batch_pairs ? Strategy::direct : Strategy::scalar);
     } catch (const ExponentOverflow &) {
-        return ring.wide_finite_basis(fs);
+        return ring.wide_finite_basis(fs, lex);
     } catch (const WorkLimit &) {
         return std::nullopt;
     }

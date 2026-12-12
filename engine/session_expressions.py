@@ -14,7 +14,7 @@ import tokenize
 from .jacobian_ring import AlgebraicClass, JacobianElement
 from .native_polynomial import scalar_arithmetic
 from .session_algebra import Ideal, _Result, _binary_ideals, ideal_power
-from .session_localization import LocalRing, LocalFraction, LocalizationMap
+from .session_localization import LocalFraction
 from .session_polynomial import Polynomial, _CoordinateSpace
 from .session_quotient import QuotientElement
 from .session_rings import RING_PRESERVING_CALLS, SessionRings
@@ -374,7 +374,7 @@ class Evaluator:
                 target = statement.targets[0]
                 value, function, fresh, known = self._assignment_value(statement.value)
                 if isinstance(target, ast.Name) and function is not None and function is self.builtins.get("ring") and isinstance(value, _CoordinateSpace):
-                    self._bind_ring(target, value, fresh)
+                    self._bind_ring(target, value, statement.value, fresh)
                 else:
                     protected = function is not None and function is self.builtins.get("coordinates") and not fresh
                     self._bind(target, value, declaration=statement.value if protected else None,
@@ -423,10 +423,10 @@ class Evaluator:
             return _field(source, node.attr), None, False, detached or (known and isinstance(source, dict))
         return self._value(node), None, False, isinstance(node, ast.Name) and node.id in self.variables
 
-    def _bind_ring(self, target, ring, fresh):
+    def _bind_ring(self, target, ring, declaration, fresh):
         name = self._target_name(target)
         generators = ring.coordinates
-        self._check_coordinate_bindings(ring.names, generators, None, ring_name=name, fresh=fresh)
+        self._check_coordinate_bindings(ring.names, generators, declaration, ring_name=name, fresh=fresh)
         self._store_bindings((name, *ring.names), (ring, *generators), naming=True)
 
     def _bind(self, target, value, *, declaration=None, naming=False, known_collection=False):
@@ -493,14 +493,11 @@ class Evaluator:
             if ring_name is None:
                 source = ast.unparse(declaration)
             else:
-                args = ", ".join(map(repr, names))
-                if values[0].coeffs.characteristic:
-                    field = values[0].coeffs
-                    reference = next((key for key, obj in self.variables.items() if obj is field), None)
-                    if reference is None:
-                        reference = field.declaration_source()
-                    args += f", coeffs={reference}"
-                source = f"coordinates({args}{', fresh=True' if fresh else ''}), then {ring_name} = {aliases[0]}.parent"
+                # Preserve the requested field, order and grading in the recovery example.
+                options = [kw for kw in declaration.keywords if kw.arg != "localization"]
+                call = ast.Call(func=ast.Name(id="coordinates", ctx=ast.Load()),
+                                args=[ast.Constant(value=name) for name in names], keywords=options)
+                source = f"{ast.unparse(call)}, then {ring_name} = {aliases[0]}.parent"
             raise ValueError(f"This declaration would replace {', '.join(conflicts.values())}. "
                              f"Use {', '.join(aliases)} = {source}.")
 

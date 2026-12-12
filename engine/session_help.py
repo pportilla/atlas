@@ -78,12 +78,16 @@ def algebra_help_values(session):
         if (isinstance(value, (*_RING_VALUES, _NumberField, tuple))
                 or type(value) in _SIMPLE_TYPES or id(value) in functions):
             values[name] = value
-        if isinstance(value, (Polynomial, Ideal, PresentedIdeal, LocalIdeal, QuotientElement, _Coordinates)):
+        if isinstance(value, (Polynomial, Ideal, PresentedIdeal, LocalIdeal, LocalFraction, QuotientElement, _Coordinates)):
             values[name + ".parent"] = value.parent
         if isinstance(value, (Polynomial, _CoordinateSpace, Ideal, PresentedIdeal, QuotientRing)):
             values[name + ".variables"] = _VARIABLE_NAMES
             values[name + ".coeffs"] = value.coeffs
         if isinstance(value, _RingIdeals):
+            values[name + ".coeffs"] = value.coeffs
+            values[name + ".map.domain"] = _FieldHelp("{n} is the source ring of {owner}.", "{n}", PRESENTATIONS)
+            values[name + ".map.codomain"] = value
+            values[name + ".ambient.coordinates"] = _AMBIENT_COORDINATES
             values[name + ".map.kernel"] = _FieldHelp("{n} is None until {owner}.compute_kernel() is called.", "{n}", PRESENTATIONS)
             values[name + ".map.compute_kernel"] = _FieldHelp("{n}() computes and caches the kernel in the domain.",
                                                               "{n}()", PRESENTATIONS)
@@ -117,9 +121,13 @@ def algebra_help_values(session):
         if isinstance(value, _AbsoluteFactorization):
             values[name + ".inclusion"] = value.inclusion
             values[name + ".coeffs"] = value.coeffs
-        if isinstance(value, Ideal):
+        if isinstance(value, (Ideal, PresentedIdeal, LocalIdeal)):
             values[name + ".quotient_ring"] = _FURTHER_QUOTIENT if isinstance(value, QuotientIdeal) else _IDEAL_QUOTIENT
             values[name + ".generators"] = _QUOTIENT_GENERATORS if isinstance(value, QuotientIdeal) else _GENERATORS
+        if isinstance(value, LocalRing):
+            values[name + ".coordinates"] = _FieldHelp("{n} contains the ordered fractions of {owner}.",
+                                                       "{n}\n{n}.parent", PRESENTATIONS)
+            values[name + ".domain"] = value.domain
         if isinstance(value, _CoordinateSpace):
             values[name + ".coordinates"] = _AMBIENT_COORDINATES
         if isinstance(value, QuotientElement):
@@ -127,7 +135,6 @@ def algebra_help_values(session):
         if isinstance(value, QuotientRing):
             for field in ("coordinates", "gens", "generators"):
                 values[name + "." + field] = _RESIDUE_COORDINATES
-            values[name + ".ambient.coordinates"] = _AMBIENT_COORDINATES
             values[name + ".declaration_executions"] = _DECLARATION_EXECUTIONS
             values[name + ".relations"] = _RELATIONS
         if isinstance(value, (QuotientRing, QuotientElement, QuotientIdeal)):
@@ -259,6 +266,9 @@ def algebra_value_help(name, value, variables=None, active=None):
         default = f'polynomial("1")\nactive_ring() == {name}' if selected else f'polynomial("1", ring={name})\nuse_ring({name})'
         return usage_card(f"{name} is {status}{kind} {presentation}.", f"{name}.coordinates\n{default}", RINGS)
     if isinstance(value, _Coordinates):
+        if isinstance(value.parent, LocalRing):
+            return usage_card(f"{name} contains the ordered coordinates of {ring_name(value.parent)}.",
+                              f"{name}.parent\n{name}.parent.fraction(1)", PRESENTATIONS)
         reference = QUOTIENTS if isinstance(value.parent, QuotientRing) else POLYNOMIALS
         return usage_card(f"{name} contains the ordered coordinates of {ring_name(value.parent)}.",
                           f'{name}.parent\npolynomial("1", variables={name})', reference)

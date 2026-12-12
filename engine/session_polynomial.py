@@ -7,6 +7,7 @@ from fractions import Fraction
 from functools import cached_property, lru_cache
 import re
 from typing import TYPE_CHECKING
+from weakref import WeakValueDictionary
 
 if TYPE_CHECKING:
     from .finite_fields import FiniteField
@@ -443,7 +444,9 @@ def session_declarations():
     Both functions share the session's rings, so ring("x", "y") is the parent
     of the generators that coordinates("x", "y") returns.
     """
-    parents = {}
+    # Saved values keep their live parents. The declaration index alone should
+    # not retain discarded rings and their native contexts for the whole prompt.
+    parents = WeakValueDictionary()
 
     def declared_parent(names, *, coeffs, order, grading):
         key = (coeffs, names, order, grading)

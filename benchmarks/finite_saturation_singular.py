@@ -16,14 +16,12 @@ native request "saturate_grevlex n s" (one header line, s generators, then u).
 Example: python3 benchmarks/finite_saturation_singular.py --cpu 2 --trials 5
 """
 import argparse
-import ctypes
 import json
 import os
 import platform
 import random
 import subprocess
 import sys
-import time
 from pathlib import Path
 from statistics import median
 

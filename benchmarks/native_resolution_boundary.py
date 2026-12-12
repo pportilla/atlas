@@ -129,7 +129,7 @@ def singular_chart_checks(record, singular, timeout):
                 operands = ",".join(group) or "0"
                 program.append(f'ideal cut=std(A+ideal({operands}));')
                 rank = len(names) - 3 + n
-                program.append(f'ideal bad=owned+cut;')
+                program.append('ideal bad=owned+cut;')
                 if rank <= len(names):
                     program.append(f'if(size(cut)>={rank}){{bad=bad+minor(jacob(cut),{rank});}}')
                 empty('bad')

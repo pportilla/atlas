@@ -598,7 +598,7 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
         if forked:
             # The ambient and the maximum-order searches both use normal
             # blowups. Import their shared module once before forking.
-            from . import local_blowups
+            from . import local_blowups  # noqa: F401
             # Fork every lane while this is the process's only thread.
             for method in (first, *others):
                 waiting[method] = spawn(method, True)

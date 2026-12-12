@@ -10,7 +10,6 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from engine import native_library
 from engine.algebra import calculate_algebra, dispatch
 from engine.polynomial import InputError
 from engine.session_algebra import ae_codimension

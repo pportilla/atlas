@@ -7,10 +7,9 @@ from fractions import Fraction
 from .kernel_json import kernel_json
 from .polynomial import integer_text, rational_text
 from .session_algebra import Ideal, PresentedIdeal, polynomial
-from .session_polynomial import Polynomial, QQ, _Coordinates, _RingIdeals
+from .session_polynomial import Polynomial, _Coordinates, _CoordinateSpace, _NumberField, _RingIdeals
 from .session_quotient import QuotientElement, QuotientRing
 from .session_presentation import IdealProperties, ParentOrder, cached_computation, ideal_from_rows, reduction_rows
-from .session_polynomial import _CoordinateSpace, _NumberField
 
 
 class _LocalValue:
@@ -135,6 +134,7 @@ class LocalRing(_LocalValue, _RingIdeals):
         return self._ambient_relations if self._ambient_relations is not None else self.domain.relation_ideal
 
     @cached_property
+    @cached_computation("coordinates")
     def coordinates(self):
         return _Coordinates(self, (self.map(v) for v in self.domain.coordinates))
 
@@ -450,11 +450,7 @@ def localized_ring(prime, *, modulo=None):
     cache = vars(prime).get("_localizations", {})
     if modulo in cache:
         return cache[modulo]
-    domain = prime.parent
-    if modulo is not None:
-        domain = modulo.quotient_ring
-        if domain.coeffs.characteristic:
-            domain = vars(modulo).setdefault("_coordinate_ring", domain)
+    domain = prime.parent if modulo is None else modulo.quotient_ring
     value = LocalRing(prime, modulo, domain)
     value._request()
     return vars(prime).setdefault("_localizations", {}).setdefault(modulo, value)

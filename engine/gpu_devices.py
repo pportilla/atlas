@@ -18,7 +18,7 @@ def _triton_candidates():
         # pools before PyTorch loads its packaged HIP kernels.
         from .triton_buffers import initialize_hip
         initialize_hip()
-        import triton
+        import triton  # noqa: F401 - both optional runtimes must load
         import torch
     except Exception:
         return ()

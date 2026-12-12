@@ -28,6 +28,8 @@ print(class_relations([L1, L2, Q.polarization]).rank)                         # 
 
 ## Prepare a Jacobian ring
 
+The ideal `J.jacobian_ideal` belongs to the ambient ring of `F`. Saved calculations preserve its monomial order and grading. Internally the cohomology calculation uses total degree and a grevlex basis even if the ambient ring uses a different order or weights.
+
 `jacobian_ring(F)` reads a nonzero homogeneous polynomial of degree at least two in at least two coordinates, computes its partial derivatives exactly, checks Euler's identity $dF = \sum_i x_i \partial_i F$, and computes the reduced grevlex Gröbner basis of $J_F$ once. Later calls reuse this prepared context. A diagonal equation $\sum_i c_i x_i^d$ with every $c_i \neq 0$ has the Jacobian ideal $(x_0^{d-1}, \ldots, x_{N-1}^{d-1})$ directly.
 
 The hypersurface is smooth exactly when the partial derivatives have no common zero in projective space over $\overline{\mathbb Q}$. Atlas decides this from the basis: when its leading monomials contain a pure power of every coordinate, $R_F$ is finite and $X$ is smooth, and then

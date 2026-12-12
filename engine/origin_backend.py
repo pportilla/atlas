@@ -288,7 +288,8 @@ def _isolated(symbols, equation):
 def _record(names, charts, centres, data, strata, *, defer_outputs, intrinsic=False):
     """Serialize certified charts from any of the successive smooth-centre rules."""
     from .atlas import to_json
-    from .local_blowups import GiveUp, _hypersurface, _is_strict, cells, dual_cells
+    from .incidence import dual_cells
+    from .local_blowups import GiveUp, _hypersurface, _is_strict, cells
     from .strata import records
 
     if not centres:

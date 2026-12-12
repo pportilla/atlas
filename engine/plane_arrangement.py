@@ -13,7 +13,6 @@ from .strata import InvalidChart
 
 PLANE_ENGINE = "central-plane-arrangement"
 WONDERFUL_ENGINE = "central-hyperplane-arrangement"
-ENGINES = frozenset({PLANE_ENGINE, WONDERFUL_ENGINE})
 
 
 def _construction(poly, names, mode):

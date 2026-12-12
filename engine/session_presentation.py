@@ -111,26 +111,41 @@ def standardize(ideal, *, compute="auto"):
 
     Docs: docs/tutorial/rings.md#ring-presentations-and-ideal-properties
     """
-    from .session_algebra import Ideal, PresentedIdeal, _Basis, groebner, polynomial
+    from .session_algebra import PresentedIdeal
     from .session_localization import LocalIdeal
     if not isinstance(ideal, IdealProperties):
-        raise TypeError("Pass an ideal to standardize.")
+        raise TypeError("Pass an ideal or a Gröbner basis.")
     if compute not in ("auto", "cpu", "gpu"):
         raise ValueError("Choose auto, cpu or gpu.")
-    cached = vars(ideal).get("_standard_basis")
-    if cached is not None:
-        return cached
-    if isinstance(ideal, _Basis):
+    if isinstance(ideal, (LocalIdeal, PresentedIdeal)):
+        if compute == "gpu":
+            raise ValueError("This ideal standardization currently requires cpu or auto.")
+        return _default_basis(ideal)
+    if compute == "auto":
+        return _default_basis(ideal)
+    # An explicit backend request needs its own execution receipt.
+    basis = _compute_basis(ideal, compute)
+    vars(ideal).setdefault("_standard_basis", basis)
+    return basis
+
+
+@cached_computation("_standard_basis")
+def _default_basis(ideal):
+    return _compute_basis(ideal, "auto")
+
+
+def _compute_basis(ideal, compute):
+    from .session_algebra import PresentedIdeal, _Basis, _calculate, polynomial
+    from .session_localization import LocalIdeal
+
+    if isinstance(ideal, _Basis) and compute == "auto":
         return ideal
-    if isinstance(ideal, (LocalIdeal, PresentedIdeal)) and compute == "gpu":
-        raise ValueError("This ideal standardization currently requires cpu or auto.")
     if isinstance(ideal, LocalIdeal):
         rows = ideal._predicate("standardize")
-        basis = ideal.parent.ideal(*(ideal.parent.fraction(polynomial(row, ring=ideal.parent.ambient)) for row in rows))
+        basis = ideal.parent.ideal(*(polynomial(row, ring=ideal.parent.ambient) for row in rows))
     elif isinstance(ideal, PresentedIdeal):
         basis = ideal_from_rows(ideal.parent, ideal._predicate("standardize"))
-    elif isinstance(ideal, Ideal):
-        basis = groebner(ideal, compute=compute)
-    vars(basis)["is_standard"] = True
-    vars(basis)["_standard_basis"] = basis
-    return vars(ideal).setdefault("_standard_basis", basis)
+    else:
+        basis = _calculate("groebner", ideal, compute)
+    vars(basis).update(is_standard=True, _standard_basis=basis)
+    return basis

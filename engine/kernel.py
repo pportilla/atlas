@@ -213,15 +213,6 @@ def residual_dimension_below(variables, base, residual, threshold):
 
 
 @_optional
-def graph_orders(variables, dimension, ambient, prime, equation):
-    """Orders (N, nu) on a graph projecting to its first dimension coordinates."""
-    _require(len(variables))
-    rows = _ask(f"graph_orders {len(variables)} {dimension} {len(ambient)} {len(prime)}",
-                _lines(variables, (*ambient, *prime, equation)))
-    return tuple(map(int, rows[0].split()))
-
-
-@_optional
 def saturate(variables, ideal, by):
     """Generators of I : by^infinity: its reduced lexicographic basis."""
     _require(len(variables) + 1)

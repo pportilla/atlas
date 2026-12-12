@@ -34,7 +34,6 @@ import os
 from pathlib import Path
 import platform
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -189,7 +188,7 @@ def main():
         reference = canonical(ours, prime)
         del basis
 
-        def same(theirs):
+        def same(theirs, *, reference=reference, ours=ours):
             """Whether a reduced basis is the kernel's, or the reduced form of the kernel's."""
             if theirs == reference:
                 return True
@@ -259,7 +258,7 @@ def main():
             show("Groebner.jl learn, 1 thread", (seconds or {}).get("learn", []))
             show("Groebner.jl apply to one prime, 1 thread", (seconds or {}).get("apply", []))
         print("  same basis as the kernel:", agreement, flush=True)
-        del reference, ours
+        del same, reference, ours
         save()
 
         if name in rational:

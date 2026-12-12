@@ -13,10 +13,8 @@ from .polynomial import integer_from_decimal, integer_text, rational_text
 from .reference import sp
 
 from . import groebner as gb
-from .fan_geometry import canonical_laurent_terms, lattice_characters
-
-
-from .native_library import Unavailable as _AffineUnavailable, affine_request as _request, _library
+from .fan_geometry import canonical_laurent_terms as canonical_laurent_terms, lattice_characters as lattice_characters
+from .native_library import Unavailable as _AffineUnavailable, affine_request as _request, _library as _library
 
 
 class _RingText:

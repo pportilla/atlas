@@ -50,7 +50,7 @@ from .local_blowups import GiveUp, _point_components, _radical_points, acampo_ov
 from .monodromy_toric import _volume
 from .newton_backend import _valuations
 from .newton_faces import certify_face
-from .strata import records
+from .strata import records as records
 
 
 def repair_operation(operation, **fields):

@@ -1,4 +1,4 @@
-"""Time reduced lex bases on identical pre-parsed ideals and check every monic row with Singular."""
+"""Time reduced finite-field bases on identical pre-parsed ideals and check every monic row with Singular."""
 import argparse
 import json
 from pathlib import Path
@@ -35,27 +35,32 @@ def cases():
     coefficients = ["0", "1", "a", "(a+1)"]
     linear = ["+".join(f"{rng.choice(coefficients)}*{x}" for x in variables) + "+a" for _ in variables]
     yield "dense linear", GF4, variables, linear
+    for n in (8, 16):
+        variables = [f"x{i}" for i in range(n)]
+        yield f"triangular {n}", (7, None), variables, ["+".join(variables[i:]) for i in range(n)]
 
 
-def atlas_run(case, trials, batch, warmup, binary, timeout=None):
+def atlas_run(case, trials, batch, warmup, binary, timeout=None, *, order="lex"):
     _, (p, modulus), variables, generators = case
     request = dict(order=p ** (len(modulus) - 1) if modulus else p, modulus=modulus,
-                   variables=variables, generators=generators, trials=trials, batch=batch, warmup=warmup)
+                   variables=variables, generators=generators, trials=trials, batch=batch, warmup=warmup,
+                   monomial_order=order)
     run = subprocess.run([binary], input=json.dumps(request), timeout=timeout,
                          check=True, text=True, capture_output=True)
     return json.loads(run.stdout)
 
 
-def singular_run(case, expected, trials, batch, warmup, galois=False, timeout=None, algorithm="std"):
+def singular_run(case, expected, trials, batch, warmup, galois=False, timeout=None, algorithm="std", *, order="lex"):
     name, (p, modulus), variables, generators = case
     coords = ",".join(variables)
-    setup = f"ring R={p},({coords}),lp;"
+    ordering = {"lex": "lp", "grevlex": "dp"}[order]
+    setup = f"ring R={p},({coords}),{ordering};"
     if modulus:
         m = "+".join(f"{c}*a^{i}" for i, c in enumerate(modulus) if c)
         if galois:
-            setup = f"ring R=({p}^{len(modulus)-1},a),({coords}),lp;"
+            setup = f"ring R=({p}^{len(modulus)-1},a),({coords}),{ordering};"
         else:
-            setup = f"ring R=({p},a),({coords}),lp; minpoly={m};"
+            setup = f"ring R=({p},a),({coords}),{ordering}; minpoly={m};"
         setup += f'\nif(({m})!=0) {{ERROR("field presentation differs");}}'
     verify = ""
     if expected is not None:
@@ -99,10 +104,11 @@ quit;
 ATLAS = ROOT / "native/build/bench_extension_basis"
 
 
-def benchmark(case, trials, batch, warmup=0.25):
-    atlas = atlas_run(case, trials, batch, warmup, ATLAS)
-    algebraic = singular_run(case, atlas["basis"], trials, batch, warmup)
-    galois = singular_run(case, atlas["basis"], trials, batch, warmup, galois=True)
+def benchmark(case, trials, batch, warmup=0.25, *, order="lex"):
+    atlas = atlas_run(case, trials, batch, warmup, ATLAS, order=order)
+    algebraic = singular_run(case, atlas["basis"], trials, batch, warmup, order=order)
+    galois = (singular_run(case, atlas["basis"], trials, batch, warmup, galois=True, order=order)
+              if case[1][1] else algebraic)
     return atlas["microseconds"] if trials else [atlas["first_us"]], algebraic, galois
 
 
@@ -112,16 +118,20 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=100)
     parser.add_argument("--warmup", type=float, default=0.25, help="untimed seconds per implementation and case")
     parser.add_argument("--first-call", action="store_true", help="time the first basis in a fresh process per trial")
+    parser.add_argument("--order", choices=("lex", "grevlex"), default="lex")
+    parser.add_argument("--case", action="append", choices=[case[0] for case in cases()], help="repeat to select cases")
     args = parser.parse_args()
     if args.warmup < 0:
         parser.error("Use a nonnegative warmup.")
     if min(args.trials, args.batch) < 1:
         parser.error("Use positive trial and batch counts.")
     for case in cases():
+        if args.case and case[0] not in args.case:
+            continue
         if args.first_call:
-            runs = [benchmark(case, 0, 1, 0) for _ in range(args.trials)]
+            runs = [benchmark(case, 0, 1, 0, order=args.order) for _ in range(args.trials)]
             a, s, g = ([trial[0] for trial in system] for system in zip(*runs))
         else:
-            a, s, g = benchmark(case, args.trials, args.batch, args.warmup)
+            a, s, g = benchmark(case, args.trials, args.batch, args.warmup, order=args.order)
         print(f"{case[0]:20} Atlas {statistics.median(a):9.2f} µs   "
               f"Singular alg {statistics.median(s):9.2f} µs   GF {statistics.median(g):9.2f} µs", flush=True)

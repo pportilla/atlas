@@ -5,7 +5,6 @@ import sys
 import unittest
 from pathlib import Path
 
-from engine import native_library
 from engine.monomial_atlas import _row
 from engine.plane_atlas import _plane_strata, plane_outputs
 from engine.polynomial import parse

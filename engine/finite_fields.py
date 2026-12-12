@@ -37,9 +37,6 @@ class FiniteField(_CoordinateSpace):
     def __repr__(self):
         return f"GF({integer_text(self.order)})"
 
-    def declaration_source(self):
-        return repr(self)
-
     def _request(self, operation, generators, **arguments):
         return kernel_json("atlas_prime_field", operation, characteristic=integer_text(self.characteristic),
                            coefficient_field=self._declaration, variables=[g.name for g in generators], **arguments)
@@ -101,10 +98,6 @@ class FiniteExtensionField(FiniteField):
         super().__init__(declaration)
         object.__setattr__(self, "parameter", native.Dummy(declaration["generator"]))
         object.__setattr__(self, "modulus", tuple(map(_integer, declaration["modulus"])))
-
-    def declaration_source(self):
-        coefficients = ", ".join(map(integer_text, self.modulus))
-        return f"GF({integer_text(self.order)}, name={self.parameter.name!r}, modulus=[{coefficients}])"
 
     @cached_property
     def generator(self):

@@ -20,6 +20,34 @@ def session(source):
 
 
 class RingPresentationTests(unittest.TestCase):
+    def test_finite_grevlex_reduced_generators_in_prompt_and_script(self):
+        source = dedent('''
+            A = ring("x", "y", coeffs=GF(7))
+            I = A.ideal(2*x^2, 3*x, x*y)
+            G = groebner(I)
+            print(A.order, G.generators == (x,), G.parent == A)
+            B = A.ideal(x^2+y).quotient_ring
+            u,v = B.variables
+            J = B.ideal(v)
+            print(groebner(J).generators == (v,), groebner(B.ideal(0)).generators == ())
+        ''').strip() + '\n'
+        expected = ["grevlex True True", "True True"]
+        result = run_script(source)
+        self.assertEqual((result.returncode, result.stderr, result.stdout.splitlines()), (0, "", expected))
+        code, out, err = run_prompt(source + "quit\n")
+        self.assertEqual((code, err, out.replace("atlas> ", "").strip().splitlines()), (0, "", expected))
+
+    def test_worker_and_replay_return_reduced_finite_quotient_basis(self):
+        request = dict(operation="ring-presentation",
+                       ring=dict(field={"kind": "prime", "characteristic": "7"},
+                                 variables=["x", "y"], order="grevlex", relations=["x^2+y"]),
+                       operands=dict(parameters=dict(action="standardize", generators=["y^2", "2*y"])))
+        status, record = calculate_algebra(request)
+        self.assertEqual(status, 200, record)
+        self.assertEqual(record["result"]["value"], ["y"])
+        replay = session(record["replay"]["script"].split("\nprint")[0]).variables["result"]
+        self.assertEqual(replay.value, ["y"])
+
     def test_five_presentations_at_both_entry_points(self):
         source = dedent('''
             A = ring("x")

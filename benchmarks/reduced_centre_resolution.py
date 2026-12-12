@@ -113,7 +113,7 @@ def graph_checks(record, case, singular, timeout):
             " && sameIdeal(strict+ambient,publicStrict+ambient) && sameIdeal(exceptional+ambient,publicEx+ambient);",
             f'print("GRAPH {ix} "+string(ok));setring source;',
             'for(i=1;i<=size(resolved[1]);i++){def C=resolved[1][i];setring C;',
-            f"ideal image=BO[5];map baseMap=source,image;poly exc=BO[4][1][1];poly h=BO[2][1];",
+            "ideal image=BO[5];map baseMap=source,image;poly exc=BO[4][1][1];poly h=BO[2][1];",
             f"setring source;poly p{ix}={pi};poly q{ix}={pk};setring C;",
             f"poly mappedOther=baseMap(q{ix});poly mappedPivot=baseMap(p{ix});",
             "poly unitFactor=mappedPivot/exc;poly otherFactor=mappedOther/exc;",

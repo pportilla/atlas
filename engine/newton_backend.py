@@ -9,10 +9,6 @@ from .newton_fan import build_fan, require_chart_memory
 from .polynomial import format_poly, integer_from_decimal, integer_text, LimitError
 
 
-def pairing(vector, exponent):
-    return _valuations((vector,), (exponent,))[0][0]
-
-
 def monomial(coordinates, powers):
     return '*'.join(name if power == 1 else f'{name}^{integer_text(power)}'
                     for name, power in zip(coordinates, powers) if power) or '1'

@@ -258,7 +258,6 @@ class Frame:
         """f and its nonvanishing derivatives of orders strictly smaller than order."""
         key = (f, order)
         if key not in self._jets:
-            from . import native_library
             if order <= 1 or not self.coords or 0 in self.units:
                 return (f,)
             from .affine_kernel import _request, _ring, _sparse_expression

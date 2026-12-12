@@ -52,7 +52,7 @@ from .centre_weights import (centre_rows, centre_search, component_ideal_product
                              maximum_indices, order_fields, ordered_parts, surface_maxima)
 from .centres import GiveUp, maximum
 from .groebner import colon, groebner
-from .incidence import dual_cells, stratum_dimension
+from .incidence import stratum_dimension
 
 
 @dataclass(frozen=True)

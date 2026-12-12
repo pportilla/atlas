@@ -59,9 +59,9 @@ def owner(value):
         if "_space" in vars(value):
             return value._space
         return value
-    if isinstance(value, (tuple, list)) and value and isinstance(value[0], (Polynomial, QuotientElement)):
+    if isinstance(value, (tuple, list)) and value and isinstance(value[0], (Polynomial, QuotientElement, LocalFraction)):
         space = value[0].parent
-        if all(isinstance(item, (Polynomial, QuotientElement)) and item.parent is space for item in value):
+        if all(isinstance(item, (Polynomial, QuotientElement, LocalFraction)) and item.parent is space for item in value):
             return space
     return None
 
@@ -151,13 +151,13 @@ def referenced_rings(value, containers=None):
             return ()
         if isinstance(parent, LocalRing):
             return referenced_rings(parent, containers)
-        if "_quotient_by" in vars(parent) and isinstance(parent, _CoordinateSpace):
+        if isinstance(parent, _CoordinateSpace) and "_quotient_by" in vars(parent):
             return (*referenced_rings(parent._quotient_by.parent, containers), parent)
         if not isinstance(parent, QuotientRing):
+            ambient = vars(parent).get("ambient")
+            if ambient is not None and ambient is not parent:
+                return (*referenced_rings(ambient, containers), parent)
             if parent.coeffs.characteristic and parent is not parent.coeffs:
-                ambient = vars(parent).get("ambient")
-                if ambient is not None and ambient is not parent:
-                    return (*referenced_rings(ambient, containers), parent)
                 return (parent.coeffs, parent)
             return (parent,)
         # Every further quotient retains its intermediate parents, down to the ambient ring.
@@ -322,7 +322,8 @@ class SessionRings:
             return self.active
         # Quotients and localizations retain their ambient rings in the registry.
         # Count each live parent once, even when it has several saved names.
-        spaces = {ring for ring in self._ring_of.values() if isinstance(ring, _CoordinateSpace)}
+        spaces = {ring for ring in self._ring_of.values()
+                  if isinstance(ring, _CoordinateSpace) and not ring.has_relations}
         spaces -= {ring.coeffs for ring in spaces if ring.coeffs is not ring}
         if len(spaces) > 1:
             names = sorted(self.name_of(ring) for ring in spaces)

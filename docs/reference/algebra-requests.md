@@ -43,8 +43,9 @@ Supply the operation name, the ring, and its operands as three JSON fields. The 
 | Ring field | Meaning |
 | --- | --- |
 | `variables` | Required. An array of distinct names in descending variable priority. An empty array denotes the scalar field. |
-| `field` | The coefficient field, currently `"QQ"` (default). |
+| `field` | The coefficient field defaults to `"QQ"`. Ring presentations and localized rings also accept finite field and marked number field descriptors. |
 | `order` | The monomial order, either `"grevlex"` (default) or `"lex"`. |
+| `grading` | Optional array of one integer weight per variable. Supply integers or decimal strings. The result records weights as decimal strings in the order of its surviving variables. |
 | `relations` | Equations defining a quotient of the declared polynomial ring. An empty array declares a quotient by the zero ideal. Omit the field to use the polynomial ring itself. |
 
 Write a polynomial as a string. Use `*` for multiplication, `^` or `**` for powers, and division by a nonzero rational constant for exact coefficients. Write an ideal as an array of generators. Both `[]` and `["0"]` describe the zero ideal.
@@ -129,7 +130,7 @@ The result gives `value: 2` and `point: ["1/2", "2"]`. When a client compares an
 
 ## Reuse a basis over HTTP
 
-When reducing several polynomials modulo the same ideal, compute the Gröbner basis once. The server returns a `basis_ref` token for a basis it has retained. Send that token in place of `operands.ideal` on the next request. Here is a complete Python client using the standard library.
+When reducing several polynomials modulo the same ideal, compute the Gröbner basis once. The server returns a `basis_ref` token for a basis it has retained. Send that token in place of `operands.ideal` on the next request. Keep the same field, ordered variables, grading and monomial order. For example, weights `[1, 2]` and `["1", "2"]` identify the same grading. Here is a complete Python client using the standard library.
 
 ```python
 import json

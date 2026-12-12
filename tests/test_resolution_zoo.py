@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
+from engine.algebra import dispatch
 from engine.polynomial import parse_expression
 from engine import newton_fan
 from engine.resolve_cli import add_resolution_options, calculate_resolution, resolution_arguments, run_resolution
@@ -45,7 +46,50 @@ def subdivision_independent_zetas(zetas):
     return results
 
 
+def center_charts(record):
+    for mode in ("intrinsic", "embedded"):
+        for step in record[mode]["steps"]:
+            for center in step.get("centers", ()):
+                yield from center.get("center_charts", ())
+
+
+def check_ambient_generators(test, archived, current):
+    """Allow only the removal of redundant equations in a centre chart."""
+    if archived == current:
+        return
+    expected = deepcopy(archived)
+    for before, after in zip(center_charts(expected), center_charts(current), strict=True):
+        if before.get("ambient_ideal") == after.get("ambient_ideal"):
+            continue
+        test.assertEqual(before["coordinates"], after["coordinates"])
+        previous, retained = before["ambient_ideal"], after["ambient_ideal"]
+        test.assertLess(len(retained), len(previous))
+        # The retained list must be an ordered subsequence. Prove the reverse
+        # inclusion of ideals with native membership for each omitted generator.
+        remaining = iter(previous)
+        test.assertTrue(all(row in remaining for row in retained))
+        for row in previous:
+            if row not in retained:
+                answer = dispatch(dict(operation="membership", compute="cpu",
+                                       ring=dict(variables=before["coordinates"]),
+                                       operands=dict(ideal=retained, polynomial=row)))
+                test.assertIs(answer["result"]["value"], True, row)
+        before["ambient_ideal"] = retained
+    test.assertEqual(current, expected)
+
+
 class ZooGenerationTests(unittest.TestCase):
+    def test_only_redundant_ambient_equations_may_disappear(self):
+        def record(*equations):
+            chart = dict(coordinates=["x", "y"], ambient_ideal=list(equations))
+            step = dict(centers=[dict(center_charts=[chart])])
+            return dict(intrinsic=dict(steps=[]), embedded=dict(steps=[step]))
+
+        old = record("x^2", "x^2*y", "y^2")
+        check_ambient_generators(self, old, record("x^2", "y^2"))
+        with self.assertRaises(AssertionError):
+            check_ambient_generators(self, old, record("x^2*y", "y^2"))
+
     def test_custom_seed_file_cannot_replace_the_installed_index(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -234,7 +278,7 @@ quit;
                     changed = {mode for mode in ("intrinsic", "embedded")
                                if detail[mode].get("fan") != archived[mode].get("fan")}
                     if not changed:
-                        self.assertEqual(detail, archived)
+                        check_ambient_generators(self, archived, detail)
                         continue
 
                     # A new regular subdivision can change every exceptional divisor ID.

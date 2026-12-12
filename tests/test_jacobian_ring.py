@@ -231,7 +231,7 @@ class JacobianRingTests(unittest.TestCase):
         values = session_values(QUADRIC + "L3 = complete_intersection_cycle(Q, [x, z], [y + z, w - x])\n"
                                 "R = class_relations([L1, L3])\n"
                                 "H = complete_intersection_cycle(Q, [x + 2*y, x*y + z*w], [0, 1])\n")
-        L1, L3, R, H = values["L1"], values["L3"], values["R"], values["H"]
+        L1, R, H = values["L1"], values["R"], values["H"]
         self.assertEqual((R.rank, R.relations), (1, ((-1, 1),)))
         self.assertEqual((H.determinant, H.degree, H.ambient, H.primitive.is_zero), (0, 2, 1, True))
         self.assertEqual(intersection_number(H, L1).value, 1)
@@ -339,7 +339,7 @@ class JacobianRingTests(unittest.TestCase):
         values = session_values(coordinates(4) + "J = jacobian_ring(x0^4 + x1^4 + x2^4 + x3^4)\n"
                                 "a = J(x0^2*x1^2)\nb = J(x2^2*x3^2 + 2/3*x0*x1*x2*x3)\n"
                                 "c = a*b\nd = a + b\ne = 2*a - a\nf = a^2\ng = -a\n")
-        J, a, b = values["J"], values["a"], values["b"]
+        J, a = values["J"], values["a"]
         self.assertEqual(values["c"].socle_coefficient, Fraction(1, 12 ** 4))
         self.assertEqual(values["d"].degree, 4)
         self.assertEqual(values["e"], a)

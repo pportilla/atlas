@@ -138,7 +138,7 @@ def singular_solve(case,op):
         src+=["setring Source;",f"map back=Local,{back};ideal A=back(G);",
               'int i;for(i=1;i<=size(A);i++){print("B "+string(A[i]));}']
     else:
-        src+=[f"ideal Q=move(F);list D=division(Q,G);poly U=D[3][1,1];poly N=D[2][1];",
+        src+=["ideal Q=move(F);list D=division(Q,G);poly U=D[3][1,1];poly N=D[2][1];",
               "number c=leadcoef(U);U=U/c;N=N/c;setring Source;",f"map back=Local,{back};",
               'print("U "+string(back(U)));print("N "+string(back(N)));']
     return "\n".join(src+["quit;",""])

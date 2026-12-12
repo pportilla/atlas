@@ -1,5 +1,6 @@
 #include "prime_ideals.hpp"
 #include "small_finite_basis.hpp"
+#include "ring_presentation.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include "local_io.hpp"
@@ -168,13 +169,15 @@ Poly AffineRing::substitute(const Poly &f, const Basis &images) const {
 }
 // FLINT's naive Buchberger routine reads leading exponents into machine words.
 // Keep sparse GMP powers throughout completion and interreduction for wide inputs.
-Basis AffineRing::wide_finite_basis(const Basis &fs) const {
+Basis AffineRing::wide_finite_basis(const Basis &fs, bool lex) const {
     Basis basis;
+    std::vector<Powers> heads;
     auto insert = [&](Poly f) {
-        f = remainder(std::move(f), basis);
+        f = ordered_remainder(*this, std::move(f), basis, lex);
         if (f.empty())
             return false;
-        const auto leading = f.rbegin()->second;
+        heads.push_back(local::global_head(f, lex));
+        const auto leading = f.at(heads.back());
         if (leading != 1)
             for (auto &[e, c] : f)
                 c = divide(c, leading);
@@ -186,7 +189,7 @@ Basis AffineRing::wide_finite_basis(const Basis &fs) const {
             return {one()};
     for (size_t j = 1; j < basis.size(); ++j)
         for (size_t i = 0; i < j; ++i) {
-            const auto &a = basis[i].rbegin()->first, &b = basis[j].rbegin()->first;
+            const auto &a = heads[i], &b = heads[j];
             Powers lcm(a.size());
             bool coprime = true;
             for (size_t v = 0; v < a.size(); ++v) {
@@ -198,27 +201,30 @@ Basis AffineRing::wide_finite_basis(const Basis &fs) const {
             Poly pair;
             for (size_t index : {i, j}) {
                 const auto &g = basis[index];
-                const auto &head = g.rbegin()->first;
-                for (auto t = std::next(g.rbegin()); t != g.rend(); ++t) {
-                    auto e = t->first;
+                const auto &head = heads[index];
+                for (const auto &[powers, coefficient] : g) {
+                    if (powers == head)
+                        continue;
+                    auto e = powers;
                     for (size_t v = 0; v < e.size(); ++v)
                         e[v] += lcm[v] - head[v];
-                    accumulate(pair, e, index == i ? t->second : subtract(0, t->second));
+                    accumulate(pair, e, index == i ? coefficient : subtract(0, coefficient));
                 }
             }
             if (insert(std::move(pair)))
                 return {one()};
         }
     Basis out;
-    for (const auto &g : basis) {
-        const auto &head = g.rbegin()->first;
-        if (std::any_of(basis.begin(), basis.end(), [&](const Poly &other) {
-                return &other != &g && local::monomial_divides(other.rbegin()->first, head);
+    for (size_t i = 0; i < basis.size(); ++i) {
+        const auto &head = heads[i];
+        if (std::any_of(heads.begin(), heads.end(), [&](const Powers &other) {
+                return &other != &head && local::monomial_divides(other, head);
             }))
             continue;
-        Poly tail(g.begin(), std::prev(g.end()));
-        tail = remainder(std::move(tail), basis);
-        tail.insert(*g.rbegin());
+        Poly tail = basis[i];
+        auto leading = tail.extract(head);
+        tail = ordered_remainder(*this, std::move(tail), basis, lex);
+        tail.insert(std::move(leading));
         out.push_back(std::move(tail));
     }
     std::sort(out.begin(), out.end());

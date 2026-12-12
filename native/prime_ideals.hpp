@@ -1,5 +1,5 @@
 // Affine polynomial algebra over QQ, a prime field, or a presented extension field. Rows use
-// arbitrary-width exponents. Every basis returned here is reduced, monic, lex.
+// arbitrary-width exponents. Bases are reduced and monic, in lex order by default.
 #pragma once
 #include "finite_extension.hpp"
 
@@ -32,7 +32,7 @@ struct AffineRing {
     Poly substitute(const Poly &f, const Basis &images) const;
     Basis basis(const Basis &generators) const;
     // Sparse finite-field completion with GMP exponents, also for intermediate overflow.
-    Basis wide_finite_basis(const Basis &generators) const;
+    Basis wide_finite_basis(const Basis &generators, bool lex = true) const;
     // A Groebner basis gives the ideal normal form. For a single divisor,
     // the optional output collects the ordinary division quotient.
     Poly remainder(Poly f, const Basis &basis, Poly *single_divisor_quotient = nullptr) const;

@@ -36,6 +36,7 @@ using Clock = std::chrono::steady_clock;
 struct Request {
     std::string operation, order = "grevlex", compute = "auto";
     Strings names, generators, other_generators, primes;
+    std::optional<Strings> grading;
     std::vector<mpq_class> point;
     std::optional<std::string> query, other_query, numerator, denominator, exponent;
     std::string action = "declare";
@@ -230,6 +231,7 @@ std::string shell_quote(const std::string& s) {
 Json::Value replay(const Request& r, const Json::Value& ring, const Strings& point) {
     Strings args{"./atlas", "algebra", r.operation, "--vars", join(r.names, ","), "--field", "QQ",
                  "--order", r.order, "--compute", r.compute};
+    if (r.grading) args.push_back("--grading=" + join(*r.grading, ","));
     auto operand = [&](const std::string& flag, const std::string& s) {
         if (!s.empty() && s.front()=='-') args.push_back(flag+"="+s);
         else { args.push_back(flag); args.push_back(s); }
@@ -264,7 +266,7 @@ Json::Value replay(const Request& r, const Json::Value& ring, const Strings& poi
     Json::Value out;
     out["command"] = join(args, " ");
     const std::string source = json_text(request);
-    if (binary_ideal_query(r.operation) && source.size() <= 640) {
+    if (binary_ideal_query(r.operation) && source.size() <= 640 && r.order == "grevlex" && !r.grading) {
         // Bind the ring under a local name so even a generator named "ideal"
         // remains a coordinate inside polynomial strings.
         std::string script = "R = QQ\n";
@@ -277,7 +279,6 @@ Json::Value replay(const Request& r, const Json::Value& ring, const Strings& poi
             Strings values;
             for (const auto& g : generators) values.push_back("polynomial(" + json_text(g) + ", ring=R)");
             values.push_back("ring=R");
-            values.push_back("order=" + json_text(r.order));
             return "ideal(" + join(values, ", ") + ")\n";
         };
         const auto name = r.operation == "ideal-sum" ? "ideal_sum" : "ideal_product";
@@ -459,6 +460,7 @@ Json::Value calculate(const Request& r) {
     ring["variables"] = array(r.names);
     ring["field"] = "QQ";
     ring["order"] = r.order;
+    if (r.grading) ring["grading"] = array(*r.grading);
     auto& result = doc["result"];
     if (r.operation == "ae-codimension") {
         result = ae_codimension(input, r.names);
@@ -582,6 +584,10 @@ int ae_worker() {
         const auto& ring = data["ring"];
         request.order = ring["order"].asString();
         for (const auto& name : ring["variables"]) request.names.push_back(name.asString());
+        if (ring.isMember("grading")) {
+            request.grading.emplace();
+            for (const auto& weight : ring["grading"]) request.grading->push_back(weight.asString());
+        }
         for (const auto& component : data["operands"]["components"])
             request.generators.push_back(component.asString());
         const auto result = calculate(request);

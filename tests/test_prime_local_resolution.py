@@ -14,7 +14,7 @@ from engine.finite_fields import GF
 from engine.prime_resolution import verify_resolution
 from engine.resolve import resolve
 from engine.session import new_session
-from engine.session_algebra import ideal, polynomial
+from engine.session_algebra import ideal
 from engine.session_localization import localized_ring
 from engine.session_polynomial import coordinates, QQ
 from engine.session_values import Resolution

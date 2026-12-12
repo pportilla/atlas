@@ -1,4 +1,5 @@
 #include "ring_presentation.hpp"
+#include "small_finite_basis.hpp"
 #include "affine_ideal_resolution.hpp"
 #include "primary_decomposition.hpp"
 #include <algorithm>
@@ -91,6 +92,11 @@ Poly ordered_remainder(const AffineRing &r, Poly f, const Basis &rows, bool lex)
 Basis ordered_basis(const AffineRing &r, const Basis &rows, bool lex, bool coefficient_axis) {
     if (lex || r.names.size() <= 1)
         return r.basis(rows);
+    if (r.field && !coefficient_axis) {
+        if (auto basis = small_finite_basis(r, rows, false))
+            return std::move(*basis);
+        return r.wide_finite_basis(rows, false);
+    }
     if (!r.field && !coefficient_axis)
         return primary::reduced(rows, r.names.size(), false);
     Basis basis;
@@ -224,7 +230,19 @@ JsonValue ring_presentation_operation(const JsonValue &q) {
         return standard_generators(r,rows,relations,lex);
     if (action == "standardize") {
         rows.insert(rows.end(),relations.begin(),relations.end());
-        return texts(r,ordered_basis(r,rows,lex));
+        auto basis = ordered_basis(r, rows, lex);
+        if (r.field && !relations.empty()) {
+            // In a quotient, the reduced preimage rows with heads outside
+            // the relation initial ideal already have normal tails.
+            auto defining = ordered_basis(r, relations, lex);
+            basis.erase(std::remove_if(basis.begin(), basis.end(), [&](const Poly &g) {
+                const auto &head = local::global_head(g, lex);
+                return std::any_of(defining.begin(), defining.end(), [&](const Poly &relation) {
+                    return local::monomial_divides(local::global_head(relation, lex), head);
+                });
+            }), basis.end());
+        }
+        return texts(r, basis);
     }
     if (action != "homogeneous")
         throw std::invalid_argument("Unknown ideal predicate.");

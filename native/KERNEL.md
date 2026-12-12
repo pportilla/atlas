@@ -287,9 +287,13 @@ The Hilbert series used is exact, because $G_0$ is a certified basis. A Hilbert 
 
 ## Lex bases for finite-field resolution
 
-Affine chart construction, localization and certificate replay call
-`AffineRing::basis`. It returns the monic reduced lex basis in the original
-ordered geometric coordinates. For a presented field of order at most 256,
+`AffineRing::basis` returns the monic reduced lex basis used for elimination
+and localization. Finite-field ring presentations request their parent's
+order. In grevlex the sparse solver removes rows with divisible leading
+monomials and reduces the tails in that same order. Affine-linear systems
+can use the same reduced row echelon form in either order. If a packed
+computation exceeds its limits, sparse division with GMP exponents retains
+the requested order. For a presented field of order at most 256,
 the sparse kernel stores each coefficient in one byte. Binary extensions use XOR
 for addition and logarithm tables for products. The kernel finds a primitive
 element in the supplied presentation. Odd-characteristic extensions tabulate

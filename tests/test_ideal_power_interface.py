@@ -7,7 +7,7 @@ from threading import Barrier
 from textwrap import dedent
 from unittest.mock import patch
 
-from engine import algebra, native_library
+from engine import algebra
 from engine.session_algebra import ideal, ideal_power, polynomial
 from engine.session_polynomial import coordinates
 from tests.cli_support import run_prompt, run_script, shell

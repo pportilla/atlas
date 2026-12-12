@@ -28,7 +28,7 @@ from .blowup_ideal import (assemble_charts, blowup_charts, empty_locus, ideal_su
 from .native_library import current_replay_scope, replay_scope
 from .rational_point import coordinate_fraction
 from .polynomial import integer_from_decimal, integer_text, rational_text
-from .reduced_centre import smooth_reduced_graph
+from .reduced_centre import smooth_reduced_graph as smooth_reduced_graph
 
 
 def expression(poly, variables):
@@ -197,7 +197,7 @@ def _verify(variables,f,candidate,mode,effort,proof=None):
 
 
 def _verified_record(variables,candidate,mode,effort,charts,pieces,snc_checks,*,coordinate_line=False,graph_bundle=False):
-    domain, center, u = candidate.domain, candidate.center, candidate.projective
+    domain, center = candidate.domain, candidate.center
     used = {v.name for chart in charts for v in chart.variables} | {v.name for v in candidate.projective}
     generator = "field_generator"
     while generator in used:

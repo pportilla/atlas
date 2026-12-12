@@ -15,7 +15,21 @@ atlas> x.parent == R
 True
 ```
 
-`R.coordinates` gives the generators in their declared order. The coefficient field defaults to `QQ`. Repeating an ordinary declaration with the same names in the same order returns the same ring in this session. An ideal remembers that ring as `I.parent`. Its `I.ring` field describes the presentation and monomial order for serialization.
+`R.coordinates` gives the generators in their declared order. The coefficient field defaults to `QQ`. Repeating an ordinary declaration with the same ordered names, coefficient field, monomial order and grading reuses the live ring. An ideal remembers that ring as `I.parent`. Its `I.ring` field describes the presentation and monomial order for serialization.
+
+You can therefore reuse a saved polynomial alongside newly declared coordinates. For example, both ways to supply the components of this map germ give the same codimension in the same source ring.
+
+```text
+atlas> T = ring("t", order="lex")
+atlas> f = t^2
+atlas> c = ae_codimension(f, t^3)
+atlas> U = ring("t", coeffs=QQ, order="lex")
+atlas> d = ae_codimension([f, t^3])
+atlas> T == U == c.ambient == d.ambient
+True
+atlas> c.value == d.value == 1
+True
+```
 
 ## Name a quotient and its coordinates
 
@@ -45,7 +59,7 @@ The projection from $R$ to $R/(0)$ is an isomorphism. Atlas gives each residue c
 ```text
 atlas> R = ring("x", "y")
 atlas> K = quotient_ring(ideal(y^2 - x^3))
-atlas> L = quotient_ring(ideal(0))
+atlas> L = quotient_ring(R.ideal(0))
 atlas> L.map.domain == R
 True
 atlas> L(y^2 - x^3).representative == y^2 - x^3
@@ -135,7 +149,7 @@ atlas> ideal(a).parent == P
 True
 ```
 
-An input such as `a` already supplies its own parent. A quotient may also be active. Use `active_ring()` to inspect the selection and `use_ring(None)` to clear it.
+An input such as `a` already supplies its own parent. When all the components of a map germ are numbers, `ae_codimension(0, 0)` uses the active polynomial ring as its source. You can also specify the source with `variables=R1.coordinates`. A quotient may also be active. Use `active_ring()` to inspect the selection and `use_ring(None)` to clear it.
 
 `delete_ring(P)` removes the ring and every saved name that depends on it. This includes its quotients, their elements and maps with the deleted ring as an endpoint. For example, an ideal returned by `eliminate` depends on the original ring through its inclusion map. Deleting that ring also deletes the saved elimination result. The returned `.names` lists the affected bindings, and `.was_active` tells you whether the active selection was cleared. An independent ring such as `R1` in this example keeps its values.
 

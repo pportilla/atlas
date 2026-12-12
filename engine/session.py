@@ -218,12 +218,17 @@ def new_session(calculate):
     def recompute_dual_complex(resolution):
         return DualComplex(resolution, dual_complex(resolution))
 
-    def with_scalar_default(function, names):
+    def with_scalar_default(function, names=None):
+        """Use the active ring for bare numbers and coordinate names without a live parent."""
         @wraps(function)
         def calculate(*args, **options):
             if rings.active is not None and options.get("variables") is None:
-                inputs = (*args[:len(names)], *(options[key] for key in names if key in options))
-                if inputs and all(type(value) is int or isinstance(value, Fraction) for value in inputs):
+                if names is None:
+                    # Ordered map components can be given separately or as a single sequence.
+                    inputs = args[0] if len(args) == 1 and isinstance(args[0], (list, tuple)) else args
+                else:
+                    inputs = (*args[:len(names)], *(options[key] for key in names if key in options))
+                if inputs and all(type(value) in (int, str) or isinstance(value, Fraction) for value in inputs):
                     options["variables"] = rings.active.coordinates
             return function(*args, **options)
         return calculate
@@ -234,18 +239,26 @@ def new_session(calculate):
         inputs = [polynomial, other, variable]
         if isinstance(images, (list, tuple)):
             inputs.extend(images)
-        if variables is None and rings.active is not None and not any(
-                isinstance(item, Polynomial) and item.parent is not QQ for item in inputs):
+        if variables is None and rings.active is not None and not any(isinstance(item, Polynomial) for item in inputs):
             variables = rings.active.coordinates
         return calculate_polynomial(operation, polynomial, other, exponent=exponent, variable=variable,
                                     images=images, order=order, variables=variables, compute=compute)
 
     # The ring functions replace polynomial and ideal with readers that use the active ring.
     algebra = algebra_bindings()
-    for name, inputs in (("absolute_factor", ("polynomial",)), ("squarefree_factor", ("polynomial",)),
-                         ("polynomial_division", ("dividend", "divisor")), ("cancel_fraction", ("numerator", "denominator")),
-                         ("extended_gcd", ("left", "right")), ("hensel_factors", ("polynomial", "left", "right"))):
+    for name in ("factor", "absolute_factor", "squarefree_factor", "milnor_number", "tjurina_number",
+                 "local_jacobian_algebra"):
+        algebra[name] = with_scalar_default(algebra[name], ("polynomial",))
+    for name, inputs in {
+        "gcd": ("left", "right"),
+        "extended_gcd": ("left", "right"),
+        "resultant": ("left", "right", "variable"),
+        "polynomial_division": ("dividend", "divisor"),
+        "cancel_fraction": ("numerator", "denominator"),
+        "hensel_factors": ("polynomial", "left", "right"),
+    }.items():
         algebra[name] = with_scalar_default(algebra[name], inputs)
+    algebra["ae_codimension"] = with_scalar_default(algebra["ae_codimension"])
     session.builtins.update({"QQ": QQ, "GF": GF, "at_primes": at_primes, "invert": invert, "total_fractions": total_fractions, "verify_resolution": verify_resolution, "localized_ring": localized_ring, "coordinates": declare, "ring": ring, "resolve": resolve,
                              "matrix_analysis": matrix_analysis, "modular_arithmetic": modular_arithmetic,
                              "recompute_dual_complex": recompute_dual_complex, "dual_complex": dual_complex,
