@@ -71,6 +71,7 @@ Call sites using L2:
 
 - Small finite-field bases use `modular::rref` for affine-linear equations, the residual matrix of an F4 batch, and quotient-vector dependencies during conversion to lex. Scalar restriction represents each coefficient by a prime-field block. The C++ code builds the symbolic columns, applies sparse triangular reducers, and partitions quotient vectors by their support. [Basis](small_finite_basis.cpp) · [F4](finite_f4.cpp) · [Order conversion](finite_fglm.cpp) · [Shared matrix representation](small_field_matrix.hpp)
 - [ae_filtered_surface.cpp](ae_filtered_surface.cpp) uses modular ranks for divisor restrictions and filtered target products. Its exact cancellations use the L3 rational echelon form.
+- [ae_quadratic.cpp](ae_quadratic.cpp) uses L2 ranks, products and echelon forms to certify the graded tangent quotient. The source presentation uses L3 rational row reduction.
 - [finite_saturation.cpp](finite_saturation.cpp): unit tests, ranks of powers of the multiplication matrix, kernel and image echelon forms.
 - [jacobian_ring.cpp](jacobian_ring.cpp): modular full-rank certificates and minors.
 - [centre_graph.hpp](centre_graph.hpp): centre ranks.

@@ -26,6 +26,33 @@ static bool check_height_budget(bool single_large_column) {
 
 int main() {
     using namespace atlas::local;
+    // Compare the split presentation with the independent exact jet path.
+    // Reorder outputs and rescale a parameter by a wide rational.
+    const std::vector<std::string> split_names{"a","b","x","y"};
+    for (const auto& components : std::vector<std::vector<std::string>>{
+             {"a","b","x^2+a*y","y^2+b*x","x*y+a*x+b*y"},
+             {"y^2+b*x","-1844674407370955161987/3*a","b","x*y+a*x+b*y","x^2+a*y"}}) {
+        Basis input;
+        for (const auto& f : components) input.push_back(parse_expression(split_names,f));
+        auto graded = ae_quadratic(input,split_names.size());
+        auto jets = ae_codimension(input,split_names);
+        if (!graded || (*graded)["finite"] != true || (*graded)["value"].asInt() != 3 ||
+            jets["method"] != "extended_tangent_jets" || jets["value"].asString() != "3") {
+            std::cerr << "Unexpected quadratic module certificate\n";
+            return 1;
+        }
+    }
+    // These degenerate maps have non-isolated instability. A nonzero tail must
+    // not be reported as a finite length. High exponents bypass this path.
+    for (const char* last : {"0","x^2","x^18446744073709551618"}) {
+        Basis input;
+        for (const char* g : {"a","b","x^2","y^2",last})
+            input.push_back(parse_expression(split_names,g));
+        if (ae_quadratic(input,split_names.size())) {
+            std::cerr << "Unexpected finite answer for a degenerate map\n";
+            return 1;
+        }
+    }
     if (!check_height_budget(true) || !check_height_budget(false)) {
         std::cerr << "Unexpected exact minor budget decision\n";
         return 1;

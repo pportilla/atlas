@@ -297,6 +297,59 @@ Positive weights identify the completion with the product of the finite
 weight pieces, so the finite count or infinite conclusion applies at the origin.
 [Graded graph computation](ae_graded.cpp)
 
+## Split quadratic maps
+
+When the earlier methods are inconclusive, [the quadratic module
+calculation](ae_quadratic.cpp) can certify finite length for maps
+$f=(t,G(t,z))$ from $n$ to $n+1$ variables with $k$ homogeneous quadratic
+components in $G$. Output permutation and nonzero rational rescaling are
+allowed. Write $A=\mathbb Q[t,Y]$, $B=\mathbb Q[t,z]$, with $Y$ acting
+as $G$ and having weight two. Projecting a field $(u,v)$ to $v-G_tu$
+eliminates the source fields along $t$. The quotient becomes
+
+$$
+B^k/(G_zB^{k-1}+A^k+G_tA^{n+1-k}).
+$$
+
+Atlas expands the degree-$d$ products $m_j f^b$ of the source monomials
+already selected with target monomials. Exact row reduction after appending
+the identity selects new generators and expresses the other monomials in
+this basis. A degree needing no new generators proves generation in all
+later degrees by multiplication by the source variables. Dependencies give
+homogeneous relations. Atlas selects relations independent at a single
+specialization over a prime field. This proves independence over the
+fraction field of $A$. The relations present $B$ if the generator degrees
+minus relation degrees give Hilbert numerator
+$H_B/H_A=(1-T)(1+T)^k$. Indeed the cokernel then surjects onto $B$ with
+equal dimension in every degree. Atlas lifts each column of $G_t$ and
+each column of $G_z$ times each $m_j$ through the same reductions.
+
+The algorithm clears denominators and works modulo distinct primes greater
+than $2^{30}$. It splits pieces by any additive grading modulo three found
+on the input. In degree $d$ it starts with the generators in that degree and
+one copy of each previous quotient piece multiplied by a target variable
+of the required weight. It imposes the defining relations at $d$ and
+$X_i(X_jb)=X_j(X_ib)$ on lower basis vectors $b$. These identities suffice
+because they allow any last factor of a monomial to be chosen, and all
+positive-degree multiples of earlier relations already vanish.
+
+For a block of modular rank $r$, Hadamard's inequality bounds the square of
+every $(r+1)$-minor by the product of the $r+1$ largest squared row norms in
+the original integer presentation at that degree and residue. A monomial
+multiple has the same norm as its defining relation. If ranks agree at $s$
+primes and this product is below $2^{60s}$, each such minor is zero over
+the integers. A nonzero minor would have to be divisible by all $s$ primes.
+Full column rank at just one prime proves vanishing of the quotient piece.
+Two consecutive zeros from degree two onwards suffice for the tail since
+all generator degrees and target weights are at most two.
+
+The method is recorded as `graded_quadratic_module`. In the JSON result,
+`graded_dimensions` starts in polynomial degree zero, corresponding to vector
+field weight $-2$. The fields `primes_checked` and `squared_minor_bits`
+record the prime count and the largest binary length used in the bound.
+An unsupported presentation, a disagreement between primes or a work limit
+leaves the preceding jet certificate in force.
+
 ## Scalar germs and curves
 
 For an isolated scalar germ, the Jacobian algebra

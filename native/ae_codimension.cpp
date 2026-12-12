@@ -786,6 +786,7 @@ Json::Value ae_codimension(const Basis& f, const std::vector<std::string>& names
     }
     if (names.size() == 2 && f.size() == 3)
         if (auto result = ae_filtered_surface(f)) return *result;
+    if (auto result = ae_quadratic(f,names.size())) return *result;
     Json::Value result(Json::objectValue);
     result["finite"] = Json::nullValue;
     result["value"] = Json::nullValue;
