@@ -57,6 +57,7 @@ struct Intersections {
     // divisor k that cuts it, the component (from 1) that contains each
     // component of the intersection with k, in their order.
     std::map<Key,std::map<unsigned,std::vector<unsigned>>> split;
+    std::set<Key> matched_edges;
     explicit Intersections(const Value& request) : labels(names(request["labels"])) {
         std::map<std::string,unsigned> indices;
         for (unsigned i = 0; i < labels.size(); ++i) indices.emplace(labels[i],i);
@@ -94,6 +95,7 @@ struct Intersections {
         auto face = key;
         face.erase(face.begin()+position);
         if (fixed.count(face)) return 1;
+        if (matched_edges.count(face)) return index;
         const auto parts = split.find(face);
         if (parts != split.end()) {
             const auto cut = parts->second.find(key[position]);
@@ -156,6 +158,51 @@ struct Intersections {
         return result;
     }
 };
+
+// In a threefold, a rationally irreducible double intersection has a
+// transitive Galois action on its geometric curves. If a third divisor
+// cuts their union in exactly as many geometric points as curves, each
+// curve contains one point. These bijections determine the face maps up
+// to numbering whenever the graph linking split edges through triangles
+// is a forest. Around a cycle an actual transition could permute the
+// sheets, so leave that case to the chart overlap calculation.
+void match_conjugate_edges(Intersections& data, const Value& request) {
+    if (request["dimension"].asInt() != 3 || request["intrinsic"].asBool() ||
+        request["marked"].asBool() || !data.split.empty()) return;
+    std::set<Names> transitive;
+    for (const auto& pair : request["curve_orbits"]) {
+        Names edge = names(pair);
+        std::sort(edge.begin(), edge.end());
+        transitive.insert(std::move(edge));
+    }
+    if (transitive.empty()) return;
+    std::map<Key, Key> parent;
+    auto root = [&](Key edge) {
+        parent.emplace(edge, edge);
+        while (parent.at(edge) != edge) edge = parent.at(edge);
+        return edge;
+    };
+    for (const auto& [triangle, points] : data.counts) {
+        if (triangle.size() > 3) return;
+        if (triangle.size() != 3) continue;
+        Key first;
+        for (size_t j = 0; j < triangle.size(); ++j) {
+            Key edge = triangle;
+            edge.erase(edge.begin() + j);
+            auto it = data.counts.find(edge);
+            if (it == data.counts.end() || it->second.isNull()) return;
+            if (it->second.asString() == "1") continue;
+            Names labels = data.vertices(edge);
+            std::sort(labels.begin(), labels.end());
+            if (it->second != points || !transitive.count(labels)) return;
+            Key next = root(edge);
+            if (first.empty()) first = next;
+            else if (first == next) return;
+            else parent[next] = first;
+        }
+    }
+    for (const auto& item : parent) data.matched_edges.insert(item.first);
+}
 
 // Does the union of the proposed divisors cover the intersection on every
 // owned origin fibre? Test the complement as a locally closed ideal locus.
@@ -686,6 +733,7 @@ Value execute(const Value& r) {
     if (op=="boundary") {
         Intersections data(r);
         if (!r["charts"].empty()) certify_relative_intersections(data, r["charts"]);
+        match_conjugate_edges(data, r);
         return boundary(r, data);
     }
     if (op=="aliases") return aliases(r["old"],r["found"]);

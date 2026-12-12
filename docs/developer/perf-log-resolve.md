@@ -999,3 +999,79 @@ Every run gave the dual complex it had. Degree 18 gained too: its Newton worker 
 **Tried and rejected.** The maximal order rule from the origin stalls on degree 18 at its seventeenth blowup, on a strict transform of degree 177. Tracking the locus of maximal order through the blowups, instead of computing it on each chart, did not make that step tractable. A radical or the minimal primes of the second singular curve of degree 18 each took more than 25 seconds. Blowing up a centre part by part whenever its parts are disjoint stalled the sextic, where the centre has one equation more than its codimension. Limiting each worker of the race to a share of the processors does not help: the replay is parallel itself, with about three busy processors on average.
 
 **Catalogue.** The 128 Zoo records with a chart that has ambient equations were recomputed once each at `56d5698` and at `1b585e5`, with the quick policy of the catalogue and 60 seconds for each record. Twelve equal the archive on both builds, and 32 differ from the archive in the same way on both, so that difference is older. In 63 only the listing of an ambient ideal changed, as in `quartic-face-plus`, whose archived record listed four generators of an ideal with two. In 10 only the order and names of the vertices and cells of a dual complex changed, because the trace on the fibre now answers before the general gluing. One differs only in the list of nearby strata searched. In six the model changed: four germs are now resolved by blowups over the Newton atlas where the canonical rules answered before, and two have fewer centre components. In these 17 records the zeta functions, the verified poles and the invariants are equal. Two records did not finish within their time on either build. The changes of the schedule made afterwards do not alter a quick request with the default budget. The other records of the catalogue were not recomputed, and only `quartic-face-plus`, which the tests compare, was replaced. [Zoo tests](../../tests/test_resolution_zoo.py)
+
+## Singular curves at a double point
+
+The fourth surface in the previous section now resolves at the origin over
+QQ. Its polynomial is `DOUBLE_CURVES` in
+[the atlas regression test](../../tests/test_newton_atlas_lane.py).
+These runs used the embedded CLI on a Ryzen 7 6800H with CPU computation.
+Times include the solver, the verification replay and writing the JSON.
+
+| Search | Before | After |
+| --- | --- | --- |
+| Default | More than 120 s in the previous screen | 11.31, 11.30 s |
+| `--quick` | Expired at 20 s | 12.95, 12.94, 12.96, 13.09 s |
+| `--seconds 60` | Expired before the first blowup | 22.48 s while regression tests were running |
+
+All seven timed runs after the change gave identical charts, centres and
+incidences. The Newton modification has 17 charts. Fourteen curve blowups
+and one point blowup give a final cover of 63 charts. The complete dual
+complex has 23 vertices, 41 edges and 19 triangles. A fresh process read
+the default JSON and reconstructed the same complex.
+
+### Finding the first centre
+
+At a rank-one double point the smooth-curve test could not distinguish the
+two branches. The fallback tried to take the radical of a 20-generator
+Jacobian basis on the whole chart. The new calculation factors two
+resultants of the strict equation with its partial derivatives. Each
+singular branch through the point belongs to a factor through the point
+in each projection. For every candidate pair Atlas keeps the original
+Jacobian equations and computes the curve primes through the point. A
+projection alone can introduce extra components.
+
+On a different exceptional divisor the same open orbit can be handled in
+several maximal cones. Choosing a lower multidegree reduced the basis of
+the four curves from 31 generators to 13. The fan retains this order on
+replay. Branches meeting the fibre in finitely many points can be handled
+separately. A retained chart reuses an earlier maximum only when a
+certified component still meets its working set outside the deleted centres.
+For a curve on the fibre the Jacobian rank failures already supply its locus.
+
+### Checking the result
+
+Where a centre has an equivalent pair of generators, equality of reduced
+bases certifies the smaller graph. Once the strict surface is smooth,
+containment of the intersection of two boundary divisors in the surface
+certifies a shared curve. For checks on owned points, reduction of the
+Jacobian uses the fibre and the region equations together. The removed
+centres still enter the open-set tests.
+
+Two rationally irreducible intersections each split into two curves over
+the algebraic closure. Each relevant triple intersection has two points.
+Transitivity gives one point on each curve. Atlas numbers the components
+consistently along a forest of such bijections and falls back to chart
+overlaps when there is a cycle or the counts do not determine the attachments.
+
+### Singular comparison
+
+Run the following command three times for independent processes.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 benchmarks/projected_germs.py --trials 1
+```
+
+These are wall times in milliseconds on the same CPU, with regression
+tests also running. Timers exclude startup, chart construction and the
+agreement checks. Both systems work over QQ in graded reverse lexicographic
+order. Atlas computes the order and local components. Singular 4.4.1
+uses the two projections, `std` and `minAssGTZ(G,1)` on the same equation
+and point. Each trial checks equality of the two sets of curve ideals
+by reduction in both directions. The comparison covers the singular
+curves through the point only.
+
+| Input | Atlas trials | Singular trials | Atlas median | Singular median |
+| --- | --- | --- | ---: | ---: |
+| Crossing branches with a distant component | 10.68, 8.39, 8.81 | 25, 19, 21 | 8.81 | 21 |
+| First Newton chart at (8, 0, −3) | 135.17, 123.74, 141.21 | 7607, 7556, 8843 | 135.17 | 7607 |

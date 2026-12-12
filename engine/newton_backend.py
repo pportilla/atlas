@@ -189,6 +189,11 @@ def _assemble(poly, variables, mode, fan, matrix, compute, deadline=None, *, ori
             if clean_fans is not None:
                 clean_fans.append((poly, fan, matrix))
             return None
+        # Replay must assign a shared orbit to the same chart. Keep this
+        # proposal's cone order local to the trial that chose it.
+        if "cones" in repair:
+            cones = repair["cones"]
+            fan = {**fan, "cones": cones}
     coords=[f'u{i+1}' for i in range(n)]
     # The repaired cover has its own divisor intersections after the blowups.
     vertices, cells = [], []

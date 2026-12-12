@@ -166,7 +166,8 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
     Returns {"data": {label: (N, nu)}, "strata": {frozenset of labels: chi},
     "repairs": [...]}, or None when the modification is not of the expected
     kind or normal crossings fail along more than finitely many points.
-    With count_strata=False only the local blowup charts are needed. If
+    With count_strata=False only the local blowup charts are needed. A
+    whole-atlas repair returns its ordered maximal cones for replay. If
     before_points supplies a verified alternative after orbit classification,
     return it under "alternative" before constructing the first blowup.
     """
@@ -268,7 +269,7 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
         degenerate = [i for i, face in enumerate(all_faces) if face and not nondegenerate(face)]
         plans = repair_operation("orbit_plan", orbits=classified["orbits"], faces=all_faces, degenerate=degenerate,
                                  count_strata=count_strata, all_subfaces=refines or certify_subfaces)
-        point_orbits, curves = [], False
+        point_orbits, curves = [], []
         for source, orbit, plan in zip(orbit_rows, classified["orbits"], plans):
             ci = source["chart"]
             cone = cones[ci]
@@ -314,7 +315,7 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
                 if count_strata or deadline is None or not _OVER_THE_ATLAS.get():
                     raise GiveUp("The strict transform fails normal crossings on a positive-dimensional locus "
                                  f"in chart N{ci+1}. Its dimension on this orbit is {result['dimension']}.")
-                curves = True
+                curves.append(ci)
                 continue
             singular = kernel.exprs(free, result["ideal"])
             isolated = result["kind"] == "points"
@@ -341,7 +342,12 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
         if curves:
             # A curve of singular points lies in the fibre itself: no blowup
             # over a point of an orbit repairs it.
-            return {"data": data, "strata": strata_totals(contributions),
+            if point_orbits:
+                order = repair_operation("repair_order", cones=cones, curves=curves,
+                                         points=[source for source, *_ in point_orbits],
+                                         values=[list(map(integer_text, row)) for row in support.strict_values])
+                cones = [cones[i] for i in order]
+            return {"data": data, "strata": strata_totals(contributions), "cones": cones,
                     "repairs": _atlas_repairs(coords, rays, cones, parts, data, label, deadline)}
         # A curve of singular points of the strict transform can cross the
         # fibre at one of these points. The blowups over the point alone are

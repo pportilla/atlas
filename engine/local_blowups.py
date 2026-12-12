@@ -112,8 +112,8 @@ def _near_fibre(chart, proof):
     """The chart on which a centre with smoothness `proof` (of smooth_locus)
     is blown up, or None where the centre is singular at a point that plays a part.
 
-    Its singular points play no part where the chart no longer owns them (a
-    removed centre) or off the fibre: the resolution is over the fibre, and
+    Its singular points play no part outside the chart's owned region, in a
+    removed centre or off the fibre: the resolution is over the fibre, and
     like the conjugate points of a finite centre they are left out, as a
     removed centre is. The maximum of the invariant is taken over points of
     the fibre, so its locus may pass through points of larger invariant
@@ -125,7 +125,7 @@ def _near_fibre(chart, proof):
     bad = tuple(proof["bad_ideal"])
     if not _present(chart.variables, (*chart.ambient, *bad), chart.removed):
         return chart
-    if _present(chart.variables, (*chart.ambient, *chart.fibre, *bad), chart.removed):
+    if _present(chart.variables, (*chart.ambient, *chart.fibre, *chart.region, *bad), chart.removed):
         return None
     return replace(chart, removed=(*chart.removed, bad))
 
@@ -781,20 +781,22 @@ class _Order(_Canonical):
     up whole. A singular union may have smooth parts distinguished by an
     exceptional divisor. Otherwise descend to its singular locus. A smooth
     centre meeting the boundary improperly is treated first along that
-    defect. Blowing up a smooth centre inside the
-    locus of maximal order does not raise the order. The rule depends only
-    on the geometry, so the charts glue; it need not terminate and is given
-    few stages. Once X is smooth at the points, the complete rule continues,
-    with the divisors present as given ones."""
+    defect. For a reducible curve on a Newton atlas, the kernel can take
+    the branches crossing the fibre separately and use the singular locus
+    on the fibre for curves contained in it. The rule need not terminate
+    and is given few stages. Once X is smooth at the points, the complete
+    rule continues, with the divisors present as given ones."""
     name, stages, retains = "order", 60, True
 
     # Stages in a row at the same order with strictly more charts selected
     # each time: the rule is not converging, and the next rule gets the time.
     RUNAWAY = 6
 
-    def __init__(self, components, *, boundary_centres=True):
+    def __init__(self, components, *, boundary_centres=True, atlas=False):
         super().__init__(components)
         self.boundary_centres = boundary_centres
+        # Choose the strategy once, on the initial atlas.
+        self.separate = None if atlas else False
         self.order_phase = True
         self._trend = (None, 0, 0)  # (order, charts selected, stages in a row)
         self._trend_at = None       # the number of divisors when the trend was last read
@@ -802,14 +804,28 @@ class _Order(_Canonical):
     def _order_locus(self, chart, bad, dimension, deadline):
         key = ("order", id(chart))
         if key not in self._loci:
+            # A retained chart keeps the same equations, fibre and region.
+            # Its working set only shrinks. The former maximum is still
+            # attained if a certified component meets the new working set
+            # outside the deleted centres. _owned_parts filters the rest.
+            whole = ("whole_order", id(chart.variables), id(chart.components), id(chart.ambient),
+                     id(chart.fibre), id(chart.region))
+            if self.separate and chart.removed and whole in self._loci:
+                _, previous = self._loci[whole]
+                if any(_present(chart.variables, (*part, *working, *chart.fibre, *chart.region), chart.removed)
+                       for part in previous[2].components for working in bad):
+                    self._loci[key] = chart, previous
+                    return previous
             exceptional = [(label, ideal) for label, _, _, ideal in chart.components if not _is_strict(label)]
             item = maximum(chart.variables, chart.ambient, dimension, _hypersurface(chart), exceptional, list(bad),
                            self.records, self.births, deadline, away=chart.removed, order_only=True)
             self._loci[key] = chart, item
+            if not chart.removed and item and getattr(item[2], "components", None):
+                self._loci[whole] = chart, item
         return self._loci[key][1]
 
     @staticmethod
-    def _owned_parts(current, loci, deadline=None, own=None):
+    def _owned_parts(current, loci, deadline=None, own=None, *, separate=False):
         """The reduced components of the loci that meet an owned point over
         the fibre, of the largest dimension among all charts. Components far
         from the fibre play no part, and a chart that does not own a
@@ -836,6 +852,24 @@ class _Order(_Canonical):
             return centres
         # The native comparison of invariant rows selects the largest dimension.
         top = sizes[maximum_indices([((Fraction(size),), ()) for size in sizes])[0]]
+        if separate:
+            parts = [(i, part) for i, group in kept.items() for size, part in group if size == top]
+
+            def query(task):
+                i, part = parts[task["i"]]
+                chart = current[i]
+                if task["query"] == "fibre_dimension":
+                    return _dimension(chart.variables, (*part, *chart.fibre))
+                return _present(chart.variables, (*parts[0][1], *part, *chart.fibre, *chart.region), chart.removed)
+
+            chosen = centre_search("separate_part", query, dimension=top, charts=[i for i, _ in parts])
+            if chosen:
+                i, part = parts[chosen[0]]
+                chart = current[i]
+                centres[i] = (part if len(chosen) == 1 else
+                              _radical_points(chart.variables, (*part, *parts[chosen[1]][1], *chart.fibre,
+                                                               *chart.region)))
+                return centres
         for i, parts in kept.items():
             chart = current[i]
             for size, part in parts:
@@ -918,8 +952,39 @@ class _Order(_Canonical):
                 break
         raise GiveUp("The singular locus of the maximal order locus did not become smooth.")
 
+    def _on_surface(self, current, failures, surfaces, deadline=None):
+        if self.separate and all(surface is not None or not over
+                                 for surface, (over, _) in zip(surfaces, failures)):
+            from .kernel import exprs
+            charts = []
+            for chart, (over, _), surface in zip(current, failures, surfaces):
+                if not over or surface is None:
+                    charts.append(None)
+                    continue
+                variables = chart.variables
+                charts.append(dict(width=len(variables), ambient=centre_rows(variables, chart.ambient),
+                                   strict=centre_rows(variables, surface), failures=list(over),
+                                   divisors={label: centre_rows(variables, ideal)
+                                             for label, _, _, ideal in chart.components if not _is_strict(label)}))
+            centres = level_weights("boundary_pair", (), charts=charts)
+            if centres is not None:
+                return [None if rows is None else exprs(chart.variables, rows)
+                        for chart, rows in zip(current, centres, strict=True)], {"rule": "shared boundary curve"}
+        return super()._on_surface(current, failures, surfaces, deadline)
+
     def choose(self, current, failures, dimension, deadline):
         if self.order_phase:
+            if self.separate:
+                # When a curve of singular points lies in the fibre, its
+                # Jacobian rank failure is already available. Use the full
+                # fibre on sibling charts that own only a point of the curve.
+                singular = {i: over["strict",] for i, (over, _) in enumerate(failures) if ("strict",) in over}
+                sizes = [_dimension(current[i].variables, ideal) for i, ideal in singular.items()]
+                if level_weights("singular_fibre_curve", (), dimensions=sizes):
+                    loci = {i: _failures(current[i], dimension)[0]["strict",] for i in singular}
+                    whole = self._owned_parts(current, loci, deadline)
+                    centres, _ = self._smooth_centres(current, whole, deadline)
+                    return centres, {"rule": "singular curve on the fibre"}
             found = [None] * len(current)
             for i, (over, _) in enumerate(failures):
                 if over:
@@ -939,7 +1004,12 @@ class _Order(_Canonical):
                     raise GiveUp("The maximal order rule selects more charts at the same order at every stage.")
                 # The radicals and prime parts of these loci stop at the rule's deadline too.
                 own = {}
-                whole = self._owned_parts(current, {i: found[i][2] for i in selected}, deadline, own)
+                loci = {i: found[i][2] for i in selected}
+                if self.separate is None:
+                    self.separate = level_weights("separate_curves", (), dimension=dimension, loci=[
+                        dict(generators=len(locus), parts=len(getattr(locus, "components", None) or ()))
+                        for locus in loci.values()])
+                whole = self._owned_parts(current, loci, deadline, own, separate=self.separate)
                 centres, used_boundary = self._smooth_centres(current, whole, deadline)
                 detail = {"invariant": [str(entry) for entry in value], "value": value,
                           "rule": "maximal order with boundary" if used_boundary else "maximal order"}
@@ -1278,7 +1348,7 @@ def _checked_charts(current, dimension, known=None, *, presence=True, crossings=
     if sent:
         if not _native_charts(current[i] for i in sent):
             return _checked_stepwise(current, dimension, known, presence, crossings)
-        found = _native_stage("failures", dimension=dimension, packed_present=_packed_present(),
+        found = _native_stage("failures", dimension=dimension, packed_present=_packed_present(), owned_only=own,
                               charts=[_chart_fields(current[i], coordinates=False, check=check[i], crossings=asked[i],
                                                     own=own) for i in sent])
         if found is None:
@@ -1529,9 +1599,9 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     caller with no deadline of its own, or one that must not end early.
     `interlude` is then called once, when every rule has had a turn and none
     has answered: another method of the caller can use the time before the
-    turns double. Those turns last INTERLUDE_TURN_SECONDS at most, so that
-    the other method does not wait for a share of a long budget, and the
-    turns of `rounds` seconds start after it. If it returns True the rules
+    turns double. The first round shares one turn across the rules, with
+    INTERLUDE_TURN_SECONDS at most per rule. The turns of `rounds` seconds
+    start after it. If it returns True the rules
     stop with GiveUp, and the answer is the caller's.
 
     `charts` gives the charts to start from, in place of the single chart
@@ -1551,7 +1621,7 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
             from .repeated_tangent import RepeatedTangent
             return RepeatedTangent()
         if name == "order":
-            return _Order(components)
+            return _Order(components, atlas=charts is not None)
         return _Direct() if name == "direct" else _Canonical(components)
 
     def start():
@@ -1560,8 +1630,8 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     if rounds is not None:
         waiting = [(name, made(name), start()) for name in rules]
         reasons = []
-        prelude = interlude is not None and rounds > INTERLUDE_TURN_SECONDS
-        turn = INTERLUDE_TURN_SECONDS if prelude else rounds
+        turn = min(INTERLUDE_TURN_SECONDS, rounds / len(rules)) if interlude and rules else rounds
+        prelude = turn < rounds
         while waiting:
             for item in list(waiting):
                 name, rule, state = item
@@ -1627,8 +1697,7 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
 
 # The share of the remaining time that a rule keeps when another rule follows.
 RULE_SHARES = {"complete": 0.6, "order": 0.5}
-# The seconds at most of a turn before the interlude of rules that take turns:
-# the first turn of the default quick budget.
+# Per-rule cap on the shared opening turn before trying the Newton atlas.
 INTERLUDE_TURN_SECONDS = 5
 
 
@@ -1782,7 +1851,7 @@ def _chart_cell_counts(chart, dimension, labels):
         yield subset, counts_here
 
 
-def cells(charts, dimension, *, rational_counts=None):
+def cells(charts, dimension, *, rational_counts=None, curve_orbits=False):
     """The sets of exceptional divisors with a common point over the fibre,
     with the number of geometric components of their intersection:
     {set of labels: number, or None when it is not determined here}.
@@ -1811,7 +1880,7 @@ def cells(charts, dimension, *, rational_counts=None):
             size = len(subset)
             key = frozenset(labels[j][0] for j in subset)
             here = integer_from_decimal(counts_here["here"]) if counts_here["here"] is not None else None
-            if rational_counts is not None and size == 1:
+            if rational_counts is not None and (size == 1 or (curve_orbits and size == 2)):
                 count = integer_from_decimal(counts_here["rational"]) if counts_here["rational"] is not None else None
                 if count is None:
                     rational_counts[key] = None

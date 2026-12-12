@@ -19,6 +19,7 @@ present in each chart of a blowup are those of the step-by-step route, and
 the failures of normal crossings over a fibre do not depend on the powers
 in which its equations are written (native/ideal.cpp).
 """
+from dataclasses import replace
 import time
 import unittest
 
@@ -80,6 +81,8 @@ CASES = (
     ("(y-x^2-x^3)^2+(z-x^4)^2", (0, 0, 0), [["y-x^2-x^3", "z-x^4"]]),  # a smooth curve germ found by lifting
     ("x^2-y^2*(y-1)^2*z", (0, 1, 0), [["x", "y-1"]]),                  # a point off the origin
     ("x^2+y^2+z^2", (0, 0, 0), [["x", "y", "z"]]),                     # an isolated point
+    ("(x+y*z)^2+y^4+z^4", (0, 0, 0), [["x", "y", "z"]]),               # rank-one isolated double point
+    ("(x+y*z)^2+(y^2-z^3)^2", (0, 0, 0), [["x+y*z", "y^2-z^3"]]),      # a cuspidal singular locus
 )
 
 
@@ -105,6 +108,28 @@ CHART_POINTS = (
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class LocusNearTheWorkingSet(unittest.TestCase):
+    def test_retained_chart_reuses_only_an_attained_maximum(self):
+        x, y, z = SYMBOLS
+        f = (x+y*z)**2 - (y**2-z**2)**2
+        double, smooth = (x, y, z), (x-1, y-1, z)
+        chart = lb.Chart(SYMBOLS, (), (("strict", 1, 1, (f,)),), (z,), (), (), ())
+        rule = lb._Order(chart.components, atlas=True)
+        first = rule._order_locus(chart, [double, smooth], 3, None)
+        self.assertEqual(first[0], (2,))
+        rule.separate = True
+        kept = replace(chart, removed=(smooth,))
+        self.assertIs(rule._order_locus(kept, [double, smooth], 3, None), first)
+        lost = replace(chart, removed=(double,))
+        self.assertEqual(rule._order_locus(lost, [double, smooth], 3, None)[0], (1,))
+
+    def test_projected_double_curve_keeps_both_branches_and_discards_distant_components(self):
+        f = f"((x+y*z)^2+(y^2-z^2)^2)*{FAR_LINE}"
+        value, _, near = order_locus(centres.maximum, f, (0, 0, 0))
+        self.assertEqual(value, (2,))
+        expected = [ideal(["x-z^2", "y+z"]), ideal(["x+z^2", "y-z"])]
+        self.assertCountEqual([basis_of(p) for p in near.components], [basis_of(p) for p in expected])
+        self.assertEqual(basis_of(near), basis_of(centres._intersection(SYMBOLS, *expected)))
+
     def test_components_through_the_working_set_agree_with_the_whole_chart(self):
         for equation, point, components in CASES:
             with self.subTest(equation=equation):

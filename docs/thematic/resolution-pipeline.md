@@ -357,7 +357,7 @@ has time to certify what it finds.
 | Point repairs of the Newton method, over all its coordinate choices | 20% | 4 s |
 | The five centres of the repeated-tangent rule (four to eight variables) | 25% | 5 s |
 | First turn of each smooth-centre rule; the turns double | 25% | 5 s |
-| For a surface, each turn before the blowups over the Newton atlas | 25%, at most 5 seconds | 5 s |
+| For a surface, opening round before the blowups over the Newton atlas | 25% shared across the rules, at most 5 seconds per rule | 5 s in total |
 | Blowups over the Newton atlas of a surface, once, after those turns | as long as the second round of the rules, cut by the budget | what is left |
 | Kept for the smooth-centre rules when the verification of an unverified first proposal has not finished | 45% | from 11 s on |
 | Optional search for nearby strata, after the zeta functions | 15% | 3 s |
@@ -402,16 +402,16 @@ For a surface the rules pause once between their turns. When each rule has
 had a turn and none has answered, the same rules run over the atlas of a
 regular Newton modification of the germ
 ([When the Newton method does not apply](#when-the-newton-method-does-not-apply)).
-The turns before that pause last 5 seconds at most, also with a longer
-budget, and the turns of 25% of the budget start after it. The blowups over
+The rules share one opening turn equally, with a cap of 5 seconds per rule.
+In a 20-second search the three rules each get about 1.67 seconds before
+the pause. Each gets a full turn of 25% of the budget after it. The blowups over
 the atlas may take as long as the second round of the rules would, which
 for three rules is more than the budget, so the budget of the request is
 what bounds them. Their record is a proposal of the Newton method. The search
 verifies it by replaying the blowups from the saved atlas, and if the
 verifier rejects it, the rules started at the origin run again without the
-pause. On the surface of degree 18 above, the blowups and their replay
-take about 15 seconds together. It resolves with `--seconds 60` in about 29
-seconds, and the default budget of 20 seconds ends first.
+pause. For timings and the checks on curves meeting the exceptional fibre,
+see the [resolution performance log](../developer/perf-log-resolve.md#singular-curves-at-a-double-point).
 [Atlas step](../../engine/origin_backend.py) · [Turns](../../engine/local_blowups.py)
 
 The same holds for the outputs. A resolved record whose dual complex is

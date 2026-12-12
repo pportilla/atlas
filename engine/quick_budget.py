@@ -39,9 +39,9 @@ NEARBY_SHARE = 0.15
 # Seconds kept at the end of the budget for writing the answer. An optional
 # search never runs into them.
 FINAL_SECONDS = 1.5
-# The share of a turn of each smooth-centre rule before the turns double. The
-# turns that come before the blowups over a Newton atlas are no longer than
-# local_blowups.INTERLUDE_TURN_SECONDS, and the turns of this share follow.
+# The share of a turn of each smooth-centre rule before the turns double.
+# Before trying the Newton atlas the rules share one opening turn, capped
+# at local_blowups.INTERLUDE_TURN_SECONDS per rule.
 TURN_SHARE = 0.25
 
 # The total that the limits of a bounded attempt were sized for. Such an

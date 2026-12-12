@@ -7,6 +7,7 @@
 #include "sparse_flint.hpp"
 #include <algorithm>
 #include <iterator>
+#include <numeric>
 #include <set>
 
 namespace {
@@ -283,12 +284,56 @@ Value branch_euler(const Value& request) {
     return result;
 }
 
+// For isolated defects on the open orbit of a divisor, prefer a chart of
+// low multidegree for the Jacobian calculations. Leave lower-dimensional
+// orbits in the induced order of the surrounding divisors. Keep the
+// charts of curve orbits in place, and never move a point past an earlier
+// choice. Only the order of the maximal cones changes.
+Value repair_order(const Value& request) {
+    std::vector<mpz_class> degree;
+    for (const auto& values : request["values"]) {
+        mpz_class highest = 0;
+        for (const auto& value : values) highest = std::max(highest, mpz_class(value.asString(), 10));
+        degree.push_back(highest);
+    }
+    std::vector<Indices> cones;
+    std::vector<mpz_class> cost;
+    for (const auto& row : request["cones"]) {
+        const auto& cone = cones.emplace_back(indices(row));
+        mpz_class sum = 0;
+        for (auto ray : cone) sum += degree.at(ray);
+        cost.push_back(sum);
+    }
+    Indices order(cones.size());
+    std::iota(order.begin(), order.end(), 0);
+    size_t fixed = 0;
+    for (const auto& chart : request["curves"])
+        fixed = std::max(fixed, size_t(chart.asUInt()) + 1);
+    for (const auto& orbit : request["points"]) {
+        if (orbit["rays"].size() != 1) continue;
+        const auto ray = orbit["rays"][0].asUInt();
+        auto covers = [&](unsigned i) {
+            const auto& cone = cones.at(i);
+            return std::find(cone.begin(), cone.end(), ray) != cone.end();
+        };
+        auto owner = std::find_if(order.begin(), order.end(), covers);
+        if (owner == order.end() || size_t(owner - order.begin()) < fixed) continue;
+        auto best = owner;
+        for (auto it = owner + 1; it != order.end(); ++it)
+            if (cost[*it] < cost[*best] && covers(*it)) best = it;
+        std::rotate(owner, best, best + 1);
+        fixed = size_t(owner - order.begin()) + 1;
+    }
+    return list(order);
+}
+
 Value repair(const Value& request) {
     const auto name=request["operation"].asString();
     if (name=="singular_orbit") return singular_orbit(request);
     if (name=="branch_euler") return branch_euler(request);
     if (name=="orbit_faces") return orbit_faces(request);
     if (name=="orbit_plan") return orbit_plan(request);
+    if (name=="repair_order") return repair_order(request);
     if (name=="rur_graph") return rur_graph(request);
     if (name=="supported_rows") return supported_rows(request);
     if (name=="orders_supported") {

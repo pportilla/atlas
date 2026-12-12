@@ -275,6 +275,20 @@ struct Search : atlas::GeometryQuery {
         return compatible?result:V();
     }
 
+    // A branch crossing the fibre at finitely many points can be treated
+    // on its own chart, retaining the complement. Keep curves in the fibre
+    // together across charts. At a meeting of two branches take their
+    // common points first. Chart queries use the current open conditions.
+    V separate_part(const V& r) const {
+        const auto& charts = r["charts"];
+        if (r["dimension"].asInt() != 1 || charts.empty()) return {};
+        for (unsigned i = 0; i < charts.size(); ++i)
+            if (indexed("fibre_dimension", i).asInt() != 0) return {};
+        for (unsigned i = 1; i < charts.size(); ++i)
+            if (charts[i] == charts[0] && indexed("meet", i).asBool()) return row({0, i});
+        return row({0});
+    }
+
     V incidence_count(const V& r) const {
         const int codim=r["count"].asInt(),dim=r["dimension"].asInt()-codim;
         V result;result["here"]=V();result["rational"]=V();
@@ -302,6 +316,7 @@ struct Search : atlas::GeometryQuery {
         const auto op=r["operation"].asString();
         if (op=="frame_cover") return frame_cover(r);
         if (op=="grouped_loci") return grouped_loci(r);
+        if (op=="separate_part") return separate_part(r);
         if (op=="incidence_count") return incidence_count(r);
         if (op=="linear_blowup") return linear_blowup(r);
         if (op=="strata") return strata(r);

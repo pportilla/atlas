@@ -36,6 +36,7 @@ def counted_boundary(counts, orbits, dimension, intrinsic, marked, *, charts=())
     from .chart_gluing_kernel import chart_input
     return incidence("boundary", labels=labels, counts=_intersections(counts), dimension=dimension,
                      intrinsic=intrinsic, marked=marked, charts=[chart_input(c) for c in charts],
+                     curve_orbits=[sorted(k) for k, v in orbits.items() if len(k) == 2 and v == 1],
                      orbits={next(iter(k)): v == 1 for k,v in orbits.items() if len(k) == 1})
 
 

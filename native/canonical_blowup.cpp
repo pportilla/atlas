@@ -1521,7 +1521,17 @@ V failures(const V& request) {
     const long dimension = request["dimension"].asInt64();
     V answers(Json::arrayValue);
     std::vector<Chart> charts;
-    for (const auto& data : request["charts"]) charts.push_back(read_chart(data));
+    for (const auto& data : request["charts"]) {
+        auto& chart = charts.emplace_back(read_chart(data));
+        // For an owned-locus query the Jacobian minors are needed only on
+        // the closed part F intersect region. Reduce the derivatives there
+        // before forming the minors. Holes are still tested on the open
+        // complement below. Full-fibre queries keep the two ideals apart.
+        if (request["owned_only"].asBool() && data["own"].asBool()) {
+            chart.fibre = joined(chart.fibre, chart.region);
+            chart.region.clear();
+        }
+    }
     // Every chart first: is any of its own part over the fibre left?
     std::vector<bool> here;
     for (Json::ArrayIndex i = 0; i < charts.size(); ++i) {

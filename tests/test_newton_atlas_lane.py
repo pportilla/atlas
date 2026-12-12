@@ -49,6 +49,18 @@ DEGREE_18 = (
     " - 6*Y^3*Z^5 + Z^6")
 
 
+# Two branches of the singular locus share a rank-one double point on
+# the first chart. Four more curves cross a second exceptional divisor.
+DOUBLE_CURVES = (
+    "X^8 - 12*X^7*Y^2 + 54*X^6*Y^4 - 2*X^6*Y^3 - 18*X^6*Y*Z - 112*X^5*Y^6 + 12*X^5*Y^5 + 96*X^5*Y^3*Z -"
+    " 2*X^4*Y^9 + 105*X^4*Y^8 - 18*X^4*Y^7 - 30*X^4*Y^6*Z + X^4*Y^6 - 162*X^4*Y^5*Z - 18*X^4*Y^4*Z -"
+    " 30*X^4*Y^3*Z^2 + 57*X^4*Y^2*Z^2 - 2*X^4*Z^3 + 12*X^3*Y^11 - 36*X^3*Y^10 + 4*X^3*Y^9 + 108*X^3*Y^8*Z"
+    " + 72*X^3*Y^7*Z + 12*X^3*Y^6*Z - 60*X^3*Y^5*Z^2 - 36*X^3*Y^4*Z^2 - 60*X^3*Y^2*Z^3 - 18*X^2*Y^13 +"
+    " 6*X^2*Y^12 - 72*X^2*Y^10*Z + 18*X^2*Y^9*Z + 180*X^2*Y^7*Z^2 + 42*X^2*Y^6*Z^2 - 72*X^2*Y^4*Z^3 -"
+    " 2*X^2*Y^3*Z^3 - 18*X^2*Y*Z^4 + 4*X*Y^15 - 24*X*Y^9*Z^2 + 32*X*Y^6*Z^3 - 12*X*Y^3*Z^4 + Y^18 -"
+    " 6*Y^15*Z + 15*Y^12*Z^2 - 20*Y^9*Z^3 + 15*Y^6*Z^4 - 6*Y^3*Z^5 + Z^6")
+
+
 def shape(complex_):
     dimensions = Counter(cell["dimension"] for cell in complex_["cells"])
     return complex_["status"], len(complex_["vertices"]), dimensions[1], dimensions[2]
@@ -205,8 +217,8 @@ class TurnsWithAnInterlude(unittest.TestCase):
     def test_the_turns_before_the_interlude_are_short_and_the_full_turns_follow(self):
         short = lb.INTERLUDE_TURN_SECONDS
         self.assertEqual(self.turns(40, True), ([short, short, 40, 40, 80, 80], [2]))
-        # A turn that is already shorter, and rules without an interlude, are as before.
-        self.assertEqual(self.turns(3, True), ([3, 3, 6, 6, 12, 12], [2]))
+        # A short opening turn is shared. The regular turns then resume at full length.
+        self.assertEqual(self.turns(3, True), ([1.5, 1.5, 3, 3, 6, 6], [2]))
         self.assertEqual(self.turns(40, False), ([40, 40, 80, 80, 160, 160], []))
 
 
@@ -334,6 +346,17 @@ class NewtonLaneOfTheRace(unittest.TestCase):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class DegreeEighteen(unittest.TestCase):
+    def test_singular_double_curves_and_conjugate_incidences(self):
+        record = over_the_atlas(DOUBLE_CURVES)
+        # Reconstruct the centres from the serialized fan, verify the cover,
+        # and check the Jacobian on the owned part of every final chart.
+        saved = json.loads(json.dumps(record))
+        charts, output = proposal_chart_outputs(saved, parse(DOUBLE_CURVES, V), integrals=False)
+        self.assertEqual(len(charts), 63)
+        self.assertEqual(shape(output["dual_complex"]), ("complete", 23, 41, 19))
+        centres = [c for step in saved["steps"] for c in step.get("centers", ())]
+        self.assertEqual(Counter(c["dimension"] for c in centres), {1: 14, 0: 1})
+
     def test_resolved_through_the_public_entry_point(self):
         # The command line stops a quick request at its budget, which is twenty
         # seconds by default. The blowups over the atlas and their replay take

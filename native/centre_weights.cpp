@@ -247,6 +247,20 @@ Json::Value few_generators(const Json::Value& request) {
         for (size_t j=0; j<candidates.size(); ++j) if (j!=i && keep[j]) others.push_back(candidates[j]);
         if (others.size()>ambient.size() && member_lex(candidates[i],reduced(others,n,true))) keep[i]=false;
     }
+    // Greedy deletion can stop at an irredundant triple even when
+    // another two rows generate the whole curve ideal. A generating pair
+    // needs just one graph equation and two charts on the blowup.
+    if (n == 3 && ambient.empty() && candidates.size() <= 8 && std::count(keep.begin(), keep.end(), true) > 2) {
+        for (Json::ArrayIndex j = 1; j < candidates.size(); ++j)
+            for (Json::ArrayIndex i = j; i-- > 0;) {
+                if (keep[i] && keep[j]) continue;
+                if (reduced({candidates[i], candidates[j]}, n, false) != candidates) continue;
+                Json::Value pair(Json::arrayValue);
+                pair.append(i);
+                pair.append(j);
+                return pair;
+            }
+    }
     Json::Value out(Json::arrayValue);
     for (Json::ArrayIndex i=0; i<keep.size(); ++i) if (keep[i]) out.append(i);
     return out;
@@ -333,9 +347,76 @@ Json::Value strict_surface(const Json::Value& request) {
     return selected;
 }
 
+// A pair of exceptional divisors in a normal crossings boundary cuts a
+// smooth curve. If it lies on the smooth strict surface, the three cannot
+// meet transversely there. Take the same pair on every affected chart.
+// Checking containment in the chart ideal also works on polynomial graphs.
+Json::Value boundary_pair(const Json::Value& charts) {
+    using Pair = std::pair<std::string, std::string>;
+    std::map<Pair, std::vector<unsigned>> candidates;
+    for (unsigned i = 0; i < charts.size(); ++i) {
+        for (const auto& group : charts[i]["failures"]) {
+            auto labels = names(group);
+            if (labels.size() != 3) continue;
+            const auto strict = std::find(labels.begin(), labels.end(), "strict");
+            if (strict == labels.end()) continue;
+            labels.erase(strict);
+            candidates[std::minmax(labels[0], labels[1])].push_back(i);
+        }
+    }
+    for (const auto& [pair, indices] : candidates) {
+        Json::Value centres(Json::arrayValue);
+        centres.resize(charts.size());
+        bool valid = true;
+        for (unsigned i : indices) {
+            const auto& chart = charts[i];
+            const auto n = chart["width"].asUInt();
+            const auto& divisors = chart["divisors"];
+            auto locus = equations(chart["ambient"], n);
+            // Put a coordinate equation first when possible. This makes
+            // the first projective pivot cheap on a graph chart.
+            auto [first, second] = pair;
+            auto degree = [&](const std::string& label) {
+                mpz_class maximum = 0;
+                for (const auto& g : equations(divisors[label], n))
+                    maximum = std::max(maximum, atlas::local::max_total_degree(g));
+                return maximum;
+            };
+            if (degree(second) < degree(first)) std::swap(first, second);
+            for (const auto& label : {first, second}) {
+                for (const auto& row : divisors[label]) {
+                    centres[i].append(row);
+                    locus.push_back(atlas::local::decode_row(row.asString(), n));
+                }
+            }
+            if (!subset(equations(chart["strict"], n), reduced(locus, n, true))) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid) return centres;
+    }
+    return {};
+}
+
 Json::Value level_weights(const Json::Value& request) {
     const auto op = request["operation"].asString();
     const auto weights = read_row(request["weights"]);
+    if (op == "boundary_pair") return boundary_pair(request["charts"]);
+    if (op == "separate_curves") {
+        // Avoid forming all the Jacobian minors of a large reducible
+        // curve. The graph stage also prefers separate parts at four
+        // generators (codimension two plus two).
+        if (request["dimension"].asInt() != 3) return false;
+        for (const auto& locus : request["loci"])
+            if (locus["parts"].asUInt() > 1 && locus["generators"].asUInt() >= 4) return true;
+        return false;
+    }
+    if (op == "singular_fibre_curve") {
+        for (const auto& dimension : request["dimensions"])
+            if (dimension.asInt() == 1) return true;
+        return false;
+    }
     if (op == "smooth_strict") {
         // The single strict divisor represents the entire reduced hypersurface,
         // including intersections of branches. Other rank defects concern the boundary.

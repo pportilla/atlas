@@ -45,6 +45,20 @@ def _outcome(function, *args):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class NativeCanonicalStageTests(unittest.TestCase):
+    def test_owned_checks_leave_singularities_of_the_closure_to_their_chart(self):
+        x, y, z = variables = np.symbols("x y z")
+        equation = (x*y,)
+        proof = lb.smooth_locus(variables, equation, 2)
+        for region, owns in (((x-1,), False), ((x,), True)):
+            chart = lb.Chart(variables, (), (("strict", 1, 1, equation),), (z,), region, (), ())
+            self.assertIn(("strict",), lb._failures(chart, 3)[0])
+            self.assertEqual(bool(lb._own_failures(chart, 3, {})[0]), owns)
+            usable = lb._near_fibre(chart, proof)
+            if owns:
+                self.assertIsNone(usable)
+            else:
+                self.assertIn(tuple(proof["bad_ideal"]), usable.removed)
+
     def test_resolutions_agree_with_the_step_by_step_route(self):
         for text in CASES:
             with self.subTest(equation=text):

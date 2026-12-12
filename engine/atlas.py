@@ -638,7 +638,7 @@ def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=Fals
         if first_pair is not None:
             return first_pair
     orbits = {}
-    counts = cells(charts, dimension, rational_counts=orbits)
+    counts = cells(charts, dimension, rational_counts=orbits, curve_orbits=True)
     # The certificate of the intersections that leave the fibre rests on the
     # crossings verified on the points that the charts own and on those
     # points covering the fibre: it holds for the cover of the canonical

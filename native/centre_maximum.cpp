@@ -3075,15 +3075,84 @@ std::optional<Ideal> smooth_germ(const Variables& variables, const Ideal& gens) 
     return std::nullopt;
 }
 
+// At a singular point of f, each coordinate projection is a zero of
+// Res_i(f, d_i f). This remains true when the leading coefficient vanishes.
+// Split by two such products *before* taking radicals. Only factors through
+// the point matter. For every pair keep the original jets: the projections
+// are necessary conditions, never a substitute for checking the locus.
+std::optional<std::vector<Ideal>> projected_germ(const Variables& variables, const Ideal& gens,
+                                                 const Expr& f, const std::vector<Q>& point) {
+    if (variables.size() != 3 || f.terms().size() > 128) return std::nullopt;
+    // Keep this optional elimination small. In particular do not turn a
+    // sparse polynomial with a wide exponent into a dense resultant.
+    for (const auto& [e, c] : f.terms())
+        for (const auto& d : e)
+            if (d > 12) return std::nullopt;
+    // The equations pulled back from a frame can include units and graph
+    // equations. Use the elimination only for an actual Jacobian ideal.
+    for (const auto& jet : jets_below(variables, f, 2))
+        if (!contains(gens, jet)) return std::nullopt;
+    MeasuredCall measure("projected_germ");
+    std::vector<std::pair<Coord, Expr>> values;
+    for (size_t i = 0; i < variables.size(); ++i)
+        values.emplace_back(variables[i], constant(point[i]));
+    auto through = [&](const Expr& g) { return substitute(g, values).zero(); };
+    if (!std::all_of(gens.begin(), gens.end(), through)) return std::nullopt;
+    auto factors = [&](size_t i) {
+        Ideal out;
+        const Expr derivative = partial(f, variables[i]);
+        if (derivative.number()) return out;
+        check_time();
+        const auto result = measured_affine({"resultant", header(variables), std::to_string(i),
+                                             text(variables, f), text(variables, derivative)});
+        const auto disc = decode(variables, result.at(0));
+        if (disc.number() || disc.terms().size() > 2048) return out;
+        const auto rows = measured_affine({"factor", header(variables), text(variables, disc)});
+        for (size_t k = 2; k < rows.size(); k += 2) {
+            Expr g = decode(variables, rows[k]);
+            if (through(g)) out.push_back(std::move(g));
+        }
+        return out;
+    };
+    // Eliminate the two nonzero coordinates first on a coordinate plane.
+    std::vector<size_t> axes{0, 1, 2};
+    std::stable_partition(axes.begin(), axes.end(), [&](size_t i) { return point[i] != 0; });
+    const Ideal left = factors(axes[0]), right = factors(axes[1]);
+    if (left.empty() || right.empty() || left.size() * right.size() > 32) return std::nullopt;
+    std::vector<Ideal> curves;
+    auto dim = [&](const Ideal& ideal) {
+        return std::stoi(measured_ideal("dimension 3", rows(variables, ideal)).at(0));
+    };
+    for (const auto& a : left) for (const auto& b : right) {
+        check_time();
+        const Ideal piece = ideal_basis(variables, joined(gens, {a, b}));
+        const int dimension = dim(piece);
+        if (!dimension) continue;
+        if (dimension != 1) return std::nullopt;
+        for (const auto& prime : minimal_primes(variables, piece))
+            if (std::all_of(prime.begin(), prime.end(), through) && dim(prime) == 1)
+                curves.push_back(prime);
+    }
+    // A point component is minimal precisely when no curve passes through it.
+    if (curves.empty()) {
+        Ideal origin;
+        for (size_t i = 0; i < variables.size(); ++i)
+            origin.push_back(symbol(variables[i]) - constant(point[i]));
+        curves.push_back(std::move(origin));
+    }
+    return distinct_bases(variables, curves);
+}
+
 // The reduced basis of an ideal with the components through the set
 // `working` of V(gens), the locus where the hypersurface `strict` has order
 // at least `order`. It lies inside V(gens) and no further component meets
 // the set. First on the whole set (`confined_locus`). Otherwise, when the
 // part of the set on the locus is a finite set of rational points, point by
 // point with the point moved to the origin: `confined_locus` there, or the
-// curve germ of `smooth_germ`. Nothing when a point is left undecided.
+// curve germ of `smooth_germ`, then the projected Jacobian components.
+// Nothing when a point is left undecided.
 // `primes` receives the prime ideals whose intersection is the answer when
-// every point gave a curve germ, each of which is prime by its certificate.
+// every point gave certified prime components.
 std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, const Ideal& strict, unsigned order,
                                 const std::vector<Ideal>& working, std::vector<Ideal>* primes = nullptr) {
     MeasuredCall measure("locus_near");
@@ -3125,6 +3194,12 @@ std::optional<Ideal> locus_near(const Variables& variables, const Ideal& gens, c
         if (!near) {
             MeasuredCall germ("near_germ");
             near = smooth_germ(variables, distinct(moved));
+        }
+        if (!near && order == 2 && strict.size() == 1) {
+            if (auto split = projected_germ(variables, gens, strict.front(), point)) {
+                parts.insert(parts.end(), split->begin(), split->end());
+                continue;
+            }
         }
         if (!near) return std::nullopt;
         Ideal back;

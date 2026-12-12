@@ -55,6 +55,24 @@ def cells(found):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class ComponentsFromTheTrace(unittest.TestCase):
+    def test_conjugate_curves_attach_bijectively_along_a_tree(self):
+        counts = {frozenset(key): n for key, n in {
+            "A": 1, "B": 1, "C": 1, "D": 1, "AB": 2, "AC": 2, "BC": 1, "AD": 2,
+            "CD": 1, "ABC": 2, "ACD": 2}.items()}
+        orbits = {frozenset(key): 1 for key in ("AB", "AC", "AD")}
+        found = counted_boundary(counts, orbits, 3, False, False)
+        self.assertIsNone(found["reason"])
+        faces = {c["id"]: c["faces"] for c in found["edges"]}
+        for i in (1, 2):
+            self.assertEqual(faces[f"CA-B-C.{i}"], ["CB-C.1", f"CA-C.{i}", f"CA-B.{i}"])
+            self.assertEqual(faces[f"CA-C-D.{i}"], ["CC-D.1", f"CA-D.{i}", f"CA-C.{i}"])
+        # Without transitivity or a bijection the counts do not give the attachment.
+        self.assertTrue(counted_boundary(counts, {}, 3, False, False)["reason"])
+        self.assertTrue(counted_boundary({**counts, frozenset("ABC"): 4}, orbits, 3, False, False)["reason"])
+        # A cycle could identify the two sheets with a permutation.
+        counts.update({frozenset("BD"): 1, frozenset("ABD"): 2})
+        self.assertTrue(counted_boundary(counts, orbits, 3, False, False)["reason"])
+
     def test_pieces_of_one_cut_that_meet_no_other_are_components(self):
         # H is the two planes x = 0 and x = 1, and the fibre the plane V: z = 0.
         found = boundary({("V",): 1, ("H",): None, ("H", "V"): 2},
