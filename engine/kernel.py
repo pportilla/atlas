@@ -473,11 +473,11 @@ def strata(variables, base, ideals, removed=()):
 
 
 @_optional
-def plane_components(variables, equations, region, removed):
-    """Owned geometric and rational component counts of a coordinate plane curve."""
+def plane_components(variables, equations, region, removed, dimension=1):
+    """Owned geometric and rational component counts of a curve or cylinder."""
     _require(len(variables))
     sizes = [len(equations), len(region), *map(len, removed)]
-    rows = _ask("plane_components " + " ".join(map(str, (len(variables), *sizes))),
+    rows = _ask("section_components " + " ".join(map(str, (dimension, len(variables), *sizes))),
                 _lines(variables, (*equations, *region, *(g for z in removed for g in z))))
     if rows == ["unsupported"]:
         return None

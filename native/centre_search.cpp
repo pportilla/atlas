@@ -296,11 +296,9 @@ struct Search : atlas::GeometryQuery {
         if (dim==0) result["here"]=call("points");
         else if (r["flat"].asBool()) result["here"]=call("owned").asBool()?r["degree"]:V("0");
         else if (dim>0) {
-            if (dim==1) {
-                const auto plane=call("plane");
-                if (!plane.isNull()) {result["here"]=plane[0];result["rational"]=plane[1];return result;}
-            }
             V q;q["dimension"]=dim;
+            const auto plane=call("plane",q);
+            if (!plane.isNull()) {result["here"]=plane[0];result["rational"]=plane[1];return result;}
             const auto components=call("components",q);
             if (!components.isNull()) {
                 unsigned count=0;

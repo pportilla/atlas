@@ -30,6 +30,7 @@ from engine.incidence import counted_boundary
 from engine.native_library import _kernel
 from engine.origin_backend import resolve_origin
 from engine.polynomial import parse, parse_expression
+from engine.resolve import resolve
 
 NAMES = ("x", "y", "z")
 SYMBOLS = tuple(map(npoly.Symbol, NAMES))
@@ -55,6 +56,50 @@ def cells(found):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class ComponentsFromTheTrace(unittest.TestCase):
+    def test_a_filled_cycle_forces_the_three_pairings(self):
+        counts = {frozenset(key): 3 for key in ("A", "B", "C", "AB", "AC", "BC", "ABC")}
+        orbits = {frozenset(key): 1 for key in "ABC"}
+        # The triple intersection makes all three routes agree. Knowing
+        # transitivity on the divisors suffices to prove it on the pairs.
+        for ambient, intrinsic in ((4, True), (4, False), (7, True)):
+            found = counted_boundary(counts, orbits, ambient, intrinsic, False)
+            self.assertIsNone(found["reason"])
+            cells = {c["id"]: c for c in found["edges"]}
+            self.assertEqual(len(cells), 12)
+            for triangle in (c for c in cells.values() if c["dimension"] == 2):
+                a, b, c = triangle["vertices"]
+                self.assertEqual(a[1:], b[1:])
+                self.assertEqual(a[1:], c[1:])
+                self.assertEqual([cells[f]["vertices"] for f in triangle["faces"]],
+                                 [[b, c], [a, c], [a, b]])
+        # Without the fill a nontrivial permutation around the cycle is
+        # possible. A larger triple count also fails to prove a matching.
+        for value in (None, 0, 6):
+            trial = dict(counts)
+            if value is None:
+                del trial[frozenset("ABC")]
+            else:
+                trial[frozenset("ABC")] = value
+            self.assertTrue(counted_boundary(trial, orbits, 4, True, False)["reason"])
+        self.assertTrue(counted_boundary(counts, orbits, 4, True, True)["reason"])
+
+    def test_parallel_terminal_cells_require_one_transitive_split_face(self):
+        counts = {frozenset(k): n for k, n in {
+            "A": 1, "B": 1, "C": 1, "AB": 2, "AC": 1, "BC": 1, "ABC": 6}.items()}
+        ab = frozenset("AB")
+        proof = {ab: 1}
+        found = counted_boundary(counts, proof, 5, True, False)
+        self.assertIsNone(found["reason"])
+        self.assertEqual(Counter(c["faces"][2] for c in found["edges"] if c["dimension"] == 2),
+                         {"CA-B.1": 3, "CA-B.2": 3})
+        for change, orbits in (({}, {ab: 2}), ({frozenset("ABC"): 5}, proof),
+                               ({frozenset("AC"): 2}, {**proof, frozenset("AC"): 1})):
+            self.assertTrue(counted_boundary({**counts, **change}, orbits, 5, True, False)["reason"])
+        # A later intersection might distinguish parallel cells.
+        extra = {frozenset(k): 1 for k in ("D","AD","BD","CD","ACD","BCD")}
+        extra.update({frozenset(k): 6 for k in ("ABD","ABCD")})
+        self.assertTrue(counted_boundary({**counts, **extra}, proof, 5, True, False)["reason"])
+
     def test_intrinsic_curve_orbits_match_only_when_forced(self):
         counts = {frozenset(key): n for key, n in {
             "A": 3, "B": 3, "C": 3, "D": 1, "AB": 3, "BC": 3, "BD": 6}.items()}
@@ -175,6 +220,62 @@ GERMS = (
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class AgreementWithTheGluing(unittest.TestCase):
+    def test_conjugate_divisors_on_threefold_and_fourfold_resolutions(self):
+        for names in ("xyzw", "xyzwv"):
+            equation = "x^2-2*y^2+" + "+".join(f"{v}^6" for v in names[2:])
+            record = resolve(dict(polynomial=equation, variables=list(names), mode="intrinsic", search="quick"))
+            charts = from_json(record["atlas"], native=True)
+            # Compare the general chart computation with the independent
+            # Newton fan computation, including the pairing of the two arms.
+            with self.subTest(equation=equation), patch("engine.atlas_torus.torus_complex", return_value=None), \
+                    patch.object(atlas_gluing, "glued_complex", side_effect=AssertionError("gluing")):
+                found = atlas.boundary_complex(charts, len(names), True)
+                self.assertEqual(found["status"], "complete")
+                self.assertEqual(found, atlas.boundary_complex(charts[::-1], len(names), True))
+                edges = [c["vertices"] for c in found["cells"]]
+                self.assertCountEqual(edges, [c["vertices"] for c in record["dual_complex"]["cells"]])
+                self.assertCountEqual(edges, [["E1", "E2.1"], ["E1", "E2.2"],
+                                              ["E2.1", "E3.1"], ["E2.2", "E3.2"]])
+
+    @staticmethod
+    def restricted_chart(axes, equations, strict):
+        fibre = 1
+        components = []
+        for label, f in zip("ABCD", equations):
+            fibre *= f
+            components.append((label, 1, 1, (f,)))
+        components.append(("strict", 1, 1, (strict,)))
+        return lb.Chart(axes, (), tuple(components), (fibre,), (), tuple((v.name, v) for v in axes), ())
+
+    def test_higher_dimensional_orbits_agree_with_exact_chart_gluing(self):
+        axes = x, y, z, w, v = npoly.symbols("x y z w v")
+        for variables, divisors, strict in (
+                (axes[:4], (x*x-2, y, z), w),
+                (axes, (x*x-2, y, z, w), v),
+                # Only the triple intersection ABC splits. Its two curves
+                # must each receive one of the two top cells.
+                (axes, (x, y, z, w), v*v-2+x+y+z)):
+            chart = self.restricted_chart(variables, divisors, strict)
+            n = len(variables)
+            with self.subTest(n=n, strict=strict):
+                with patch.object(atlas_gluing, "glued_complex", side_effect=AssertionError("gluing")):
+                    found = atlas.boundary_complex([chart], n, True, canonical_cover=True)
+                exact = atlas_gluing.glued_complex([chart], n, True, canonical_cover=True,
+                                                   global_boundary_labels=True)
+                self.assertEqual(found["status"], "complete")
+                self.assertEqual(shape(found), shape(exact))
+                self.assertEqual(sum(c["dimension"] == n-2 for c in found["cells"]), 2)
+
+    def test_independent_conjugate_surfaces_reach_exact_gluing(self):
+        axes = x, y, z, w = npoly.symbols("x y z w")
+        chart = self.restricted_chart(axes, (x*x-2, y*y-2), w)
+        with patch.object(atlas_gluing, "glued_complex", wraps=atlas_gluing.glued_complex) as general:
+            found = atlas.boundary_complex([chart], 4, True, canonical_cover=True)
+            general.assert_called_once()
+        self.assertEqual(found["status"], "complete")
+        self.assertCountEqual([c["vertices"] for c in found["cells"]],
+                              [[f"A.{i}", f"B.{j}"] for i in (1, 2) for j in (1, 2)])
+
     def complexes(self, text):
         record = resolve_origin(parse(text, list(NAMES)), list(NAMES), "embedded", seconds=60, defer_outputs=True)
         self.assertIsNotNone(record)

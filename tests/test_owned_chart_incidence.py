@@ -53,13 +53,22 @@ class OwnedChartIncidenceTests(unittest.TestCase):
         with self.assertRaises(GiveUp):
             cells((replace(chart,coefficient_field=(t,t*t-2,3,"sqrt(2)")),),2)
 
-    def test_split_factors_and_an_unresolved_geometric_orbit(self):
+    def test_split_factors_and_geometric_orbits_on_cylinders(self):
         axes = x,y,z = np.symbols("x y z")
         D = frozenset(("D",))
         h = x*(x-1)
         chart = self.chart(axes, (("D",(h,)),), (h,))
         self.assertEqual(self.compare(chart,3), ({D:2},{D:2}))
         q = x*x+1
+        chart = self.chart(axes, (("D",(q,)),), (q,))
+        self.assertEqual(self.compare(chart,3), ({D:2},{D:1}))
+        # A hole on an unused axis does not remove either generic point.
+        q = y**2-2*z**2
+        chart = self.chart(axes, (("D",(q,)),), (q,), removed=((x,), (z,)))
+        self.assertEqual(self.compare(chart,3), ({D:2},{D:1}))
+        self.assertEqual(self.compare(replace(chart,region=(x-1,)),3), ({D:0},{D:0}))
+        # There is no free coordinate in this presentation.
+        q = (x+y*z)**2+1
         chart = self.chart(axes, (("D",(q,)),), (q,))
         self.assertEqual(self.compare(chart,3), ({D:None},{D:None}))
 

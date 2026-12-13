@@ -3505,14 +3505,17 @@ bool certify_curve_cover(const Ring& R, const std::vector<int>& free, const std:
     return false;
 }
 
-// Count owned components of a plane curve or a certified curve cover
-// after setting coordinate variables to zero. Other presentations defer.
+// Count owned components of a plane curve, a cylinder over one, or a
+// certified curve cover after setting coordinate variables to zero.
 std::string op_plane_components(Reader& in) {
-    const Ring R = grevlex(in.number(0));
-    const auto equations = polys(in.ideal(R, in.count(1)));
-    auto region = polys(in.ideal(R, in.count(2)));
+    const size_t start = in.op == "section_components" ? 1 : 0;
+    const long dimension = start ? in.number(0) : 1;
+    const Ring R = grevlex(in.number(start));
+    if (dimension < 1 || dimension >= R.n) return "unsupported\n";
+    const auto equations = polys(in.ideal(R, in.count(start+1)));
+    auto region = polys(in.ideal(R, in.count(start+2)));
     std::vector<std::vector<Poly>> removed;
-    for (size_t i = 3; i < in.numbers.size(); ++i)
+    for (size_t i = start+3; i < in.numbers.size(); ++i)
         removed.push_back(polys(in.ideal(R, in.count(i))));
     std::vector<bool> zero(R.n, false);
     long powers[MAX_VARIABLES];
@@ -3524,7 +3527,8 @@ std::string op_plane_components(Reader& in) {
     }
     std::vector<int> free;
     for (int i = 0; i < R.n; ++i) if (!zero[i]) free.push_back(i);
-    if (free.size() != 2 && free.size() != 3) return "unsupported\n";
+    const bool cover = dimension == 1 && free.size() == 3;
+    if (!cover && free.size() != size_t(dimension+1)) return "unsupported\n";
     auto restrict = [&](const Poly& f) {
         Poly out;
         for (size_t j = 0; j < f.size(); ++j) {
@@ -3544,8 +3548,8 @@ std::string op_plane_components(Reader& in) {
         Poly f = restrict(g);
         if (!f.empty()) residual.push_back(std::move(f));
     }
-    if (residual.size() != free.size() - 1) return "unsupported\n";
-    if (free.size() == 3) {
+    if (residual.size() != (cover ? 2u : 1u)) return "unsupported\n";
+    if (cover) {
         if (!certify_curve_cover(R, free, residual)) return "unsupported\n";
         if (region.empty() && removed.empty()) return "1 1\n";
         // The ideal is prime, so membership tests ownership at its generic point.
@@ -3554,6 +3558,24 @@ std::string op_plane_components(Reader& in) {
             return std::all_of(ideal.begin(), ideal.end(), [&](const Poly& g) { return curve.contains(g); });
         };
         return vanishes(region) && !std::any_of(removed.begin(), removed.end(), vanishes) ? "1 1\n" : "0 0\n";
+    }
+    if (dimension > 1) {
+        // Free affine factors do not change the orbits. Keep the full
+        // ring for divisibility by each factor in the ownership tests.
+        // Respect the speculative factorization budget of primary::factors.
+        const Poly& f = residual.front();
+        if (f.size() > 256 || f.m[0] > 32) return "unsupported\n";
+        std::vector<int> active;
+        for (int j : free) {
+            for (size_t i = 0; i < f.size(); ++i)
+                if (R.field(f.m.data() + i*R.stride, R.position(j))) {
+                    active.push_back(j);
+                    break;
+                }
+        }
+        if (active.empty() || active.size() > 2) return "unsupported\n";
+        if (active.size() == 1) active.push_back(free[0] == active[0] ? free[1] : free[0]);
+        free = std::move(active);
     }
     for (Poly& g : region) g = restrict(g);
     for (auto& z : removed) for (Poly& g : z) g = restrict(g);
@@ -3865,7 +3887,7 @@ char* atlas_ideal(const char* input, size_t length) noexcept {
             const auto R = grevlex(3);
             out = certify_curve_cover(R, {0, 1, 2}, polys(in.ideal(R, 2))) ? "yes\n" : "unknown\n";
         }
-        else if (in.op == "plane_components") out = op_plane_components(in);
+        else if (in.op == "plane_components" || in.op == "section_components") out = op_plane_components(in);
         else if (in.op == "graph_cover") out = op_graph_cover(in);
         else if (in.op == "graph_orders") out = op_graph_orders(in);
         else if (in.op == "dimension") out = op_dimension(in);

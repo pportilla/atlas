@@ -4,6 +4,7 @@
 #include "membership_certificate.hpp"
 #include "polynomial_graph.hpp"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <functional>
 #include <iterator>
@@ -47,6 +48,11 @@ Value cell(const std::string& id, const Names& vertices, const Names& faces) {
     return result;
 }
 
+Key without(Key key, size_t position) {
+    key.erase(key.begin() + position);
+    return key;
+}
+
 struct Intersections {
     Names labels;
     std::vector<Key> ordered;
@@ -57,8 +63,25 @@ struct Intersections {
     // divisor k that cuts it, the component (from 1) that contains each
     // component of the intersection with k, in their order.
     std::map<Key,std::map<unsigned,std::vector<unsigned>>> split;
-    std::set<Key> matched_curves;
-    explicit Intersections(const Value& request) : labels(names(request["labels"])) {
+    std::set<Key> transitive, several_orbits;
+    // Number of sheets for each face whose incoming maps are certified.
+    std::map<Key, unsigned> matched;
+    bool intrinsic;
+    explicit Intersections(const Value& request) : labels(names(request["labels"])),
+            intrinsic(request["intrinsic"].asBool()) {
+        // The gluing route orders labels independently of chart visits.
+        // Keep that order when replacing it, including on reversed replay.
+        if (request["operation"] == "boundary" && !request["marked"].asBool()) {
+            const int ambient = request["dimension"].asInt();
+            for (const auto& item : request["counts"]) {
+                if (item[1].isNull() || item[1] == "1") continue;
+                const int size = item[0].size();
+                if ((ambient > 3 && size < ambient - int(intrinsic)) || (!intrinsic && size == 1)) {
+                    std::sort(labels.begin(), labels.end());
+                    break;
+                }
+            }
+        }
         std::map<std::string,unsigned> indices;
         for (unsigned i = 0; i < labels.size(); ++i) indices.emplace(labels[i],i);
         auto key = [&](const Value& row) {
@@ -72,7 +95,23 @@ struct Intersections {
             ordered.push_back(subset);
             counts[subset] = item[1];
         }
+        for (const auto& item : request["rational_counts"]) {
+            if (item[1].isNull()) continue;
+            auto subset = key(item[0]);
+            auto it = counts.find(subset);
+            if (it == counts.end() || it->second.isNull() || it->second == "1") continue;
+            if (item[1] == "1") transitive.insert(subset);
+            else several_orbits.insert(subset);
+        }
         for (const auto& item : request["fixed"]) fixed.emplace(key(item[0]),item[1].asString());
+    }
+    bool divided(const Key& key) const { return split.count(key) || matched.count(key); }
+    std::vector<Key> by_codimension() const {
+        auto sorted = ordered;
+        std::sort(sorted.begin(), sorted.end(), [](const Key& a, const Key& b) {
+            return a.size() != b.size() ? a.size() < b.size() : a < b;
+        });
+        return sorted;
     }
     Names vertices(const Key& key) const {
         Names result;
@@ -83,8 +122,17 @@ struct Intersections {
         const auto found = fixed.find(key);
         if (found != fixed.end()) return found->second;
         auto list = vertices(key);
-        if (list.size() == 1) return split.count(key) ? list.front()+"."+std::to_string(index) : list.front();
-        return "C"+join(list,"-")+"."+std::to_string(index);
+        if (list.size() == 1) return divided(key) ? list.front()+"."+std::to_string(index) : list.front();
+        // Keep the gluing convention: number parallel cells separately
+        // for each tuple of geometric vertices.
+        unsigned sheets = 1;
+        if (intrinsic && !matched.empty()) for (size_t j = 0; j < key.size(); ++j) {
+            auto it = matched.find({key[j]});
+            if (it == matched.end()) continue;
+            sheets = it->second;
+            list[j] += "." + std::to_string(in_divisor(key, index, key[j]));
+        }
+        return "C"+join(list,"-")+"."+std::to_string(1 + (index-1)/sheets);
     }
     std::string face_name(const Key& key) const { return component_name(key, 1); }
     // The component of the face without the label at `position` that
@@ -92,10 +140,10 @@ struct Intersections {
     // say which. A face that leaves the fibre has `key` among the
     // intersections that cut it.
     unsigned in_face(const Key& key, unsigned index, size_t position) const {
-        auto face = key;
-        face.erase(face.begin()+position);
+        auto face = without(key, position);
         if (fixed.count(face)) return 1;
-        if (matched_curves.count(face)) return index;
+        if (auto it = matched.find(face); it != matched.end())
+            return index ? 1 + (index - 1) % it->second : 0;
         const auto parts = split.find(face);
         if (parts != split.end()) {
             const auto cut = parts->second.find(key[position]);
@@ -118,17 +166,13 @@ struct Intersections {
         Value result;
         result["edges"] = Value(Json::arrayValue);
         result["reason"] = Value();
-        auto sorted = ordered;
-        std::stable_sort(sorted.begin(),sorted.end(),[](const Key& a, const Key& b) {
-            return a.size() != b.size() ? a.size() < b.size() : a < b;
-        });
-        for (const auto& key : sorted) {
+        for (const auto& key : by_codimension()) {
             if (fixed.count(key)) continue;
             const auto& count = counts.at(key);
             auto labels = vertices(key);
             std::string reason;
             if (count.isNull()) reason = "The number of components of "+join(labels," ∩ ")+" was not determined.";
-            else if (key.size()==1 && count.asString()!="1" && !split.count(key))
+            else if (key.size()==1 && count.asString()!="1" && !divided(key))
                 reason = labels[0]+" has "+count.asString()+" components; the cells are not attached to each of them.";
             if (reason.empty() && key.size()!=1) {
                 const Z n(count.asString());
@@ -141,7 +185,7 @@ struct Intersections {
                         auto face = key;
                         face.erase(face.begin()+j);
                         const unsigned part = in_face(key, index, j);
-                        const bool parted = split.count(Key{key[j]});
+                        const bool parted = divided(Key{key[j]});
                         const unsigned end = parted ? in_divisor(key, index, key[j]) : 1;
                         if (!part || !end)
                             reason = "An intersection with several components is a face of "+join(labels," ∩ ")+".";
@@ -150,7 +194,11 @@ struct Intersections {
                             ends.push_back(parted ? labels[j]+"."+std::to_string(end) : labels[j]);
                         }
                     }
-                    if (reason.empty()) result["edges"].append(cell("C"+join(labels,"-")+"."+i.get_str(),ends,faces));
+                    if (reason.empty()) {
+                        if (!matched.empty() && key.size() == 2) faces = ends;
+                        auto id = !intrinsic || matched.empty() ? "C"+join(labels,"-")+"."+i.get_str() : component_name(key,index);
+                        result["edges"].append(cell(id,ends,faces));
+                    }
                 }
             }
             if (!reason.empty()) { result["reason"] = reason; result["edges"] = Value(); return result; }
@@ -159,60 +207,105 @@ struct Intersections {
     }
 };
 
-// Curves are double intersections on a threefold, or exceptional divisors
-// on its smooth strict surface. A rationally irreducible union of curves
-// is a transitive Galois orbit. If another divisor cuts their union in
-// exactly as many geometric points as curves, each curve contains one
-// point. These bijections determine the face maps up
-// to numbering whenever the graph linking split orbits through point cuts
-// is a forest. Around a cycle an actual transition could permute the
-// sheets, so leave that case to the chart overlap calculation.
-void match_conjugate_curves(Intersections& data, const Value& request) {
-    if (request["dimension"].asInt() != 3 || request["marked"].asBool() || !data.split.empty()) return;
-    const bool intrinsic = request["intrinsic"].asBool();
-    const size_t codim = intrinsic ? 2 : 3;
-    std::set<Names> transitive;
-    if (intrinsic) {
-        for (const auto& name : data.labels)
-            if (request["orbits"].get(name, false).asBool()) transitive.insert(Names{name});
-    } else {
-        for (const auto& pair : request["curve_orbits"]) {
-            Names edge = names(pair);
-            std::sort(edge.begin(), edge.end());
-            transitive.insert(std::move(edge));
-        }
+// Each inclusion of strata gives a Galois-equivariant map on their
+// geometric components. A transitive target forces equal fibre sizes.
+// Between orbits of the same size the map is therefore a bijection.
+void match_conjugate_components(Intersections& data, const Value& request) {
+    if (request["marked"].asBool() || !data.split.empty() || data.transitive.empty()) return;
+    const auto dimension = request["dimension"].asInt() - int(request["intrinsic"].asBool());
+    std::map<Key, unsigned> sizes, matched;
+    std::set<Key> nonterminal;
+    for (const auto& [key, count] : data.counts) {
+        if (key.empty() || int(key.size()) > dimension || count.isNull()) return;
+        const Z n(count.asString());
+        if (n <= 0 || !n.fits_uint_p()) return;
+        sizes[key] = static_cast<unsigned>(n.get_ui());
+        if (key.size() > 1)
+            for (size_t j = 0; j < key.size(); ++j) nonterminal.insert(without(key, j));
     }
-    if (transitive.empty()) return;
+    // Choose compatible numberings along a spanning forest. Every remaining
+    // inclusion carries a potentially nontrivial permutation.
+    using Link = std::pair<Key, Key>;
     std::map<Key, Key> parent;
-    auto root = [&](Key edge) {
-        parent.emplace(edge, edge);
-        while (parent.at(edge) != edge) edge = parent.at(edge);
-        return edge;
-    };
-    for (const auto& [cut, points] : data.counts) {
-        if (cut.size() > codim) return;
-        if (cut.size() != codim) continue;
-        // A single orbit opposite one fixed vertex already has a unique
-        // uniform attachment, even with multiple points per curve.
-        if (intrinsic && (data.counts.at({cut[0]}) == "1" || data.counts.at({cut[1]}) == "1"))
-            continue;
-        Key first;
-        for (size_t j = 0; j < cut.size(); ++j) {
-            Key edge = cut;
-            edge.erase(edge.begin() + j);
-            auto it = data.counts.find(edge);
-            if (it == data.counts.end() || it->second.isNull()) return;
-            if (it->second.asString() == "1") continue;
-            Names labels = data.vertices(edge);
-            std::sort(labels.begin(), labels.end());
-            if (it->second != points || !transitive.count(labels)) return;
-            Key next = root(edge);
-            if (first.empty()) first = next;
-            else if (first == next) return;
-            else parent[next] = first;
+    auto root = [&](Key key) {
+        parent.emplace(key, key);
+        while (parent.at(key) != key) {
+            parent.at(key) = parent.at(parent.at(key));
+            key = parent.at(key);
         }
+        return key;
+    };
+    // Store just four link indices per square, even in high codimension.
+    // Index zero denotes a link already numbered by the forest.
+    std::map<Link, size_t> uncertain;
+    std::vector<std::array<size_t, 4>> squares;
+    auto link = [&](const Key& cut, const Key& face) -> size_t {
+        auto it = uncertain.find({cut, face});
+        return it == uncertain.end() ? 0 : it->second;
+    };
+    auto transitive = data.transitive;
+    for (const auto& cut : data.by_codimension()) {
+        const unsigned n = sizes.at(cut);
+        if (cut.size() == 1) {
+            if (n > 1 && transitive.count(cut)) matched[cut] = n;
+            continue;
+        }
+        std::vector<Key> faces;
+        for (size_t j = 0; j < cut.size(); ++j) {
+            Key face = without(cut, j);
+            auto it = sizes.find(face);
+            if (it == sizes.end()) return;
+            const unsigned k = it->second;
+            if (k == 1) continue;
+            if (!transitive.count(face) || n % k) return;
+            matched[face] = k;
+            faces.push_back(std::move(face));
+        }
+        if (faces.empty()) continue;
+        // A terminal stratum with a single split face can be numbered in
+        // equal batches. Further cuts could distinguish members of a batch.
+        if (faces.size() == 1 && !nonterminal.count(cut) && n != sizes.at(faces.front())) continue;
+        if (data.several_orbits.count(cut)) return;
+        for (const auto& face : faces) {
+            if (sizes.at(face) != n) return;
+            const auto a = root(cut), b = root(face);
+            if (a == b) uncertain.emplace(Link{cut, face}, uncertain.size() + 1);
+            else parent[b] = a;
+        }
+        // A bijection to a transitive face proves transitivity here too.
+        transitive.insert(cut);
+        for (size_t i = 0; i < faces.size(); ++i)
+            for (size_t j = 0; j < i; ++j) {
+                const auto& a = faces[i];
+                const auto& b = faces[j];
+                Key common;
+                std::set_intersection(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(common));
+                if (!common.empty() && sizes.at(common) == n)
+                    squares.push_back({link(cut,a), link(cut,b), link(a,common), link(b,common)});
+            }
     }
-    for (const auto& item : parent) data.matched_curves.insert(item.first);
+    // Both paths through a square land in the same component of the
+    // common face. Three identity maps force the fourth. Each successful
+    // pass removes a link. Leave all unresolved cycles to exact gluing.
+    size_t remaining = uncertain.size(), before;
+    std::vector<bool> known(remaining+1);
+    known[0] = true;
+    do {
+        before = remaining;
+        for (const auto& square : squares) {
+            size_t missing = 0;
+            for (size_t id : square) {
+                if (known[id]) continue;
+                if (missing) { missing = 0; break; }
+                missing = id;
+            }
+            if (missing) {
+                known[missing] = true;
+                --remaining;
+            }
+        }
+    } while (remaining && remaining < before);
+    if (!remaining) data.matched = std::move(matched);
 }
 
 // Does the union of the proposed divisors cover the intersection on every
@@ -392,7 +485,7 @@ Value boundary(const Value& request, const Intersections& data) {
         const auto& name = data.labels[j];
         const auto& row = data.counts.at(Key{j});
         Z count = row.isNull() ? 0 : Z(row.asString());
-        if ((intrinsic && count>1) || data.split.count(Key{j}))
+        if ((intrinsic && count>1) || data.divided(Key{j}))
             for (Z i=1; i<=count; ++i) ids[j].push_back(name+"."+i.get_str());
         else ids[j].push_back(name);
         for (const auto& id : ids[j]) {
@@ -419,7 +512,7 @@ Value boundary(const Value& request, const Intersections& data) {
         const Z pairs=Z(ids[a].size())*ids[b].size();
         const auto& row = data.counts.at(key);
         Z count=row.isNull() ? 0 : Z(row.asString());
-        if (data.matched_curves.count({a}) && data.matched_curves.count({b})) {
+        if (data.matched.count({a}) && data.matched.count({b})) {
             for (size_t i = 0; i < ids[a].size(); ++i) {
                 const auto& u = ids[a][i];
                 const auto& v = ids[b].at(i);
@@ -428,7 +521,7 @@ Value boundary(const Value& request, const Intersections& data) {
             continue;
         }
         if (row.isNull() || count%pairs!=0 || (pairs>1 && ((ids[a].size()>1 && ids[b].size()>1) ||
-                !request["orbits"].get(data.labels[split],false).asBool() || request["marked"].asBool()))) {
+                !data.transitive.count({split}) || request["marked"].asBool()))) {
             result["reason"] = "The incidences between the components of "+data.labels[a]+" and "+data.labels[b]+
                                " were not determined.";
             break;
@@ -752,7 +845,7 @@ Value execute(const Value& r) {
     if (op=="boundary") {
         Intersections data(r);
         if (!r["charts"].empty()) certify_relative_intersections(data, r["charts"]);
-        match_conjugate_curves(data, r);
+        match_conjugate_components(data, r);
         return boundary(r, data);
     }
     if (op=="aliases") return aliases(r["old"],r["found"]);

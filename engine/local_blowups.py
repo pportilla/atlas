@@ -1839,7 +1839,7 @@ def _chart_cell_counts(chart, dimension, labels):
                 from .constructible_euler import euler_characteristic
                 return integer_text(euler_characteristic(chart.variables, (*whole, *own), chart.removed))
             if op == "plane":
-                pair = kernel.plane_components(chart.variables, whole, own, chart.removed)
+                pair = kernel.plane_components(chart.variables, whole, own, chart.removed, task["dimension"])
                 return list(map(integer_text,pair)) if pair is not None else None
             if op == "owned":
                 return owned(whole)
@@ -1851,7 +1851,7 @@ def _chart_cell_counts(chart, dimension, labels):
         yield subset, counts_here
 
 
-def cells(charts, dimension, *, rational_counts=None, curve_orbits=False):
+def cells(charts, dimension, *, rational_counts=None, all_orbits=False):
     """The sets of exceptional divisors with a common point over the fibre,
     with the number of geometric components of their intersection:
     {set of labels: number, or None when it is not determined here}.
@@ -1880,7 +1880,7 @@ def cells(charts, dimension, *, rational_counts=None, curve_orbits=False):
             size = len(subset)
             key = frozenset(labels[j][0] for j in subset)
             here = integer_from_decimal(counts_here["here"]) if counts_here["here"] is not None else None
-            if rational_counts is not None and (size == 1 or (curve_orbits and size == 2)):
+            if rational_counts is not None and (size == 1 or all_orbits):
                 count = integer_from_decimal(counts_here["rational"]) if counts_here["rational"] is not None else None
                 if count is None:
                     rational_counts[key] = None

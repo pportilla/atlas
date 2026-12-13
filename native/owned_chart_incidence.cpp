@@ -172,15 +172,13 @@ struct Chart {
             item["here"]=item["rational"]=owns(lex)?field_degree->get_str():"0";
             return item;
         }
-        if (d==1) {
-            const std::string header="plane_components "+std::to_string(width)+" "+std::to_string(whole.size())+
-                " "+std::to_string(owned.size())+hole_sizes;
-            const auto answer=packed(header,append(append(whole,owned),all_holes));
-            if (answer!="unsupported\n") {
-                std::istringstream counts(answer);mpz_class geometric,rational;
-                if (!(counts>>geometric>>rational)) throw std::runtime_error("Invalid plane component counts.");
-                item["here"]=geometric.get_str();item["rational"]=rational.get_str();return item;
-            }
+        const auto header="section_components "+std::to_string(d)+" "+std::to_string(width)+" "+
+            std::to_string(whole.size())+" "+std::to_string(owned.size())+hole_sizes;
+        const auto answer=packed(header,append(append(whole,owned),all_holes));
+        if (answer!="unsupported\n") {
+            std::istringstream counts(answer);mpz_class geometric,rational;
+            if (!(counts>>geometric>>rational)) throw std::runtime_error("Invalid section component counts.");
+            item["here"]=geometric.get_str();item["rational"]=rational.get_str();return item;
         }
         // An independent graph presents a polynomial ring on its free
         // coordinates. Its generic point belongs to the open iff its entire
