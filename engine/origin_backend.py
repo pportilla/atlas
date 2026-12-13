@@ -276,7 +276,10 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
 
 def _isolated(symbols, equation):
     """Whether the singular point is isolated: its Tjurina number is finite (native local algebra)."""
+    from .kernel import finite_tjurina
     from .local_kernel import local_request
+    if finite_tjurina(symbols, equation):
+        return True
     try:
         length, *_ = local_request("local_tjurina_number", symbols, "grevlex", (equation,),
                                    point=(0,) * len(symbols))

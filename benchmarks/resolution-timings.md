@@ -557,3 +557,38 @@ The centre is the line with ideal $I=(x-z,y)$ in rational affine three-space. At
 Each entry is the median per-check wall time over seven trials of 128 calls, following one warm-up trial. The four methods rotated order. All ran on logical CPU 13 of an AMD Ryzen 7 6800H, with Singular 4.4.1 using rational lexicographic order. Timings exclude process startup and Singular’s initial ring declaration. They include preparing the equation and centre, finding the reduced support and testing containment. Atlas also times its Python-to-native calls and their ring setup. The Atlas fan's support and frame caches were cleared before each timed call. Both Atlas paths were faster than their corresponding Singular tests in all seven trials of each case.
 
 Reproduce the individual samples with `taskset -c 13 python3 benchmarks/resolution_centre_containment.py --trials 7 --batch 128`. [Comparison driver](resolution_centre_containment.py)
+
+## Counting components on covers of plane curves
+
+Run `python3 benchmarks/cyclic_curve_components.py` to time the [native curve test](../native/resolution-algorithms.md#geometric-component-counts-on-coordinate-plane-curves) on [seven pairs of equations](cyclic_curve_components.py). Every trial must return one geometric component and one rational component. The exceptional example comes from the intrinsic resolution of $(z^3+x^9+xy^4)^2+y^{10}+4x^{20}+z^7$.
+
+| Curve | Atlas (ms) |
+|---|---:|
+| Monic quintic cover | 0.057 |
+| Reciprocal quartic cover | 0.060 |
+| Exceptional double cover | 0.108 |
+| Quadratic with a linear term | 0.133 |
+| Quintic with two nonconstant coefficients | 0.114 |
+| Monic cubic with a linear term | 0.158 |
+| Reciprocal cubic with a quadratic term | 0.103 |
+
+These are median wall times for five trials after one warm-up per input on an AMD Ryzen 7 6800H. Timings include the Python request to the C++ component counter, with polynomials already loaded.
+
+## Testing isolation before intrinsic resolution
+
+Run `python3 benchmarks/intrinsic_covers.py` for the [eight inputs](intrinsic_covers.py). Add `--exhaustive` to run the same checks with the unbounded search. The driver checks isolation, the number of vertices and edges, and exact agreement of each graph with its replay from the saved resolution.
+
+Write $G_t=z^3+tzy^3+x^9+xy^4$ and $f_t=G_t^2+y^{10}+4x^{20}+z^7$. The two mixed examples are $f_0+x^{10}G_0$ and $f_1+y^5G_1$. All six inputs after the two original examples exhausted the 20-second quick budget before the changes to isolation and curve decomposition.
+
+| Input | Isolation (ms) | Quick solve (s) | Vertices | Edges |
+|---|---:|---:|---:|---:|
+| original_0 | 1.354 | 3.933 | 5 | 4 |
+| original_1 | 9.604 | 4.160 | 3 | 2 |
+| mixed_0 | 2.191 | 4.273 | 5 | 4 |
+| mixed_1 | 13.743 | 5.597 | 3 | 2 |
+| quintic | 0.016 | 0.600 | 1 | 0 |
+| cubic_3 | 0.008 | 0.270 | 1 | 0 |
+| cubic_4 | 0.008 | 1.180 | 1 | 0 |
+| branches | 0.007 | 1.638 | 4 | 6 |
+
+On the same host, isolation times are medians of three trials after one warm-up with the polynomial already loaded. They include the native call and any local fallback. Solve times come from one Atlas CLI record per surface and include isolation. Replay runs separately.

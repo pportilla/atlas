@@ -452,48 +452,64 @@ struct Driver {
         auto found = known.find(ideal);
         if (found != known.end())
             return found->second;
-        auto direct = prime_call(i, ideal, dim, "geometric", true);
-        if (!direct.isNull())
-            return known.emplace(ideal, std::move(direct)).first->second;
         auto &c = charts[i];
-        for (const auto &f : ideal) {
-            V q;
-            q["equation"] = encode_row(f);
-            const auto factors = call("factors", i, q);
-            bool repeated = false;
+        auto refine = [&](const Basis &factors) -> V {
             std::vector<Basis> refinements;
             for (const auto &p : factors)
-                if (mpz_class(p[1].asString()) > 1)
-                    repeated = true;
-            if (factors.size() < 2 && !repeated)
-                continue;
-            for (const auto &p : factors)
-                refinements.push_back(c.canonical(append(ideal, {decode_row(p[0].asString(), c.width)})));
+                refinements.push_back(c.canonical(append(ideal, {p})));
             // Any identical refinement fails strict enlargement, preventing cycles.
             if (std::find(refinements.begin(), refinements.end(), ideal) != refinements.end())
-                continue;
-            bool complete = true;
+                return {};
             V result = array();
             std::set<Basis> seen;
             for (const auto &refined : unique(refinements)) {
                 auto pieces = branches(i, refined, dim, known);
-                if (pieces.isNull()) {
-                    complete = false;
-                    break;
-                }
+                if (pieces.isNull()) return {};
                 for (const auto &prime : pieces)
                     if (seen.insert(parse(prime, c.width)).second)
                         result.append(prime);
             }
-            if (complete)
-                return known.emplace(ideal, std::move(result)).first->second;
+            return result;
+        };
+        // A coordinate factor of a restricted divisor gives an exact union
+        // V(I,x) U V(I,h) for x^k*h in I, also on a marked field sheet.
+        // Remove the entire power in one step, even for wide exponents.
+        for (const auto &f : ideal) if (dim == 1 && f.size() > 1) {
+            for (unsigned j = 0; j < c.width; ++j) {
+                if (static_cast<int>(j) == c.theta) continue;
+                auto power = f.begin()->first[j];
+                for (const auto &[e, coeff] : f) power = std::min(power, e[j]);
+                if (!power) continue;
+                Polynomial h;
+                for (const auto &[e, coeff] : f) {
+                    Powers p = e;
+                    p[j] -= power;
+                    h.emplace(std::move(p), coeff);
+                }
+                auto parts = refine({axis(j, c.width), std::move(h)});
+                if (!parts.isNull()) return known.emplace(ideal, std::move(parts)).first->second;
+            }
+        }
+        auto direct = prime_call(i, ideal, dim, "geometric", true);
+        if (!direct.isNull() || c.theta >= 0)
+            return known.emplace(ideal, std::move(direct)).first->second;
+        for (const auto &f : ideal) {
+            V q;
+            q["equation"] = encode_row(f);
+            const auto factors = call("factors", i, q);
+            if (factors.empty() || (factors.size() == 1 && mpz_class(factors[0][1].asString()) == 1))
+                continue;
+            Basis rows;
+            for (const auto &p : factors) rows.push_back(decode_row(p[0].asString(), c.width));
+            auto parts = refine(rows);
+            if (!parts.isNull()) return known.emplace(ideal, std::move(parts)).first->second;
         }
         known.emplace(ideal, V());
         return {};
     }
     V primes(unsigned i, const Basis &ideal, int dim, bool branch) {
         V found;
-        if (branch && charts[i].theta < 0) {
+        if (branch && (charts[i].theta < 0 || dim == 1)) {
             std::map<Basis, V> cache;
             found = branches(i, charts[i].canonical(ideal), dim, cache);
         } else

@@ -540,7 +540,20 @@ Json::Value run(const Json::Value& q) {
         }
         return out;
     }
-    if (op == "decomposition_step") return decomposition_step(q);
+    if (op == "decomposition_step") {
+        auto step = decomposition_step(q);
+        // Chart gluing needs the prime itself. A count of one would also
+        // allow a nonreduced plane curve, so require the cover proof here.
+        const auto& rows = q["generators"];
+        if (step["action"] == "project" && q["relation"].isNull() && q["width"].asUInt() == 3 &&
+                q["dimension"] == "1" && rows.size() == 2) {
+            const std::string input = "curve_cover_prime\n" + rows[0].asString() + "\n" + rows[1].asString() + "\n";
+            std::unique_ptr<char, decltype(&atlas_groebner_release)> reply(
+                atlas_ideal(input.data(), input.size()), atlas_groebner_release);
+            if (reply && std::string(reply.get()) == "yes\n") step["action"] = "prime";
+        }
+        return step;
+    }
     if (op == "projection_shape") return projection_shape(q);
     if (op == "eligible_factors") return eligible_factors(q);
     if (op == "projective_factor") return projective_factor(q);

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import sympy as sp
 
@@ -18,6 +19,19 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(geometric_components(self.v,[],3), [()])
         self.assertEqual(geometric_components(self.v,[z-y**2,y-x**2],1),
                          [ideal_basis(self.v,[z-y**2,y-x**2])])
+
+    def test_cover_prime_or_fall_back_to_projection(self):
+        x, y, z = self.v
+        base = x**3+y**3+1
+        curve = (base, z**2+2*y**6+2*y**3+3)
+        with patch("engine.geometric_components._shape", side_effect=AssertionError("projection")):
+            self.assertEqual(geometric_components(self.v, curve, 1), [ideal_basis(self.v, curve)])
+        # A square discriminant leaves two distinct curves. The original
+        # projection must still run and recover both of them.
+        with patch("engine.geometric_components._shape", wraps=_shape) as project:
+            result = geometric_components(self.v, (x*y-1, (z+2)*(z-3)), 1)
+            self.assertTrue(project.called)
+            self.assertCountEqual(result, [ideal_basis(self.v, (x*y-1, z-a)) for a in (-2, 3)])
 
     def test_primes_over_extension(self):
         x,y,z = self.v

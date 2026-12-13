@@ -7,6 +7,7 @@
 // same generators, so the two implementations can be compared exactly.
 #include "membership_certificate.hpp"
 #include "finite_saturation.hpp"
+#include "f4_trace.hpp"
 #include "centre_graph.hpp"
 #include "groebner.hpp"
 #include "first_finished.hpp"
@@ -1084,6 +1085,34 @@ Ring grevlex(long n) {
     Ring R;
     R.init(static_cast<int>(n), 0);
     return R;
+}
+
+// Only finiteness is needed to choose the first smooth-centre rule.
+// A pure leading power of each variable already bounds the quotient.
+// Otherwise, in each truncation by m^k, the multiples of f and its partials
+// have rank over Q at least their rank mod p. A finite global quotient mod p
+// therefore bounds all the local lengths over Q. A failed trace, or an
+// unbounded special fibre, says nothing about the characteristic-zero germ.
+std::string op_finite_tjurina(Reader& in) {
+    const Ring R = grevlex(in.number(0));
+    Poly f = in.gen(R).p;
+    if (f.empty() || constant(f)) return "unknown\n";
+    std::vector<Poly> rows;
+    bool pure = true;
+    for (int i = 0; i < R.n; ++i) {
+        Poly d = derivative(R, f, i);
+        if (d.empty()) return "unknown\n";
+        if (constant(d)) return "yes\n";
+        pure &= R.field(d.m.data(), R.position(i)) == d.m[0];
+        rows.push_back(std::move(d));
+    }
+    if (pure) return "yes\n";
+    rows.push_back(std::move(f));
+    F4Trace trace;
+    constexpr size_t word_budget = 1 << 20;
+    if (trace.trace(R, rows, 2147483647, word_budget, 1) && zero_dimensional(trace))
+        return "yes\n";
+    return "unknown\n";
 }
 
 struct CoordinatePolynomial {
@@ -3376,8 +3405,108 @@ std::string op_strict_parts(Reader& in) {
     return out;
 }
 
-// Count the owned irreducible components when setting coordinate variables to
-// zero leaves one equation in two free coordinates. Other presentations defer.
+// For a monic polynomial P of positive weight in t, check that its
+// leading form has distinct roots over every point of the base at
+// infinity. Two monic factors would then have a resultant with poles at
+// every place at infinity. It must vanish somewhere on the affine base,
+// contradicting smoothness of the cover. The caller checks the base has
+// a single geometric component.
+bool smooth_monic_cover(const Ring& R, const Poly& f, int t, const std::map<u64, Poly>& coefficients) {
+    const u64 degree = coefficients.rbegin()->first;
+    const bool reverse = !constant(coefficients.rbegin()->second);
+    if (reverse && !constant(coefficients.begin()->second)) return false;
+    auto exponent = [&](u64 j) { return reverse ? degree - j : j; };
+    u64 weight = 0;
+    for (const auto& [j, coefficient] : coefficients) {
+        const u64 gap = degree - exponent(j);
+        if (gap) weight = std::max(weight, (coefficient.m[0] + gap - 1) / gap);
+    }
+    if (!weight) return false;
+    auto top = [&](Poly p) {
+        size_t count = 1;
+        while (count < p.size() && p.m[count * R.stride] == p.m[0]) ++count;
+        p.c.resize(count);
+        p.m.resize(count * R.stride);
+        return p;
+    };
+    Poly cover, leading;
+    for (const auto& [j, coefficient] : coefficients) {
+        long powers[MAX_VARIABLES] = {};
+        powers[t] = exponent(j);
+        u64 shift[MAX_STRIDE];
+        R.pack(shift, powers);
+        auto append = [&](Poly& sum, const Poly& term) {
+            Poly next;
+            merge(R, next, std::move(sum), 0, nullptr, nullptr, term, 0, nullptr, shift);
+            sum.swap(next);
+        };
+        append(cover, coefficient);
+        if (coefficient.m[0] == weight * (degree - exponent(j))) append(leading, top(coefficient));
+    }
+    // The remaining R.n-3 coordinates are free in both tests.
+    Basis repeated(R, {top(f), leading, derivative(R, leading, t)});
+    if (dimension_of_basis(R, repeated) != R.n - 3) return false;
+    const auto affine = smooth_locus(R, {normal(f), normal(std::move(cover))}, R.n - 2, Test::RANK);
+    return !affine.empty && affine.smooth;
+}
+
+// Over F=0, a simple zero of A*C makes A*t^m+C Eisenstein (possibly
+// after reversing t). For A*t^2+B*t+C use the discriminant instead:
+// its simple zero rules out a square over the geometric function field.
+// In either case a vertical fibre would make the branch polynomial
+// vanish to order at least two, so require transversality at every zero.
+bool certify_curve_cover(const Ring& R, const std::vector<int>& free, const std::vector<Poly>& equations) {
+    if (equations[0].empty() || equations[1].empty()) return false;
+    for (size_t i = 0; i < free.size(); ++i) {
+        const int t = free[i], position = R.position(t);
+        auto degree_in_t = [&](const Poly& g) {
+            u64 degree = 0;
+            for (size_t j = 0; j < g.size(); ++j)
+                degree = std::max(degree, R.field(g.m.data() + j * R.stride, position));
+            return degree;
+        };
+        const auto d0 = degree_in_t(equations[0]), d1 = degree_in_t(equations[1]);
+        if (std::min(d0, d1) != 0 || std::max(d0, d1) < 2) continue;
+        const int base = d0 == 0 ? 0 : 1;
+        const Poly& f = equations[base];
+        Basis plane(R, {f});
+        const Poly g = plane.remainder(equations[1 - base]);
+        const auto degree = degree_in_t(g);
+        if (degree < 2) continue;
+        // Split a single normal form to retain the relative coefficient
+        // scales. Separate primitive remainders would change B^2-4AC.
+        std::map<u64, Poly> coefficients;
+        for (size_t j = 0; j < g.size(); ++j) {
+            const u64* mon = g.m.data() + j * R.stride;
+            Poly& coefficient = coefficients[R.field(mon, position)];
+            coefficient.m.insert(coefficient.m.end(), mon, mon + R.stride);
+            coefficient.c.push_back(g.c[j]);
+        }
+        if (!coefficients.count(0)) continue;
+        for (auto& [power, coefficient] : coefficients) lower(R, coefficient, t, power);
+        if (degree > 2 && coefficients.size() > 2) {
+            if (!smooth_monic_cover(R, f, t, coefficients)) continue;
+        } else {
+            Poly branch = multiply(R, coefficients.at(degree), coefficients.at(0));
+            if (coefficients.size() == 3) {
+                const Poly& b = coefficients.at(1);
+                Z minus_four;
+                fmpz_set_si(&minus_four.v, -4);
+                Poly discriminant;
+                merge(R, discriminant, multiply(R, b, b), 0, nullptr, nullptr, branch, 0, &minus_four.v, nullptr);
+                branch = plane.remainder(std::move(discriminant));
+            }
+            if (branch.empty() || constant(branch)) continue;
+            const auto cut = smooth_locus(R, {normal(f), normal(std::move(branch))}, R.n - 2, Test::RANK);
+            if (cut.empty || !cut.smooth) continue;
+        }
+        if (Euler(R).plane_components(f, free[(i + 1) % 3], free[(i + 2) % 3], {}, {}).first == 1) return true;
+    }
+    return false;
+}
+
+// Count owned components of a plane curve or a certified curve cover
+// after setting coordinate variables to zero. Other presentations defer.
 std::string op_plane_components(Reader& in) {
     const Ring R = grevlex(in.number(0));
     const auto equations = polys(in.ideal(R, in.count(1)));
@@ -3395,7 +3524,7 @@ std::string op_plane_components(Reader& in) {
     }
     std::vector<int> free;
     for (int i = 0; i < R.n; ++i) if (!zero[i]) free.push_back(i);
-    if (free.size() != 2) return "unsupported\n";
+    if (free.size() != 2 && free.size() != 3) return "unsupported\n";
     auto restrict = [&](const Poly& f) {
         Poly out;
         for (size_t j = 0; j < f.size(); ++j) {
@@ -3410,17 +3539,25 @@ std::string op_plane_components(Reader& in) {
         }
         return out;
     };
-    Poly equation;
+    std::vector<Poly> residual;
     for (const Poly& g : equations) {
         Poly f = restrict(g);
-        if (f.empty()) continue;
-        if (!equation.empty()) return "unsupported\n";
-        equation = std::move(f);
+        if (!f.empty()) residual.push_back(std::move(f));
     }
-    if (equation.empty()) return "unsupported\n";
+    if (residual.size() != free.size() - 1) return "unsupported\n";
+    if (free.size() == 3) {
+        if (!certify_curve_cover(R, free, residual)) return "unsupported\n";
+        if (region.empty() && removed.empty()) return "1 1\n";
+        // The ideal is prime, so membership tests ownership at its generic point.
+        Basis curve(R, equations);
+        auto vanishes = [&](const std::vector<Poly>& ideal) {
+            return std::all_of(ideal.begin(), ideal.end(), [&](const Poly& g) { return curve.contains(g); });
+        };
+        return vanishes(region) && !std::any_of(removed.begin(), removed.end(), vanishes) ? "1 1\n" : "0 0\n";
+    }
     for (Poly& g : region) g = restrict(g);
     for (auto& z : removed) for (Poly& g : z) g = restrict(g);
-    const auto counts = Euler(R).plane_components(equation, free[0], free[1], region, removed);
+    const auto counts = Euler(R).plane_components(residual.front(), free[0], free[1], region, removed);
     return std::to_string(counts.first) + " " + std::to_string(counts.second) + "\n";
 }
 
@@ -3723,6 +3860,11 @@ char* atlas_ideal(const char* input, size_t length) noexcept {
         if (in.op == "strict_parts" || in.op == "graph_strict_part") out = op_strict_parts(in);
         else if (in.op == "residual_dimension_below" || in.op == "certify_exceptional_orders")
             out = op_residual_dimension_below(in);
+        else if (in.op == "finite_tjurina") out = op_finite_tjurina(in);
+        else if (in.op == "curve_cover_prime") {
+            const auto R = grevlex(3);
+            out = certify_curve_cover(R, {0, 1, 2}, polys(in.ideal(R, 2))) ? "yes\n" : "unknown\n";
+        }
         else if (in.op == "plane_components") out = op_plane_components(in);
         else if (in.op == "graph_cover") out = op_graph_cover(in);
         else if (in.op == "graph_orders") out = op_graph_orders(in);

@@ -25,6 +25,37 @@ def candidate(variables, center, boundary=None):
 class KernelIdealTests(unittest.TestCase):
     """Each kernel routine against the SymPy route it replaces."""
 
+    def test_isolation_is_one_sided_and_retries_the_exact_local_algebra(self):
+        from engine import local_kernel, native_polynomial as np, origin_backend
+
+        axes = a, b, c = np.symbols("a b c")
+        core = c**3+c*b**3+a**9+a*b**4
+        surface = core**2+b**5*core+b**10+4*a**20+c**7
+        with patch.object(local_kernel, "local_request", side_effect=AssertionError("full length")):
+            self.assertTrue(origin_backend._isolated(axes, surface))
+        # A bad reduction, a singular line away from the origin, and a
+        # singular line through the origin all need the local fallback.
+        for f, isolated in ((2147483647*a**2+a*b+b**2+c**2, True),
+                            ((a-1)**2*(a**2+b**2+c**2), True), (a**2+b**2*c, False)):
+            with self.subTest(f=f), patch.object(local_kernel, "local_request", wraps=local_kernel.local_request) as exact:
+                self.assertIsNone(kernel.finite_tjurina(axes, f))
+                self.assertEqual(origin_backend._isolated(axes, f), isolated)
+                exact.assert_called_once()
+        self.assertIsNone(kernel.finite_tjurina(axes, a**(2**65+1)+b**2+c**2))
+
+    def test_isolation_and_curve_sections_in_higher_dimensions(self):
+        from engine import native_polynomial as np
+
+        axes = a, b, c, u, v = np.symbols("a b c u v")
+        core = c**3+c*b**3+a**9+a*b**4
+        surface = core**2+b**5*core+b**10+4*a**20+c**7
+        for variables, extra in ((axes[:4], u**2), (axes, u**2+v**2)):
+            with self.subTest(variables=len(variables)):
+                self.assertIs(kernel.finite_tjurina(variables, surface+extra), True)
+                # The intersection is a curve after the extra coordinates vanish.
+                section = (b-a**2, c**3+c+b**3+1, *variables[3:])
+                self.assertEqual(kernel.plane_components(variables, section, (), ()), (1, 1))
+
     def test_coordinate_crossings_respect_ordinary_directions_and_the_whole_fibre(self):
         def failures(equations, fibre=(), region=()):
             return kernel.crossings((x, y, z), 3, (), [(f,) for f in equations], fibre, region)
@@ -119,6 +150,46 @@ class KernelIdealTests(unittest.TestCase):
                 args = ((x, y, z), (2*z, f), region, removed)
                 self.assertEqual(kernel.plane_components(*args), expected)
                 self.assertEqual(plane_components_reference(*args), expected)
+
+    def test_cyclic_covers_and_reciprocal_charts(self):
+        # On xy=1, x-2 has a simple zero. Terms in the base ideal can
+        # disguise a cyclic cover in either chart of a blowup.
+        base = x*y-1
+        h = (2**300+7)*(x-2)
+        for cover in (z**5+h, 1+z**4*h):
+            equations = (cover+z**7*base+w, base, 3*w)
+            for region, holes, expected in (
+                    ((cover, w), ((x-2,),), (1, 1)),
+                    ((x-2,), (), (0, 0)),
+                    ((), ((cover, base),), (0, 0))):
+                with self.subTest(cover=cover, region=region, holes=holes):
+                    self.assertEqual(kernel.plane_components((z, x, w, y), equations, region, holes), expected)
+
+    def test_mixed_covers_and_nonconstant_leading_coefficients(self):
+        base = y-x**2
+        # A quadratic with nonconstant outer coefficients, a cyclic
+        # cover, and a cubic in the two charts related by t -> 1/t.
+        for cover in ((x+1)*z**2+3*z+x, (x+1)*z**5+x,
+                      z**3+z+y**3+1, 1+z**2+(y**3+1)*z**3):
+            equations = (base+w, cover+(2**260+1)*z**8*base, w)
+            with self.subTest(cover=cover):
+                self.assertEqual(kernel.plane_components((z, w, x, y), equations, (cover,), ()), (1, 1))
+
+    def test_curve_cover_declines_without_an_irreducibility_proof(self):
+        for base, cover in (
+                (x*x+y*y, z*z+x-1),     # conjugate base components
+                ((x*y-1)**2, z*z+x-1),  # nonreduced base
+                (x*y-1, z*z+(x-1)**2),  # tangency
+                (x*y-1, z*z+x**2),      # no branch point on this affine base
+                (x*y-1, (x-1)*(z*z+x)), # vertical component
+                (x*y-1, z**2+(x+1)*z+x),
+                (x*y-1, (x-1)*(z**2+z+x)),  # simple branch elsewhere, vertical fibre
+                (x*y-1, (2*z+x)**2+z*(x*y-1)),
+                (y-x**2, (z-y)*(z+y)*(z+1)),  # components meet in the affine chart
+                (y-x**2, (z-y)*(z-y+1)*(z-y+2)),  # meet only at infinity
+                (y-x**2, (z+1)*(z**2+y**3+1)*x)):
+            with self.subTest(base=base, cover=cover):
+                self.assertIsNone(kernel.plane_components((x, y, z), (base, cover), (), ()))
 
     def test_geometric_plane_factor_counts_certified_from_modular_ranks(self):
         # The kernel takes the nullity modulo 2^25+35 or 2^25+41 and certifies

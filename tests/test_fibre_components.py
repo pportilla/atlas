@@ -55,6 +55,25 @@ def cells(found):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class ComponentsFromTheTrace(unittest.TestCase):
+    def test_intrinsic_curve_orbits_match_only_when_forced(self):
+        counts = {frozenset(key): n for key, n in {
+            "A": 3, "B": 3, "C": 3, "D": 1, "AB": 3, "BC": 3, "BD": 6}.items()}
+        orbits = {frozenset(key): 1 for key in "ABC"}
+        found = counted_boundary(counts, orbits, 3, True, False)
+        self.assertIsNone(found["reason"])
+        self.assertEqual(len(found["edges"]), 12)
+        for i in range(1, 4):
+            neighbors = [v for edge in found["edges"] if f"B.{i}" in edge["vertices"]
+                         for v in edge["vertices"] if v != f"B.{i}"]
+            self.assertCountEqual(neighbors, [f"A.{i}", f"C.{i}", "D", "D"])
+        # A cycle could permute the sheets. Multiple cuts or a missing
+        # transitivity proof also require actual chart overlaps.
+        for change, proof, marked in (({"AC": 3}, orbits, False), ({"AB": 6}, orbits, False),
+                                      ({"C": 2}, orbits, False), ({}, {}, False), ({}, orbits, True)):
+            with self.subTest(change=change, proof=proof, marked=marked):
+                trial = {**counts, **{frozenset(k): v for k, v in change.items()}}
+                self.assertTrue(counted_boundary(trial, proof, 3, True, marked)["reason"])
+
     def test_conjugate_curves_attach_bijectively_along_a_tree(self):
         counts = {frozenset(key): n for key, n in {
             "A": 1, "B": 1, "C": 1, "D": 1, "AB": 2, "AC": 2, "BC": 1, "AD": 2,

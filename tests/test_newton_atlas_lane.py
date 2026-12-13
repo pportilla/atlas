@@ -75,6 +75,34 @@ def over_the_atlas(text=SEXTIC):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class BlowupsOverTheAtlas(unittest.TestCase):
+    def test_intrinsic_curve_covers_and_conjugate_arms_replay(self):
+        from engine.resolution_complex import dual_complex
+
+        cases = []
+        for t, term, path in ((0, "X^10", ["E4.1", "E2.1", "P1.B1", "E2.2", "E4.2"]),
+                              (1, "Y^5", ["E1.1", "P1.B1", "E1.2"])):
+            g = f"(Z^3+{t}*Z*Y^3+X^9+X*Y^4)"
+            f = f"{g}^2+Y^10+4*X^20+Z^7"
+            cases.extend([(f, path), (f"{f}+{term}*{g}", path)])
+        cases.append(("(X^4+Y^4+Z^4)^3+X^5*(X^4+Y^4+Z^4)^2+X^15+2*Y^15+3*Z^15", ["P1.B1"]))
+        for text, path in cases:
+            poly = parse(text, V)
+            with self.subTest(text=text), blowups_over_the_atlas():
+                record = resolve_newton(poly, V, "intrinsic", defer_outputs=True, frames="linear")
+                record.update(variables=V, mode="intrinsic", polynomial=text)
+                # The generic projection of the reciprocal chart can exhaust
+                # the search budget. Detect that regression without a timer.
+                with patch("engine.geometric_components._shape", side_effect=AssertionError("projection")), \
+                        patch("engine.atlas_gluing.glued_complex", side_effect=AssertionError("overlap")):
+                    charts, output = proposal_chart_outputs(record, poly, integrals=False)
+                    boundary = output["dual_complex"]
+                    self.assertEqual(boundary["status"], "complete")
+                    self.assertCountEqual([v["id"] for v in boundary["vertices"]], path)
+                    self.assertCountEqual([frozenset(c["vertices"]) for c in boundary["cells"]],
+                                          [frozenset(pair) for pair in zip(path, path[1:])])
+                    record.update(atlas=charts, dual_complex=boundary)
+                    self.assertEqual(dual_complex(json.loads(json.dumps(record))), boundary)
+
     def declined(self):
         why = {}
         found = resolve_newton(parse(SEXTIC, V), V, "embedded", seconds=60, defer_outputs=True, frames="linear",

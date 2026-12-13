@@ -150,6 +150,22 @@ class FieldAndOpenOverlaps(unittest.TestCase):
                 self.assertEqual(edges, expected)
                 self.assertIn(frozenset(("E2u", "E2v")), edges)
 
+    def test_restricted_coordinate_factor_on_a_marked_sheet(self):
+        from collections import Counter
+        from engine.resolution_complex import dual_complex
+
+        # The exceptional section contains three lines over the roots of
+        # u^3+1 and a double cover meeting each line at two points.
+        f = "(x^3+y^3+z^3)^2+x^2*(y^6+2*z^6)+x^8+y^9+3*z^9"
+        record = resolve(dict(polynomial=f, variables=list("xyz"), mode="intrinsic", search="quick"))
+        graph = record["dual_complex"]
+        self.assertEqual(graph["status"], "complete")
+        self.assertEqual(len(graph["vertices"]), 4)
+        pairs = Counter(frozenset(e["vertices"]) for e in graph["cells"])
+        self.assertEqual(sorted(pairs.values()), [2, 2, 2])
+        self.assertEqual(len(frozenset.intersection(*pairs)), 1)
+        self.assertEqual(dual_complex(record), graph)
+
     def test_public_odd_a2_has_one_internal_edge(self):
         result = resolve({"polynomial": "x*y-z^3", "variables": list("xyz"), "mode": "intrinsic"})
         dual = result["dual_complex"]

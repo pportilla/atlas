@@ -57,7 +57,7 @@ struct Intersections {
     // divisor k that cuts it, the component (from 1) that contains each
     // component of the intersection with k, in their order.
     std::map<Key,std::map<unsigned,std::vector<unsigned>>> split;
-    std::set<Key> matched_edges;
+    std::set<Key> matched_curves;
     explicit Intersections(const Value& request) : labels(names(request["labels"])) {
         std::map<std::string,unsigned> indices;
         for (unsigned i = 0; i < labels.size(); ++i) indices.emplace(labels[i],i);
@@ -95,7 +95,7 @@ struct Intersections {
         auto face = key;
         face.erase(face.begin()+position);
         if (fixed.count(face)) return 1;
-        if (matched_edges.count(face)) return index;
+        if (matched_curves.count(face)) return index;
         const auto parts = split.find(face);
         if (parts != split.end()) {
             const auto cut = parts->second.find(key[position]);
@@ -159,21 +159,28 @@ struct Intersections {
     }
 };
 
-// In a threefold, a rationally irreducible double intersection has a
-// transitive Galois action on its geometric curves. If a third divisor
-// cuts their union in exactly as many geometric points as curves, each
-// curve contains one point. These bijections determine the face maps up
-// to numbering whenever the graph linking split edges through triangles
+// Curves are double intersections on a threefold, or exceptional divisors
+// on its smooth strict surface. A rationally irreducible union of curves
+// is a transitive Galois orbit. If another divisor cuts their union in
+// exactly as many geometric points as curves, each curve contains one
+// point. These bijections determine the face maps up
+// to numbering whenever the graph linking split orbits through point cuts
 // is a forest. Around a cycle an actual transition could permute the
 // sheets, so leave that case to the chart overlap calculation.
-void match_conjugate_edges(Intersections& data, const Value& request) {
-    if (request["dimension"].asInt() != 3 || request["intrinsic"].asBool() ||
-        request["marked"].asBool() || !data.split.empty()) return;
+void match_conjugate_curves(Intersections& data, const Value& request) {
+    if (request["dimension"].asInt() != 3 || request["marked"].asBool() || !data.split.empty()) return;
+    const bool intrinsic = request["intrinsic"].asBool();
+    const size_t codim = intrinsic ? 2 : 3;
     std::set<Names> transitive;
-    for (const auto& pair : request["curve_orbits"]) {
-        Names edge = names(pair);
-        std::sort(edge.begin(), edge.end());
-        transitive.insert(std::move(edge));
+    if (intrinsic) {
+        for (const auto& name : data.labels)
+            if (request["orbits"].get(name, false).asBool()) transitive.insert(Names{name});
+    } else {
+        for (const auto& pair : request["curve_orbits"]) {
+            Names edge = names(pair);
+            std::sort(edge.begin(), edge.end());
+            transitive.insert(std::move(edge));
+        }
     }
     if (transitive.empty()) return;
     std::map<Key, Key> parent;
@@ -182,12 +189,16 @@ void match_conjugate_edges(Intersections& data, const Value& request) {
         while (parent.at(edge) != edge) edge = parent.at(edge);
         return edge;
     };
-    for (const auto& [triangle, points] : data.counts) {
-        if (triangle.size() > 3) return;
-        if (triangle.size() != 3) continue;
+    for (const auto& [cut, points] : data.counts) {
+        if (cut.size() > codim) return;
+        if (cut.size() != codim) continue;
+        // A single orbit opposite one fixed vertex already has a unique
+        // uniform attachment, even with multiple points per curve.
+        if (intrinsic && (data.counts.at({cut[0]}) == "1" || data.counts.at({cut[1]}) == "1"))
+            continue;
         Key first;
-        for (size_t j = 0; j < triangle.size(); ++j) {
-            Key edge = triangle;
+        for (size_t j = 0; j < cut.size(); ++j) {
+            Key edge = cut;
             edge.erase(edge.begin() + j);
             auto it = data.counts.find(edge);
             if (it == data.counts.end() || it->second.isNull()) return;
@@ -201,7 +212,7 @@ void match_conjugate_edges(Intersections& data, const Value& request) {
             else parent[next] = first;
         }
     }
-    for (const auto& item : parent) data.matched_edges.insert(item.first);
+    for (const auto& item : parent) data.matched_curves.insert(item.first);
 }
 
 // Does the union of the proposed divisors cover the intersection on every
@@ -368,8 +379,8 @@ Value graph_then_point(const Value& r) {
     return result;
 }
 
-// For a curve or surface, a single rational orbit opposite an unsplit
-// component has the same number of edges to every conjugate endpoint.
+// On a surface, matched orbits meet bijectively. A single rational orbit
+// opposite an unsplit component has equal multiplicity at each endpoint.
 Value boundary(const Value& request, const Intersections& data) {
     bool intrinsic = request["intrinsic"].asBool();
     int dimension = request["dimension"].asInt() - int(intrinsic);
@@ -408,6 +419,14 @@ Value boundary(const Value& request, const Intersections& data) {
         const Z pairs=Z(ids[a].size())*ids[b].size();
         const auto& row = data.counts.at(key);
         Z count=row.isNull() ? 0 : Z(row.asString());
+        if (data.matched_curves.count({a}) && data.matched_curves.count({b})) {
+            for (size_t i = 0; i < ids[a].size(); ++i) {
+                const auto& u = ids[a][i];
+                const auto& v = ids[b].at(i);
+                result["edges"].append(cell("C"+u+"-"+v+".1",{u,v},{u,v}));
+            }
+            continue;
+        }
         if (row.isNull() || count%pairs!=0 || (pairs>1 && ((ids[a].size()>1 && ids[b].size()>1) ||
                 !request["orbits"].get(data.labels[split],false).asBool() || request["marked"].asBool()))) {
             result["reason"] = "The incidences between the components of "+data.labels[a]+" and "+data.labels[b]+
@@ -733,7 +752,7 @@ Value execute(const Value& r) {
     if (op=="boundary") {
         Intersections data(r);
         if (!r["charts"].empty()) certify_relative_intersections(data, r["charts"]);
-        match_conjugate_edges(data, r);
+        match_conjugate_curves(data, r);
         return boundary(r, data);
     }
     if (op=="aliases") return aliases(r["old"],r["found"]);

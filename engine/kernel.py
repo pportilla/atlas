@@ -71,6 +71,14 @@ def _optional(function):
 
 
 @_optional
+def finite_tjurina(variables, equation):
+    """Return True for a certified finite Tjurina algebra at the origin, or None."""
+    _require(len(variables))
+    rows = _ask(f"finite_tjurina {len(variables)}", _lines(variables, (equation,)))
+    return True if rows == ["yes"] else None
+
+
+@_optional
 def present_outside(variables, ideal, removed):
     """Decide nonemptiness of a closed locus outside a union of closed centres."""
     _require(len(variables))
