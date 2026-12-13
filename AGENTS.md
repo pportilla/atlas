@@ -49,13 +49,6 @@ preserve its live parent. Group workspace bindings by that parent and show
 maps with both endpoints. Help, completion and workspace display must be
 able to describe these relationships without running a computation.
 
-For each new mathematical operation that Singular supports, add repeatable
-timing tests on the same inputs in both systems. Check mathematical agreement,
-run multiple trials, and record both timings and the comparison conditions.
-Use slower cases to guide optimization and rerun the original cases after
-each change, aiming to beat Singular consistently across the comparison
-suite. Report any remaining slower cases.
-
 ## GPU device layers
 
 `native/DEVICE.md` lists every device computation from the runtime up to
