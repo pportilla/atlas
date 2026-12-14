@@ -545,9 +545,11 @@ Json::Value run(const Json::Value& q) {
         // Chart gluing needs the prime itself. A count of one would also
         // allow a nonreduced plane curve, so require the cover proof here.
         const auto& rows = q["generators"];
-        if (step["action"] == "project" && q["relation"].isNull() && q["width"].asUInt() == 3 &&
-                q["dimension"] == "1" && rows.size() == 2) {
-            const std::string input = "curve_cover_prime\n" + rows[0].asString() + "\n" + rows[1].asString() + "\n";
+        const auto width = q["width"].asUInt();
+        if (step["action"] == "project" && q["relation"].isNull() && width >= 3 &&
+                q["dimension"].asString() == std::to_string(width - 2) && rows.size() >= 2) {
+            std::string input = "curve_cover_prime " + std::to_string(width) + "\n";
+            for (const auto& row : rows) input += row.asString() + "\n";
             std::unique_ptr<char, decltype(&atlas_groebner_release)> reply(
                 atlas_ideal(input.data(), input.size()), atlas_groebner_release);
             if (reply && std::string(reply.get()) == "yes\n") step["action"] = "prime";

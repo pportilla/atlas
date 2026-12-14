@@ -255,6 +255,14 @@ Value singular_orbit(const Value& request) {
     const auto dim=atlas::primary::dimension_lex(ideal,n);
     Value result;
     result["kind"] = dim<0 ? "empty" : dim==0 ? "points" : "positive_dimension";
+    // A repeated facet gives a centre on the exceptional divisor. One
+    // interior ray of a regular fan gives the usual point blowup, while
+    // several rays can already separate branches. Leave lower-dimensional
+    // faces on the usual schedule: a large fan over a repeated edge can
+    // require far more work than the first blowups at the origin.
+    const unsigned ambient=request["ambient_width"].asUInt(), rays=request["ray_count"].asUInt();
+    if (dim>0 && ambient>1 && request["face_dimension"].asUInt()==ambient-1 && rays>ambient)
+        result["opening"]=rays>ambient+1 ? "atlas" : "order";
     result["dimension"] = dim;
     result["ideal"] = array();
     for (const auto& g : ideal) result["ideal"].append(atlas::local::encode_row(g));

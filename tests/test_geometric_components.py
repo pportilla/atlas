@@ -26,6 +26,11 @@ class ComponentTests(unittest.TestCase):
         curve = (base, z**2+2*y**6+2*y**3+3)
         with patch("engine.geometric_components._shape", side_effect=AssertionError("projection")):
             self.assertEqual(geometric_components(self.v, curve, 1), [ideal_basis(self.v, curve)])
+            # One zero of the branch polynomial is double. All the
+            # geometric factors are still accounted for by a simple zero.
+            axes = (*self.v, sp.Symbol("w"))
+            cylinder = (base, z**2+x**2*(1+2*y**6))
+            self.assertEqual(geometric_components(axes, cylinder, 2), [ideal_basis(axes, cylinder)])
         # A square discriminant leaves two distinct curves. The original
         # projection must still run and recover both of them.
         with patch("engine.geometric_components._shape", wraps=_shape) as project:

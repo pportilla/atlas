@@ -131,9 +131,9 @@ def blowups_over_the_atlas():
     rules started at the origin, which are the first choice. Inside this
     context it continues instead with the same rules over the whole toric
     atlas (`atlas_blowups`), where the modification has already simplified
-    the singular locus. engine/origin_backend.py asks for this once the
-    rules started at the origin have had their first turns. The Newton lane
-    of an exhaustive race asks for it at once, and the coordinator makes the
+    the singular locus. engine/origin_backend.py can ask for this before
+    the first turns at the origin on a fan with several exceptional rays.
+    The Newton lane of an exhaustive race asks for it at once, and the coordinator makes the
     record wait for the other lanes (engine/exhaustive_resolution.py).
     """
     token = _OVER_THE_ATLAS.set(True)
@@ -153,7 +153,7 @@ def over_the_atlas(record):
 
 
 def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count_strata=True,
-           certify_subfaces=False, diagnostics=None, before_points=None, nonisolated_face=None):
+           certify_subfaces=False, diagnostics=None, before_points=None, nonisolated_face=None, opening=None):
     """The numerical data, the strata over the origin and the blowups made.
 
     `poly` is the reduced equation, in the coordinates of the fan. `parts`
@@ -208,11 +208,11 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
 
     def nondegenerate(face):
         if face not in certified:
-            status = certify_face({exponents[j]: poly[exponents[j]] for j in face})["status"]
-            if status == "undetermined":
+            proof = certify_face({exponents[j]: poly[exponents[j]] for j in face})
+            if proof["status"] == "undetermined":
                 raise GiveUp("A face could not be decided.")
-            certified[face] = status == "nondegenerate"
-        return certified[face]
+            certified[face] = proof
+        return certified[face]["status"] == "nondegenerate"
 
     def label(ray):
         return names[ray] if names else f"E{ray - n + 1}"
@@ -305,7 +305,8 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
             if orbit["ordinary_fixed"]:
                 chart = dict(width=n, free=free_axes, ordinary_fixed=orbit["ordinary_fixed"],
                              equation=centre_rows(coords, (support.strict(cone),))[0])
-            result = repair_operation("singular_orbit", width=len(free),
+            result = repair_operation("singular_orbit", width=len(free), ambient_width=n, ray_count=len(rays),
+                                      face_dimension=certified[face]["face_dimension"],
                                       equation=centre_rows(free, (on_orbit,))[0], chart=chart)
             if result["kind"] == "positive_dimension":
                 if nonisolated_face is not None:
@@ -313,6 +314,8 @@ def strata(poly, variables, fan, parts=None, names=None, deadline=None, *, count
                     if alternative is not None:
                         return {"alternative": alternative}
                 if count_strata or deadline is None or not _OVER_THE_ATLAS.get():
+                    if opening is not None and not opening and "opening" in result:
+                        opening.append(result["opening"])
                     raise GiveUp("The strict transform fails normal crossings on a positive-dimensional locus "
                                  f"in chart N{ci+1}. Its dimension on this orbit is {result['dimension']}.")
                 curves.append(ci)

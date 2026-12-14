@@ -75,6 +75,16 @@ def over_the_atlas(text=SEXTIC):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class BlowupsOverTheAtlas(unittest.TestCase):
+    def test_only_positive_dimensional_facet_repairs_change_the_opening(self):
+        for text, expected in (
+                ("(Z^3+Z*Y^3+X^9+X*Y^4)^2+Y^10+4*X^20+Z^7", ["atlas"]),
+                ("(X^3+Y^3+Z^3)^2+X^9+2*Y^9+3*Z^9", ["order"]),
+                ("Z^5+(Y^3-X^4)^2+X^7*Y", [])):
+            with self.subTest(text=text):
+                opening = []
+                resolve_newton(parse(text, V), V, "intrinsic", defer_outputs=True, frames="linear", opening=opening)
+                self.assertEqual(opening, expected)
+
     def test_intrinsic_curve_covers_and_conjugate_arms_replay(self):
         from engine.resolution_complex import dual_complex
 
@@ -285,6 +295,27 @@ class LaneOfTheSmoothCentreProcess(unittest.TestCase):
                 self.assertIsNone(record)
                 self.assertEqual(seen, [False])
                 self.assertEqual(reasons, ["No rule answered here."])
+
+    def test_early_atlas_decline_keeps_all_origin_rules(self):
+        with patch("engine.newton_backend.resolve_newton", return_value=None) as trial, \
+                patch.object(lb, "acampo_over", side_effect=lb.GiveUp("declined")) as fallback:
+            answer = origin_backend._resolve(parse("X^2+Y^3+Z^4", V), V, "intrinsic", None, safe=True,
+                                             after_newton=True, opening="atlas")
+        self.assertIsNone(answer)
+        trial.assert_called_once()
+        fallback.assert_called_once()
+        self.assertCountEqual(fallback.call_args.kwargs["rules"], ["order", "complete", "direct"])
+        self.assertIsNone(fallback.call_args.kwargs["deadline"])
+        self.assertIsNone(fallback.call_args.kwargs["budget"])
+        self.assertIsNone(fallback.call_args.kwargs["interlude"])
+
+    def test_order_opening_requires_a_proof_to_restrict_the_locus(self):
+        for text, isolated in (("X^2+Y^3+Z^4", True), ("X^2+Y^3", False),
+                               ("2147483647*X^2+X*Y+Y^2+Z^2", False)):  # bad reduction
+            with self.subTest(text=text), patch.object(lb, "acampo_over", side_effect=lb.GiveUp()) as search:
+                origin_backend._resolve(parse(text, V), V, "intrinsic", None, safe=True, opening="order")
+                self.assertEqual(search.call_args.kwargs["isolated_origin"], isolated)
+                self.assertEqual(search.call_args.kwargs["rules"], ("order", "complete", "direct"))
 
     def answers(self, *replies):
         """The requests made to the process while it gives the replies in turn."""

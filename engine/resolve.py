@@ -809,6 +809,7 @@ def _resolve_polynomial(p, request, start, *, verified=None, notes=None):
     # to the smooth-centre rules below. A decline is never the outcome of
     # the request.
     newton_declines = {}
+    opening = []
 
     def newton(frames=None):
         """A proposal of the Newton method, or None with its reasons recorded for the hand-over."""
@@ -820,7 +821,7 @@ def _resolve_polynomial(p, request, start, *, verified=None, notes=None):
             proposal = resolve_newton(p, variables, mode, compute=compute,
                                       seconds=1200 if exhaustive else quick_newton_seconds(request),
                                       defer_outputs=True, verified=verified, integrals=bool(selected_zetas(request)),
-                                      diagnostics=newton_declines, frames=frames)
+                                      diagnostics=newton_declines, frames=frames, opening=opening)
             if proposal is None and frames is None:
                 fallback_details.append("The Newton search returned no certified atlas.")
         except NonReducedError:
@@ -858,7 +859,8 @@ def _resolve_polynomial(p, request, start, *, verified=None, notes=None):
         r = exhaustive_search(p, variables, mode, compute=compute, integrals=bool(selected_zetas(request)),
                               verified=verified, zetas_only=request.get("zetas_only", False))
     elif r is None and native_range and singular and len(variables) == 3:
-        r = smooth_centres(15, "The successive blowup search returned no certified atlas.")
+        r = smooth_centres(15, "The successive blowup search returned no certified atlas.",
+                           opening=opening[0] if safe and mode == "intrinsic" and opening else None)
         if r is None:
             # In three variables the adapted Newton frames come after these blowups.
             r = newton("adapted")

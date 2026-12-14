@@ -592,3 +592,39 @@ Write $G_t=z^3+tzy^3+x^9+xy^4$ and $f_t=G_t^2+y^{10}+4x^{20}+z^7$. The two mixed
 | branches | 0.007 | 1.638 | 4 | 6 |
 
 On the same host, isolation times are medians of three trials after one warm-up with the polynomial already loaded. They include the native call and any local fallback. Solve times come from one Atlas CLI record per surface and include isolation. Replay runs separately.
+
+## Intrinsic surface regressions and larger exceptional fibres
+
+Run `python3 benchmarks/intrinsic_covers.py --compare /path/to/old/atlas` with a separate build of the baseline. The [driver](intrinsic_covers.py) alternates which build runs first and checks the full labelled graph against the other build and each saved-record replay. It reports every case whose median increased. The table gives medians of three fresh CLI runs per build on the same CPUs, using the default 20-second quick budget. The baseline was `5b131c1`. Times are Atlas solve seconds, with replay checked separately.
+
+| Control | Baseline | Updated |
+|---|---:|---:|
+| original_0 | 4.038 | 0.390 |
+| mixed_0 | 4.515 | 0.919 |
+| original_1 | 4.248 | 0.716 |
+| mixed_1 | 6.910 | 1.812 |
+| quintic | 0.664 | 0.243 |
+| cubic_3 | 0.298 | 0.147 |
+| cubic_4 | 1.380 | 0.343 |
+| branches | 2.100 | 0.293 |
+| **Sum of medians** | **24.153** | **4.863** |
+
+Run `python3 benchmarks/intrinsic_covers.py --stress` for the six additional [surface equations](intrinsic_covers.py). The table gives one run of each in seconds. Five exhausted the quick budget when rerun individually on the baseline. The sixth, `mixed_xyz`, timed out during the parallel screen but finished in the separate baseline run.
+
+| Case | Baseline | Updated | Vertices | Edges |
+|---|---:|---:|---:|---:|
+| branches_4 | timeout | 0.280 | 5 | 8 |
+| branches_5 | timeout | 0.891 | 6 | 10 |
+| branches_6 | timeout | 0.517 | 7 | 12 |
+| orbit_27 | timeout | 0.145 | 28 | 27 |
+| mixed_xy | timeout | 7.095 | 3 | 2 |
+| mixed_xyz | 15.352 | 11.618 | 3 | 2 |
+
+The branch examples have two edges per arm. The 27 arms of `orbit_27` form one rational orbit, each with a single edge to the central vertex. All six graphs agreed with replay. The [maximal order calculation](../native/resolution-algorithms.md#the-locus-of-maximal-order-near-the-fibre) and [geometric component tests](../native/resolution-algorithms.md#geometric-component-counts-on-coordinate-plane-curves) describe the certificates and their fallbacks.
+
+Eight of the 28 exploratory inputs still reached the quick deadline in a parallel rerun. Write $H_n=x^n+y^n+z^n$ and $P_j=x^j+2y^j+3z^j$, and use $G_t$ as above. These are candidates for further profiling.
+
+- $H_n^2+(y^{n+1}+z^{n+1})^2+P_{2n+3}$ for $n=3,4$
+- $H_3^2+2x^8+P_9$ and $H_4^2+P_{11}$
+- $G_t^2+y^{12}+4x^{24}+z^9$ for $t=0,1$
+- $G_0^2+x^{21}+2y^{11}+z^7$ and $z^3+(y^2-x^3)^3+x^{10}$

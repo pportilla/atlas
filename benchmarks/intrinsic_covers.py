@@ -28,6 +28,18 @@ def cases():
     yield "branches", "(x^3+y^3+z^3)^2+x^2*(y^6+2*z^6)+x^8+y^9+3*z^9", 4, 6
 
 
+def stress_cases():
+    for n in (4, 5, 6):
+        g = f"(x^{n}+y^{n}+z^{n})"
+        f = f"{g}^2+x^2*(y^{2*n}+2*z^{2*n})+x^{2*n+2}+y^{2*n+3}+3*z^{2*n+3}"
+        yield f"branches_{n}", f, n+1, 2*n
+    yield "orbit_27", "(x^3+y^3+z^3)^2+x^9+2*y^9+3*z^9", 28, 27
+    g = "(z^3+z*y^3+x^9+x*y^4)"
+    f = f"{g}^2+y^10+4*x^20+z^7"
+    yield "mixed_xy", f"{f}+x^2*y^4*{g}", 3, 2
+    yield "mixed_xyz", f"{f}+x*y^5*z^4", 3, 2
+
+
 def isolation(equation, trials=3):
     axes = np.symbols("x y z")
     f = np.from_terms(axes, parse_expression(equation, list("xyz")))
@@ -41,29 +53,56 @@ def isolation(equation, trials=3):
     return median(samples[1:])*1000
 
 
-def solve(equation, vertices, edges, mode):
+def solve(equation, vertices, edges, mode, cli):
     with TemporaryDirectory() as directory:
         path = Path(directory)/"resolution.json"
-        raw = subprocess.check_output([ROOT/"atlas", "resolve", equation, "--vars", "x,y,z",
-                                       "--mode", "intrinsic", mode, "--json"])
+        raw = subprocess.check_output([cli, "resolve", equation, "--vars", "x,y,z",
+                                       "--mode", "intrinsic", mode, "--json"], cwd=cli.parent)
         record = json.loads(raw)
         graph = record["dual_complex"]
         if (record["status"], graph["status"], len(graph["vertices"]), len(graph["cells"])) != (
                 "resolved", "complete", vertices, edges):
             raise AssertionError((equation, record.get("diagnostic"), graph))
         path.write_bytes(raw)
-        replay = subprocess.check_output([ROOT/"atlas", "recompute-dual-complex", path])
+        replay = subprocess.check_output([cli, "recompute-dual-complex", path], cwd=cli.parent)
         if json.loads(replay) != graph:
             raise AssertionError("Replay disagrees for " + equation)
-        return record["elapsed_ms"]/1000
+        return record["elapsed_ms"]/1000, graph
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exhaustive", action="store_true", help="use Atlas's unbounded search")
-    mode = "--exhaustive" if parser.parse_args().exhaustive else "--quick"
-    print(f"case          isolation ms   {mode} solve s")
-    for label, equation, vertices, edges in cases():
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--stress", action="store_true", help="run the larger branch and mixed-term examples")
+    group.add_argument("--compare", type=Path, help="alternate the original eight cases with a baseline Atlas CLI")
+    parser.add_argument("--trials", type=int, help="trials per case (default 3 with --compare, otherwise 1)")
+    args = parser.parse_args()
+    if args.trials is not None and args.trials < 1:
+        parser.error("--trials must be positive")
+    trials = args.trials or (3 if args.compare else 1)
+    mode = "--exhaustive" if args.exhaustive else "--quick"
+    builds = [ROOT/"atlas"]
+    if args.compare:
+        builds.insert(0, args.compare.resolve())
+    print(f"case          isolation ms   {mode} solve s" + ("    baseline s" if args.compare else ""))
+    slower = []
+    for index, (label, equation, vertices, edges) in enumerate(stress_cases() if args.stress else cases()):
         elapsed_ms = isolation(equation)
-        elapsed = solve(equation, vertices, edges, mode)
-        print(f"{label:<12} {elapsed_ms:13.3f} {elapsed:17.3f}", flush=True)
+        samples = {cli: [] for cli in builds}
+        expected = None
+        for i in range(trials):
+            for cli in (reversed(builds) if (index+i)%2 else builds):
+                elapsed, graph = solve(equation, vertices, edges, mode, cli)
+                if expected is not None and graph != expected:
+                    raise AssertionError("Labelled graph changed for " + label)
+                expected = graph
+                samples[cli].append(elapsed)
+        current = median(samples[builds[-1]])
+        previous = median(samples[builds[0]])
+        if current > previous:
+            slower.append(label)
+        print(f"{label:<12} {elapsed_ms:13.3f} {current:17.3f}" +
+              (f" {previous:13.3f}" if args.compare else ""), flush=True)
+    if slower:
+        raise SystemExit("Higher median solve time for " + ", ".join(slower))

@@ -12,9 +12,13 @@
 #include "rational_sparse_json.hpp"
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <tuple>
+
+extern "C" char* atlas_ideal(const char*, size_t) noexcept;
+extern "C" void atlas_groebner_release(char*) noexcept;
 
 namespace {
 using namespace atlas::local;
@@ -1154,6 +1158,19 @@ void Driver::ambient_complex() {
         }
 }
 
+// A proof on the closed region also covers its open subset after deleting
+// holes. On any decline, compute the singular ideal and test presence as usual.
+bool smooth_on(size_t width, int dimension, const Basis &carrier, const Basis &owned) {
+    if (owned.empty() || carrier.size() + dimension != width) return false;
+    std::string input = "smooth_on " + std::to_string(width) + " " + std::to_string(dimension)
+                      + " " + std::to_string(carrier.size()) + "\n";
+    for (const auto &f : carrier) input += encode_row(f) + "\n";
+    for (const auto &f : owned) input += encode_row(f) + "\n";
+    std::unique_ptr<char, decltype(&atlas_groebner_release)> reply(
+        atlas_ideal(input.data(), input.size()), atlas_groebner_release);
+    return reply && std::string(reply.get()) == "yes\n";
+}
+
 void Driver::intrinsic_complex() {
     Group pieces;
     std::map<Piece, std::set<std::string>> labels;
@@ -1161,12 +1178,15 @@ void Driver::intrinsic_complex() {
         auto &c = charts[i];
         for (const auto &[strict, hypersurface] : c.strict) {
             const auto carrier = append(c.ambient, hypersurface);
-            V query;
-            query["ideal"] = rows(carrier);
-            query["dimension"] = dimension;
-            auto singular = call("smooth", i, query);
-            if (!singular.isNull() && present(i, append(parse(singular, c.width), c.owned)))
-                throw Incomplete{};
+            if (!smooth_on(c.width, dimension, carrier, c.owned) &&
+                (c.holes.empty() || present(i, append(carrier, c.owned)))) {
+                V query;
+                query["ideal"] = rows(carrier);
+                query["dimension"] = dimension;
+                auto singular = call("smooth", i, query);
+                if (!singular.isNull() && present(i, append(parse(singular, c.width), c.owned)))
+                    throw Incomplete{};
+            }
             std::vector<Basis> local;
             std::set<Basis> seen;
             for (const auto &[label, divisor] : c.boundary) {

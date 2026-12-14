@@ -33,6 +33,7 @@ class KernelIdealTests(unittest.TestCase):
         surface = core**2+b**5*core+b**10+4*a**20+c**7
         with patch.object(local_kernel, "local_request", side_effect=AssertionError("full length")):
             self.assertTrue(origin_backend._isolated(axes, surface))
+            self.assertTrue(origin_backend._isolated(axes, surface+(a**2*b**4-b**5)*core))
         # A bad reduction, a singular line away from the origin, and a
         # singular line through the origin all need the local fallback.
         for f, isolated in ((2147483647*a**2+a*b+b**2+c**2, True),
@@ -174,6 +175,25 @@ class KernelIdealTests(unittest.TestCase):
             equations = (base+w, cover+(2**260+1)*z**8*base, w)
             with self.subTest(cover=cover):
                 self.assertEqual(kernel.plane_components((z, w, x, y), equations, (cover,), ()), (1, 1))
+
+    def test_one_simple_branch_suffices_on_a_cylinder(self):
+        base = x*y-1
+        h = (x-1)**2*(x-2)
+        for cover in (z**3+h, h*z**3+1, (z+2)**2+h):
+            with self.subTest(cover=cover):
+                equations = (base, cover, (2**200+3)*z*base+x*cover)
+                self.assertEqual(kernel.plane_components((x, w, z, y), equations, (), (), 2), (1, 1))
+                self.assertEqual(kernel.plane_components((x, w, z, y), equations, (w,), (), 2), (0, 0))
+                self.assertIsNone(kernel.plane_components((x, y, z), (*equations, x-2), (), ()))
+
+    def test_smooth_on_differentiates_only_carrier_equations(self):
+        for variables in ((x, y, z), (x, y, z, w)):
+            for region, expected in ((x-1, "yes"), (x, "unknown")):
+                # xy=z^2 is singular above the origin even if the region
+                # contributes additional independent equations.
+                reply = kernel._ask(f"smooth_on {len(variables)} {len(variables)-1} 1",
+                                    kernel._lines(variables, (x*y-z*z, region)))
+                self.assertEqual(reply, [expected])
 
     def test_curve_cover_declines_without_an_irreducibility_proof(self):
         for base, cover in (

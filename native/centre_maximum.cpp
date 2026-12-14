@@ -3430,9 +3430,21 @@ V maximum(const V& request) {
         // affine space, is left out.
         std::optional<Ideal> near;
         std::vector<Ideal> primes;
-        if (request["order_only"].asBool() && !item.value.at(0).infinite && item.value.at(0).q > 1)
-            near = locus_near(original, joined(chart, back(locus)), chart.empty() ? strict : Ideal{},
-                              static_cast<unsigned>(item.value.at(0).q.get_num().get_ui()), working, &primes);
+        if (request["order_only"].asBool() && !item.value.at(0).infinite && item.value.at(0).q > 1) {
+            const auto equations = joined(chart, back(locus));
+            // For a certified isolated germ the maximal-order rule starts
+            // with the origin and blows up inside the singular locus as
+            // long as the order exceeds one. Inductively the map is an
+            // isomorphism off the origin near the fibre. All components
+            // through the working set therefore lie on the full fibre
+            // (including points owned by other charts). Only their
+            // reduced support is used to choose the next smooth centre.
+            if (!request["isolated_fibre"].empty())
+                near = joined(equations, ideal_of(request["isolated_fibre"]));
+            else
+                near = locus_near(original, equations, chart.empty() ? strict : Ideal{},
+                                  static_cast<unsigned>(item.value.at(0).q.get_num().get_ui()), working, &primes);
+        }
         Ideal gens;
         if (near) {
             gens = *near;

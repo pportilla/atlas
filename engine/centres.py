@@ -607,7 +607,7 @@ def _affine_maximum(variables, ambient, dimension, strict, divisors, working, re
 
 
 def maximum(variables, ambient, dimension, strict, divisors, working, records, births, deadline=None, away=(),
-            order_only=False):
+            order_only=False, isolated_fibre=()):
     """The maximum of the invariant of the hypersurface `strict` over a closed
     set of the chart, and the locus where it is attained.
 
@@ -621,6 +621,10 @@ def maximum(variables, ambient, dimension, strict, divisors, working, records, b
     does not meet the set. The generators are a `Locus`, which lists the
     prime components of the locus when the kernel certified them.
 
+    Only the maximal order rule starting at a certified isolated germ
+    supplies `isolated_fibre`. These equations must define the full inverse
+    image of the origin on this chart, including points owned elsewhere.
+
     The points of the closed sets V(Z), Z in `away`, are left out of the set:
     the rest is covered by the open sets where a product of one generator of
     each Z is invertible.
@@ -630,7 +634,7 @@ def maximum(variables, ambient, dimension, strict, divisors, working, records, b
     its packed range.
     """
     found = _native_maximum(variables, ambient, dimension, strict, divisors, working, records, births, deadline, away,
-                            order_only)
+                            order_only, isolated_fibre)
     if found is not _DECLINED:
         return found
     return _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, records, births, deadline, away,
@@ -666,7 +670,7 @@ def native_failure(answer, **kinds):
 
 
 def _native_maximum(variables, ambient, dimension, strict, divisors, working, records, births, deadline, away,
-                    order_only=False):
+                    order_only=False, isolated_fibre=()):
     """One call of native/centre_maximum.cpp, or _DECLINED for the step-by-step route."""
     from . import native_library
     from .kernel import exprs
@@ -688,6 +692,7 @@ def _native_maximum(variables, ambient, dimension, strict, divisors, working, re
         identities=[v._coords[0].identity for v in variables], ambient=rows(ambient), dimension=dimension,
         strict=rows(strict), divisors=[[label, rows(ideal)] for label, ideal in divisors],
         working=[rows(w) for w in working], away=[rows(z) for z in away], births=list(births), order_only=order_only,
+        isolated_fibre=rows(isolated_fibre),
         records={label: None if record is None else invariant_row(record) for label, record in records.items()},
         seconds=None if deadline is None else deadline - monotonic(),
         packed_present=current_execution() is None and (scope is None or scope.compute == "cpu"),

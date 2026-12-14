@@ -144,7 +144,8 @@ def fan_faces(poly, fan):
 
 
 def _assemble(poly, variables, mode, fan, matrix, compute, deadline=None, *, original, defer_outputs=False,
-              diagnostics=None, before_repair=None, repair_points=True, clean_fans=None, graph_fallback=None):
+              diagnostics=None, before_repair=None, repair_points=True, clean_fans=None, graph_fallback=None,
+              opening=None):
     n=len(variables)
     rays, cones=fan['rays'],fan['cones']
     exponents, valuations, orders, exceptional_orders, minima, face_masks = fan_faces(poly, fan)
@@ -180,7 +181,8 @@ def _assemble(poly, variables, mode, fan, matrix, compute, deadline=None, *, ori
         # Repair uses the fan and adapted equation. A failed trial has no
         # atlas to return, so test its singular orbits before expanding charts.
         repair = repair_strata(poly, variables, fan, deadline=deadline, count_strata=False,
-                               diagnostics=diagnostics, before_points=before_repair, nonisolated_face=graph_fallback)
+                               diagnostics=diagnostics, before_points=before_repair, nonisolated_face=graph_fallback,
+                               opening=opening)
         if repair is not None and "alternative" in repair:
             return repair["alternative"]
         if repair is None:
@@ -297,10 +299,12 @@ def _blow_up_failures(result, variables, mode, original, defer_outputs, repair):
 
 
 def _repaired_boundary(record, polynomial):
-    from .atlas import boundary_complex, from_record, to_json
+    from .atlas import from_record, outputs, to_json
     charts = from_record(record, polynomial, native=True)
     record['atlas'] = to_json(charts)
-    record['dual_complex'] = boundary_complex(charts, len(record['variables']), record['mode'] == 'intrinsic')
+    # Use the same verified crossings and relative incidences as replay.
+    checked = outputs(charts, len(record['variables']), intrinsic=record['mode'] == 'intrinsic', integrals=False)
+    record['dual_complex'] = checked['dual_complex']
 
 
 def _decline_reason(error):
@@ -317,7 +321,7 @@ ADAPTED_FRAMES_DIMENSION = 4
 
 
 def resolve_newton(poly, variables, mode, compute=None, seconds=120, *, defer_outputs=False, verified=None, integrals=False,
-                   construct=True, diagnostics=None, frames=None):
+                   construct=True, diagnostics=None, frames=None, opening=None):
     """A regular Newton modification, completed by blowups where a face is
     degenerate. Those blowups may use `seconds` in all, over the coordinate
     choices tried; past that the degenerate choices give no answer.
@@ -326,6 +330,10 @@ def resolve_newton(poly, variables, mode, compute=None, seconds=120, *, defer_ou
     frames with their point repairs, "adapted" for the triangular changes of
     coordinates alone, "all" for both in that order. By default the adapted
     frames are included from ADAPTED_FRAMES_DIMENSION variables on.
+
+    An optional empty list `opening` receives the first suggested opening
+    rule for a positive-dimensional defect on a facet. The caller uses it
+    only if the Newton search declines.
 
     Returns None when the Newton method does not apply to this germ, for the
     caller to hand it over to another method. Each construction is tried on
@@ -455,7 +463,7 @@ def resolve_newton(poly, variables, mode, compute=None, seconds=120, *, defer_ou
         return _assemble(transformed,variables,mode,fan,matrix,compute,deadline,original=poly,
                          defer_outputs=defer_outputs, diagnostics=diagnostics,
                          before_repair=intrinsic_trial if mode == 'intrinsic' else None, clean_fans=clean_fans,
-                         graph_fallback=graph_fallback if transformed == poly else None)
+                         graph_fallback=graph_fallback if transformed == poly else None, opening=opening)
 
     choices = attempt("linear_frames", lambda: list(coordinate_choices(poly,len(variables)))) or ()
     for transformed,matrix,_ in choices:

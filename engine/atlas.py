@@ -603,6 +603,25 @@ def _intrinsic_product(charts, dimension, canonical_cover=False):
     return {**boundary, "vertices": [{**v, "dimension": d} for v,d in zip(boundary["vertices"], dimensions)]}
 
 
+def _support_crossings(chart, dimension):
+    """Recheck intrinsic crossings after removing certified axis multiplicities."""
+    from dataclasses import replace
+    from .chart_gluing_kernel import rows, values
+    from .kernel_json import kernel_json
+    from .native_library import _kernel
+    if not hasattr(_kernel(), "atlas_support_axes_abi"):
+        return False
+    axes = chart.variables
+    extra = kernel_json("atlas_owned_chart_incidence", "support_axes", width=len(axes), dimension=dimension,
+                        ambient=rows(axes, chart.ambient), fibre=[], region=[], holes=[],
+                        labels=[rows(axes, ideal) for _, _, _, ideal in chart.components])
+    if not extra or not any(extra):
+        return False
+    components = tuple((name, m, nu, (*ideal, *values(axes, added)))
+                       for (name, m, nu, ideal), added in zip(chart.components, extra, strict=True))
+    return not _own_failures(replace(chart, components=components), dimension, {})[0]
+
+
 def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=False, verified_embedded=False, canonical_steps=()):
     """The exceptional intersections meeting the origin. Restriction to each
     smooth strict component computes its boundary in intrinsic mode."""
@@ -658,7 +677,7 @@ def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=Fals
         known = {}
         for c in charts:
             owned = replace(c, fibre=tuple(dict.fromkeys((*c.region, *c.fibre))), region=())
-            if _own_failures(owned, dimension, known)[0]:
+            if _own_failures(owned, dimension, known)[0] and not _support_crossings(owned, dimension):
                 reason = "The local branches of the restricted exceptional divisors need separate incidences."
                 break
     if incomplete_repair:

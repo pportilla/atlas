@@ -20,8 +20,7 @@ This engine needs no hypothesis on the Newton polyhedron. It is used when
 the engines that read a resolution off the polyhedron give no answer.
 
 Along a curve of singular points the rules started at the origin can meet
-loci that cost far more than the germ deserves. For a surface, when each
-rule has had its first turn without an answer, the same rules are tried
+loci that cost far more than the germ deserves. For a surface, the same rules are tried
 once over the whole atlas of a regular Newton modification of the germ
 (engine/newton_repair.py, `blowups_over_the_atlas`), where the modification
 has already simplified the singular locus. The record is then the one of
@@ -54,7 +53,8 @@ SAFE_TURN_SECONDS = 10
 
 
 def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, tangent_only=False,
-                   verified=None, integrals=False, skip_tangent=False, safe=False, diagnostics=None, turn=None):
+                   verified=None, integrals=False, skip_tangent=False, safe=False, diagnostics=None, turn=None,
+                   opening=None):
     """The record of the resolution, or None when the rule gives no answer in
     the time allowed. `poly` maps exponents to rational coefficients of the
     reduced equation.
@@ -87,7 +87,7 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
                               "variables": list(variables), "mode": mode, "seconds": left,
                               "defer_outputs": defer_outputs, "tangent_only": tangent_only,
                               "skip_tangent": skip_tangent, "safe": safe, "turn": turn,
-                              "after_newton": after_newton})
+                              "after_newton": after_newton, "opening": opening})
         try:
             from . import fork_server
             done = fork_server.run([sys.executable, "-m", "engine.origin_backend"], input=request, text=True,
@@ -126,7 +126,7 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
         if mode == "intrinsic":
             from .exhaustive_resolution import refine_intrinsic_boundary
             record, checked = refine_intrinsic_boundary(poly, variables, record, checked, deadline, integrals,
-                                                        safe=safe, turn=turn)
+                                                        safe=safe, turn=turn, opening=opening)
             if not defer_outputs:
                 record["dual_complex"] = checked[1]["dual_complex"]
         if verified is not None:
@@ -158,7 +158,7 @@ def strict_components(symbols, equation, factors, *, separate):
 
 def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_only=False, skip_tangent=False,
              full_boundary=False, order_only=False, safe=False, reasons=None, turn=None, live_charts=None,
-             after_newton=False):
+             after_newton=False, opening=None):
     """The computation of `resolve_origin`, in this process.
 
     With `order_only`, only the maximal order rule runs, and only at an
@@ -172,7 +172,10 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
     With `after_newton`, when the rules of a surface germ take turns and
     each has had its first turn without an answer, they are tried once over
     the atlas of a Newton modification, for as long as their second round
-    would last. The rules share one opening turn with a cap of
+    would last. With `opening="atlas"`, try that same proposal before the
+    opening turns, keeping the rules at the origin on any decline.
+    With `opening="order"`, try the maximal order rule first even at
+    isolated points. The rules share one opening turn with a cap of
     local_blowups.INTERLUDE_TURN_SECONDS per rule. A record found there is
     the one of the Newton method (`newton_backend.resolve_newton`), returned
     as it is.
@@ -199,13 +202,21 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
     # curve or surface of singular points the maximal order rule comes
     # first: it blows up that locus whole and needs no hypersurface of
     # maximal contact. Each keeps a share of the time for the other.
-    isolated = _isolated(symbols, equation)
+    from .kernel import finite_tjurina
+    isolated_origin = bool(finite_tjurina(symbols, equation))
     if order_only:
-        if not isolated:
+        if not isolated_origin and not _local_isolated(symbols, equation):
             return None
         rules = ("order",)
+    elif opening == "order":
+        # A failed certificate needs no length calculation for this order
+        # of the rules. It leaves the entire order locus in play.
+        rules = ("order", "complete", "direct")
     else:
+        isolated = isolated_origin or _local_isolated(symbols, equation)
         rules = ("complete", "order", "direct") if isolated else ("order", "complete", "direct")
+        if not isolated:
+            opening = None
     if len(symbols) >= 4 and not (skip_tangent or order_only):
         rules = ("tangent",) if tangent_only else ("tangent", *rules)
     intrinsic = mode == "intrinsic"
@@ -238,11 +249,15 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
             return record is not None
 
         use = after_newton and turns is not None and len(symbols) == 3 and not order_only
+        if use and opening == "atlas":
+            if newton_atlas():
+                raise GiveUp("The rules over the Newton atlas answered first.")
+            use = False
         return acampo_over(symbols, components, symbols, dimension=len(symbols), rules=rules, deadline=deadline,
                            budget=None if seconds is None or safe else 400,
                            count_strata=not (defer_outputs or intrinsic),
                            intrinsic=intrinsic and not full_boundary, rounds=turns,
-                           interlude=newton_atlas if use else None)
+                           interlude=newton_atlas if use else None, isolated_origin=isolated_origin)
 
     try:
         if rules[0] == "tangent" and (len(parts) > 1 or safe and len(rules) > 1):
@@ -277,9 +292,12 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
 def _isolated(symbols, equation):
     """Whether the singular point is isolated: its Tjurina number is finite (native local algebra)."""
     from .kernel import finite_tjurina
+    return finite_tjurina(symbols, equation) or _local_isolated(symbols, equation)
+
+
+def _local_isolated(symbols, equation):
+    """Choose the order of the rules when the finite-quotient certificate declined."""
     from .local_kernel import local_request
-    if finite_tjurina(symbols, equation):
-        return True
     try:
         length, *_ = local_request("local_tjurina_number", symbols, "grevlex", (equation,),
                                    point=(0,) * len(symbols))
@@ -372,5 +390,5 @@ if __name__ == "__main__":
                       asked["mode"], asked["seconds"], defer_outputs=asked.get("defer_outputs", False),
                       tangent_only=asked.get("tangent_only", False), skip_tangent=asked.get("skip_tangent", False),
                       safe=asked.get("safe", False), reasons=why, turn=asked.get("turn"),
-                      after_newton=asked.get("after_newton", False))
+                      after_newton=asked.get("after_newton", False), opening=asked.get("opening"))
     print(json.dumps({"gave_up": why[0]} if answer is None and why else answer))

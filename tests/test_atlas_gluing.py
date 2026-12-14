@@ -166,6 +166,30 @@ class FieldAndOpenOverlaps(unittest.TestCase):
         self.assertEqual(len(frozenset.intersection(*pairs)), 1)
         self.assertEqual(dual_complex(record), graph)
 
+    def test_finite_sections_replay_without_splitting_fields(self):
+        from collections import Counter
+        from unittest.mock import patch
+        from engine import kernel
+        from engine.resolution_complex import dual_complex
+
+        # A branched double cover with four arms, and a double section
+        # with 27 arms above the finite intersection of two plane curves.
+        cases = (("(x^4+y^4+z^4)^2+x^2*(y^8+2*z^8)+x^10+y^11+3*z^11", 4, 2),
+                 ("(x^3+y^3+z^3)^2+x^9+2*y^9+3*z^9", 27, 1))
+        for equation, arms, multiplicity in cases:
+            with self.subTest(equation=equation), patch("engine.atlas_gluing.splitting_charts",
+                                                        side_effect=AssertionError("splitting field")):
+                record = resolve(dict(polynomial=equation, variables=list("xyz"), mode="intrinsic", search="quick"))
+                graph = record["dual_complex"]
+                self.assertEqual(graph["status"], "complete")
+                self.assertEqual(len(graph["vertices"]), arms+1)
+                pairs = Counter(frozenset(e["vertices"]) for e in graph["cells"])
+                self.assertEqual(sorted(pairs.values()), [multiplicity]*arms)
+                self.assertEqual(len(frozenset.intersection(*pairs)), 1)
+                with patch.object(kernel, "finite_tjurina", wraps=kernel.finite_tjurina) as certificate:
+                    self.assertEqual(dual_complex(record), graph)
+                    certificate.assert_called()
+
     def test_public_odd_a2_has_one_internal_edge(self):
         result = resolve({"polynomial": "x*y-z^3", "variables": list("xyz"), "mode": "intrinsic"})
         dual = result["dual_complex"]

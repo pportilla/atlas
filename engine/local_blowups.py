@@ -792,8 +792,9 @@ class _Order(_Canonical):
     # each time: the rule is not converging, and the next rule gets the time.
     RUNAWAY = 6
 
-    def __init__(self, components, *, boundary_centres=True, atlas=False):
+    def __init__(self, components, *, boundary_centres=True, atlas=False, isolated_origin=False):
         super().__init__(components)
+        self.isolated_origin = isolated_origin
         self.boundary_centres = boundary_centres
         # Choose the strategy once, on the initial atlas.
         self.separate = None if atlas else False
@@ -818,7 +819,8 @@ class _Order(_Canonical):
                     return previous
             exceptional = [(label, ideal) for label, _, _, ideal in chart.components if not _is_strict(label)]
             item = maximum(chart.variables, chart.ambient, dimension, _hypersurface(chart), exceptional, list(bad),
-                           self.records, self.births, deadline, away=chart.removed, order_only=True)
+                           self.records, self.births, deadline, away=chart.removed, order_only=True,
+                           isolated_fibre=chart.fibre if self.isolated_origin else ())
             self._loci[key] = chart, item
             if not chart.removed and item and getattr(item[2], "components", None):
                 self._loci[whole] = chart, item
@@ -1572,8 +1574,12 @@ def time_limit_passed():
 
 def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, budget=400, deadline=None,
                 rules=("complete", "direct"), count_strata=True, intrinsic=False, rounds=None, charts=None,
-                interlude=None):
+                interlude=None, isolated_origin=False):
     """Blow up over V(fibre) until the divisor has normal crossings there.
+
+    `isolated_origin` records a native finiteness proof for the original
+    hypersurface germ when starting at the origin. It allows restricting
+    singular centres of maximal order to the full fibre on later charts.
 
     `components` lists (label, N, nu, ideal) on affine space with the given
     coordinates (or on its smooth subvariety V(ambient) of the given
@@ -1621,7 +1627,7 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
             from .repeated_tangent import RepeatedTangent
             return RepeatedTangent()
         if name == "order":
-            return _Order(components, atlas=charts is not None)
+            return _Order(components, atlas=charts is not None, isolated_origin=isolated_origin)
         return _Direct() if name == "direct" else _Canonical(components)
 
     def start():

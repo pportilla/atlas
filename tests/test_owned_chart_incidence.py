@@ -72,6 +72,28 @@ class OwnedChartIncidenceTests(unittest.TestCase):
         chart = self.chart(axes, (("D",(q,)),), (q,))
         self.assertEqual(self.compare(chart,3), ({D:None},{D:None}))
 
+    def test_affine_graphs_over_finite_orbits(self):
+        t,x,y,w = np.symbols("t x y w")
+        D = frozenset(("D",))
+        # A graph coordinate solved over the finite algebra. The leading
+        # coefficient is invertible only modulo the finite relation.
+        q = (t*t+1)*(t-2)
+        for axes in ((t,x,y), (x,y,t), (t,x,y,w)):
+            chart = self.chart(axes, (("D",(q, t*x+y**2)),), (q,))
+            def counts(c):
+                rational = {}
+                return cells([c], len(axes)-1, rational_counts=rational), rational
+            with self.subTest(axes=axes):
+                self.assertEqual(counts(chart), ({D:3}, {D:2}))
+                self.assertEqual(counts(replace(chart, removed=((t-2,),))), ({D:2}, {D:1}))
+                self.assertEqual(counts(replace(chart, region=(t-2,))), ({D:1}, {D:1}))
+                self.assertEqual(counts(replace(chart, region=(x,))), ({D:0}, {D:0}))
+        # Two finite coordinates in a quartic extension and two free axes.
+        chart = self.chart((t,x,y,w), (("D",(t*t-2, x*x-t)),), (t*t-2,))
+        rational = {}
+        self.assertEqual(cells([chart], 3, rational_counts=rational), {D:4})
+        self.assertEqual(rational, {D:1})
+
     def test_wide_rows_and_large_hole_covers_keep_the_general_verifier(self):
         axes = np.symbols("w0:35")
         x,y = axes[:2]
