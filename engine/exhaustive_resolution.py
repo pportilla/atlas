@@ -406,6 +406,21 @@ def _note(value):
     sys.stdout.flush()
 
 
+def _usable_reply(reply, *, zetas_only=False, require_strata=False):
+    """Check the envelope of a worker's verified result before taking its model."""
+    if not isinstance(reply, dict) or not isinstance(reply.get("record"), dict):
+        return False
+    bundle = reply.get("certified")
+    if not (isinstance(bundle, list) and len(bundle) == 2 and
+            isinstance(bundle[0], list) and isinstance(bundle[1], dict)):
+        return False
+    output = bundle[1]
+    boundary = output.get("dual_complex")
+    if not zetas_only and not (isinstance(boundary, dict) and boundary.get("status") == "complete"):
+        return False
+    return not require_strata or ("strata" in output and "numerical_data" in output)
+
+
 def search(poly, variables, mode, *, compute=None, integrals=False, verified=None, zetas_only=False):
     """Give the first eligible method a short head start, then race the remaining workers.
 
@@ -519,6 +534,10 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
         """Send a lane its request, starting it unless it is waiting. Return whether it races."""
         child = waiting.pop(method) if method in waiting else spawn(method, False)
         if child is None:
+            if method == "certificates":
+                # The remaining methods have no joint termination proof.
+                # Return control to the solver's direct certificate search.
+                raise RuntimeError("Could not start the certificate search. " + " / ".join(errors))
             return False
         message = None if method == first and first_sent else payload
         if method == "certificates" and any(peer.poll() is None for peer in started):
@@ -539,16 +558,7 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
             first, others, grace = "newton", ("origin", "certificates", "order"), NEWTON_GRACE_SECONDS
 
         def usable(reply):
-            """Whether the reply holds a record with the requested outputs."""
-            if reply.get("record") is None:
-                return False
-            bundle = reply.get("certified")
-            if not (isinstance(bundle, list) and len(bundle) == 2 and isinstance(bundle[1], dict)):
-                return False
-            output = bundle[1]
-            if not zetas_only and output.get("dual_complex", {}).get("status") != "complete":
-                return False
-            return not (integrals and mode == "embedded" and not ("strata" in output and "numerical_data" in output))
+            return _usable_reply(reply, zetas_only=zetas_only, require_strata=integrals and mode == "embedded")
 
         def answer(method, reply):
             """The winning record, or None to keep waiting."""
@@ -562,6 +572,8 @@ def search(poly, variables, mode, *, compute=None, integrals=False, verified=Non
                 return reply["record"]
             if "error" in reply:
                 errors.append(f"{method}: {reply['error']}")
+                if method == "certificates":
+                    raise RuntimeError("The certificate search stopped. " + " / ".join(errors))
             return None
 
         # An order lane record waiting for the canonical lane, and when it is taken.
@@ -744,7 +756,7 @@ def _run(method, payload, note=None):
                     record = None
                 certified = next((value for producer, value in verified if producer is record), None)
             elif method in ("origin", "order"):
-                from .origin_backend import _resolve, certified_outputs
+                from .origin_backend import _resolve, certified_model
                 report("Searching for smooth blow-up centres over the origin" if method == "origin" else
                        "Blowing up loci of maximal order over the origin")
                 full_boundary = payload.get("full_boundary", False)
@@ -754,8 +766,9 @@ def _run(method, payload, note=None):
                                   safe=payload.get("safe", False), turn=payload.get("turn"), live_charts=live_charts,
                                   opening=payload.get("opening"))
                 if record is not None:
-                    certified = certified_outputs(record, payload["variables"], payload["mode"],
-                                                  payload.get("integrals", False), live_charts=live_charts)
+                    record, certified = certified_model(terms, record, payload["variables"], payload["mode"],
+                                                         payload.get("integrals", False), live_charts=live_charts,
+                                                         full_boundary=full_boundary, method=method)
                     if payload["mode"] == "intrinsic" and not full_boundary:
                         record, certified = refine_intrinsic_boundary(terms, payload["variables"], record, certified,
                                                                       None, payload.get("integrals", False),
@@ -798,7 +811,7 @@ def refine_intrinsic_boundary(poly, names, record, checked, deadline, integrals,
     With `safe` the rules take turns without a budget, as in `origin_backend.resolve_origin`.
     """
     from .centres import GiveUp
-    if checked[1]["dual_complex"]["status"] == "complete":
+    if checked is not None and checked[1]["dual_complex"]["status"] == "complete":
         return record, checked
     scope = current_replay_scope()
     remaining = None if deadline is None else deadline - time.monotonic()
@@ -819,16 +832,19 @@ def refine_intrinsic_boundary(poly, names, record, checked, deadline, integrals,
             worker = fork_server.run([sys.executable, "-m", "engine.exhaustive_resolution", method],
                                      input=result_json(payload), text=True, capture_output=True, cwd=_ROOT,
                                      timeout=remaining)
-        except subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):
             return record, checked
         if worker.returncode:
             return record, checked
-        reply = json.loads(worker.stdout, parse_int=integer_from_decimal)
+        try:
+            reply = json.loads(worker.stdout, parse_int=integer_from_decimal)
+        except ValueError:
+            return record, checked
+    if not _usable_reply(reply) or reply["record"].get("status") != "resolved":
+        return record, checked
     if scope:
         scope.merge(reply.get("replay"))
-    if reply.get("certified") and reply["certified"][1]["dual_complex"]["status"] == "complete":
-        return reply["record"], tuple(reply["certified"])
-    return record, checked
+    return reply["record"], tuple(reply["certified"])
 
 
 def _watch_coordinator(read_fd):

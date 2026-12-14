@@ -327,13 +327,15 @@ class InternalErrorsHandOver(unittest.TestCase):
                     resolve(request)
         self.assertEqual(calls, [(True, None)] * 3)
 
-    def test_other_searches_report_an_internal_error_as_before(self):
-        base = dict(polynomial="x^2+y^2+z^3", variables=["x", "y", "z"], mode="embedded", compute="cpu")
-        for extra in (dict(search="quick", bounded=True), dict(search="exhaustive")):
-            with self.subTest(**extra), \
-                    patch("engine.resolve._resolve_polynomial", side_effect=RuntimeError("broken engine")):
-                with self.assertRaises(RuntimeError):
-                    resolve(dict(base, **extra))
+    def test_only_a_bounded_attempt_stops_at_a_broken_shortcut(self):
+        base = dict(polynomial="x^2+y^2+z^2", variables=["x", "y", "z"], mode="embedded", compute="cpu")
+        with patch("engine.resolve._resolve_polynomial", side_effect=RuntimeError("broken engine")):
+            with self.assertRaisesRegex(RuntimeError, "broken engine"):
+                resolve(dict(base, search="quick", bounded=True))
+            result = resolve(dict(base, search="exhaustive"))
+        self.assertIn("broken engine", result["defects"][0])
+        self.assertEqual(result["engine"], "verified-ideal-blowup")
+        self.assertEqual(result["dual_complex"]["status"], "complete")
 
     def test_a_defect_of_the_smooth_centre_rules_reaches_the_projective_search(self):
         request = dict(polynomial="x^2*y^2+z^3*t^2+u^5*x+y^4*t^3", variables=FIVE, mode="embedded", search="quick",

@@ -60,6 +60,44 @@ class ResolutionCompletionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "no executable"):
                 _run_attempt({}, 1)
 
+    def test_failed_worker_leaves_later_candidates_eligible(self):
+        from engine.general_resolution import _AttemptFailure, _run_attempt, search
+        from engine.polynomial import parse
+        names = ["x","y"]
+        counts = {}
+        def verify(info, seconds, **options):
+            if info["source"] == "identity":
+                raise _AttemptFailure("broken worker")
+            return _run_attempt(info, seconds, **options)
+        with patch("engine.general_resolution._run_attempt", side_effect=verify):
+            record = search(parse("x^2+y^2", names), names, "embedded", exhaustive=True,
+                            candidate_outcomes=counts)
+        self.assertEqual(record["certificate"]["center_source"], "origin")
+        self.assertGreaterEqual(counts["undecided"], 1)
+
+    def test_global_repetition_in_a_shortcut_cannot_reject_a_reduced_germ(self):
+        from engine.polynomial import NonReducedError
+        request = dict(polynomial="(1+x)^2*(x^2-y^2)", variables=["x","y"],
+                       mode="intrinsic", search="exhaustive")
+        with patch("engine.resolve._resolve_polynomial", side_effect=NonReducedError("global repetition")):
+            result = resolve(request)
+            self.assertEqual(result["engine"], "verified-ideal-blowup")
+            self.assertEqual(len(result["dual_complex"]["vertices"]), 2)
+            with self.assertRaisesRegex(NonReducedError, "germ"):
+                resolve(dict(request, polynomial="(x^2-y^2)^2"))
+
+    def test_allowance_larger_than_float_and_dense_marked_polynomial(self):
+        from engine.general_resolution import _run_attempt
+        from engine.marked_field import program
+        worker = Mock(answered=0)
+        worker.ask.return_value = '["rejected", null, null]'
+        with patch("engine.general_resolution._workers") as workers:
+            workers.take.return_value = worker
+            self.assertEqual(_run_attempt({}, 10**400), ("rejected", None))
+        self.assertGreater(worker.ask.call_args.args[1], 10**399)
+        relation = "+".join(f"coefficient_root^{j}" for j in range(1201))
+        self.assertEqual(program(f"CRootOf({relation}, 0)").split(), ["indexedroot","1200",*(["1"]*1201),"0"])
+
     def test_failed_zeta_check_resumes_with_an_integrated_certificate(self):
         from engine.general_resolution import search
         from engine.resolution_zetas import zetas_from_strata

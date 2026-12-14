@@ -49,6 +49,13 @@ def finite_cases():
             yield f"H{n}_{m}_{c}", f, n*m+1, n*m
 
 
+def refined_cases():
+    """Large collections of conjugate curves on a refined boundary."""
+    h = "(x^2+y^2+z^2)"
+    yield "triple_conic", h+"^3+x^8+2*y^8+3*z^8", 17, 16
+    yield "double_conic", h+"^2+(y^3+2*z^3)^2+x^7+2*y^7+3*z^7", 8, 12
+
+
 def isolation(equation, trials=3):
     axes = np.symbols("x y z")
     f = np.from_terms(axes, parse_expression(equation, list("xyz")))
@@ -83,8 +90,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exhaustive", action="store_true", help="use Atlas's unbounded search")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--stress", action="store_true", help="run the larger branch and mixed-term examples")
-    group.add_argument("--finite", action="store_true", help="run the finite-centre examples")
+    parser.set_defaults(selected=cases)
+    group.add_argument("--stress", dest="selected", action="store_const", const=stress_cases,
+                       help="run the larger branch and mixed-term examples")
+    group.add_argument("--finite", dest="selected", action="store_const", const=finite_cases,
+                       help="run the finite-centre examples")
+    group.add_argument("--refined", dest="selected", action="store_const", const=refined_cases,
+                       help="run the examples with refined intrinsic boundaries")
     parser.add_argument("--compare", type=Path, help="alternate the selected cases with a baseline Atlas CLI")
     parser.add_argument("--trials", type=int, help="trials per case (default 3 with --compare, otherwise 1)")
     args = parser.parse_args()
@@ -97,8 +109,7 @@ if __name__ == "__main__":
         builds.insert(0, args.compare.resolve())
     print(f"case          isolation ms   {mode} solve s" + ("    baseline s" if args.compare else ""))
     slower = []
-    selected = finite_cases if args.finite else stress_cases if args.stress else cases
-    for index, (label, equation, vertices, edges) in enumerate(selected()):
+    for index, (label, equation, vertices, edges) in enumerate(args.selected()):
         elapsed_ms = isolation(equation)
         samples = {cli: [] for cli in builds}
         expected = None

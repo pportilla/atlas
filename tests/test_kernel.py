@@ -69,6 +69,17 @@ class KernelIdealTests(unittest.TestCase):
         self.assertEqual(failures((x, y, x+y+z**2), (), (z-1,)), [((0,1,2), False, (x,y,z))])
         self.assertEqual(failures((x, x), (x,)), [((0,1), True, (x,))])
 
+    def test_dense_divisor_and_minors_on_an_implicit_chart(self):
+        ambient = w-x*y
+        dense = (x+y)**16*ambient
+
+        def failures(f, region=()):
+            return kernel.crossings((x,y,z,w), 3, (ambient,), [(f,), (x,)], (x,y), region)
+
+        for f in (1+x, z+x, z**2+x, z**2+x**2):
+            for region in ((), (z-1,)):
+                self.assertEqual(failures(sp.expand(f+dense), region), failures(f, region))
+
     def test_finite_radical(self):
         from engine.centres import GiveUp
         self.assertEqual(kernel.finite_radical((x, y), (y, y - x**2)), (x, y))

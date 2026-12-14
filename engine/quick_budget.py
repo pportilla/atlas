@@ -1,16 +1,12 @@
 """The time budget of a quick search, and the limits that are parts of it.
 
-A quick search is the same search as an exhaustive one, under a time
-budget. Whoever runs the search in a process of its own enforces the budget
-(`resolve_cli.run_job`, the native supervisor of the command line, a search
-job): the process is stopped when the budget ends, and the answer is the
-record of `expired`. That record is a normal answer. It says how long the
-search ran and what it was doing, and that a search without a budget can go
-on.
+Quick and exhaustive searches use the same geometric checks with different
+schedules. The CLI supervisor, `resolve_cli.run_job` or the search job stops
+a quick worker at its deadline. The normal answer from `expired` describes
+the elapsed time and last stage reached.
 
-The fast methods come first and have limits of their own. Each limit is a
-share of the budget, so that a search with any budget reaches the safe
-method and still has time to certify what it finds. The shares were chosen
+The fast methods come first and have limits of their own. These shares
+reserve time for fallback methods and verification. They were chosen
 on the screen of 2,000 fourfolds and fivefolds described in
 docs/thematic/resolution-pipeline.md#quick-search.
 """
@@ -51,7 +47,11 @@ BOUNDED_SECONDS = 55
 
 def checked_seconds(value):
     """The budget `value` as a number of seconds, or a ValueError that says what a budget is."""
-    if type(value) not in (int, float) or not isfinite(value) or value <= 0:
+    try:
+        valid = type(value) in (int, float) and value > 0 and isfinite(value)
+    except OverflowError:  # An integer too large for the supervisor's clock.
+        valid = False
+    if not valid:
         raise ValueError("The time budget of a quick search is a positive number of seconds.")
     return value
 

@@ -10,6 +10,7 @@ from .kernel_json import kernel_json
 from .component_ring import ComponentRing
 from .polynomial import integer_from_decimal, integer_text, rational_text
 from .reference import QQ
+from .resolution_errors import rejected_proposals
 from .affine_kernel import _sparse_expression, rational_factor_rows
 from .blowup_ideal import ideal_basis, saturate
 from . import field_factors
@@ -153,11 +154,33 @@ def geometric_components(variables, ideal, dimension, *, domain=QQ, effort=1, re
     variables = tuple(variables)
     if not isinstance(effort,int) or effort<1:
         raise ValueError("effort must be a positive integer")
-    generators = ideal_basis(variables,ideal,domain=domain)
-    ring = ComponentRing(variables, domain)
-    step = ring.request("decomposition_step", generators=[ring.row(g) for g in generators],
-                        dimension=integer_text(dimension))
-    action = step["action"]
+    # Graph elimination strictly lowers the ambient width. Keep the
+    # inverse substitutions on an explicit stack, independent of Python's
+    # recursion limit, and lift only after the last stage is certified.
+    frames = []
+    while True:
+        generators = ideal_basis(variables, ideal, domain=domain)
+        ring = ComponentRing(variables, domain)
+        step = ring.request("decomposition_step", generators=[ring.row(g) for g in generators],
+                            dimension=integer_text(dimension))
+        if step["action"] != "graph":
+            break
+        axis, row = step["axis"], step["row"]
+        others = (*variables[:axis], *variables[axis+1:])
+        mapping = (*variables[:axis], ring.expression(step["value"]), *variables[axis+1:])
+        ideal = field_factors.compose(others, mapping, variables, (*generators[:row], *generators[row+1:]), domain)
+        frames.append((variables, generators[row]))
+        variables = others
+
+    components = _terminal_step(step["action"], variables, generators, dimension, domain, effort, reduced_support)
+    if not components:
+        return components
+    for axes, equation in reversed(frames):
+        components = [ideal_basis(axes, (*prime, equation), domain=domain) for prime in components]
+    return components
+
+
+def _terminal_step(action, variables, generators, dimension, domain, effort, reduced_support):
     if action == "empty":
         return []
     if action == "ambient":
@@ -166,16 +189,6 @@ def geometric_components(variables, ideal, dimension, *, domain=QQ, effort=1, re
         return None
     if action == "prime":
         return [generators]
-    if action == "graph":
-        axis, row = step["axis"], step["row"]
-        others = (*variables[:axis], *variables[axis+1:])
-        mapping = (*variables[:axis], ring.expression(step["value"]), *variables[axis+1:])
-        equations = field_factors.compose(others, mapping, variables, (*generators[:row], *generators[row+1:]), domain)
-        smaller = geometric_components(others, equations, dimension, domain=domain, effort=effort,
-                                       reduced_support=reduced_support)
-        if smaller is None:
-            return None
-        return [ideal_basis(variables, (*prime, generators[row]), domain=domain) for prime in smaller]
     if action == "hypersurface":
         factors = _certified_factors(variables, generators[0], domain, effort, reduced_support)
         if factors is None:
@@ -185,8 +198,13 @@ def geometric_components(variables, ideal, dimension, *, domain=QQ, effort=1, re
     if action != "project":
         raise RuntimeError("Unknown native geometric decomposition step.")
     for projection, inverse in _projections(variables, effort):
-        found = _shape(variables, generators, dimension, domain, effort, projection, inverse,
-                       reduced_support=reduced_support)
+        try:
+            found = _shape(variables, generators, dimension, domain, effort, projection, inverse,
+                           reduced_support=reduced_support)
+        except rejected_proposals():
+            # A singular projection or failed elimination must not mask
+            # every subsequent separating projection on every retry.
+            continue
         if found is not None:
             return found
     return None

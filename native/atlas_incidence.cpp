@@ -68,6 +68,7 @@ struct Intersections {
     // component of the intersection with k, in their order.
     std::map<Key,std::map<unsigned,std::vector<unsigned>>> split;
     std::set<Key> transitive, several_orbits;
+    std::set<Key> products; // terminal intersections with one cell per pair
     // Number of sheets for each face whose incoming maps are certified.
     std::map<Key, unsigned> matched;
     bool intrinsic;
@@ -133,7 +134,7 @@ struct Intersections {
         if (intrinsic && !matched.empty()) for (size_t j = 0; j < key.size(); ++j) {
             auto it = matched.find({key[j]});
             if (it == matched.end()) continue;
-            sheets = it->second;
+            sheets = products.count(key) ? sheets*it->second : it->second;
             list[j] += "." + std::to_string(in_divisor(key, index, key[j]));
         }
         return "C"+join(list,"-")+"."+std::to_string(1 + (index-1)/sheets);
@@ -146,6 +147,8 @@ struct Intersections {
     unsigned in_face(const Key& key, unsigned index, size_t position) const {
         auto face = without(key, position);
         if (fixed.count(face)) return 1;
+        if (position==1 && index && products.count(key))
+            return 1+(index-1)/matched.at({key[1]});
         if (auto it = matched.find(face); it != matched.end())
             return index ? 1 + (index - 1) % it->second : 0;
         const auto parts = split.find(face);
@@ -212,12 +215,40 @@ struct Intersections {
 };
 
 // A block of pure leading powers involving only those same coordinates
-// proves that the projection has finite image. Each geometric component
-// of the face is irreducible on its nonempty intersection with this open,
-// so the projected tuple is constant there. If all n tuples occur on the
-// owned cut and both strata have n components, inclusion is bijective.
+// proves that the projection has finite image. Each component of a face
+// is irreducible on its nonempty intersection with this open, so the
+// projected tuple is constant there.
+bool finite_coordinates(const atlas::local::Basis& rows, size_t width, unsigned n,
+                        std::set<size_t>& axes) {
+    // A pure lex head in coordinate j can involve only j and later
+    // coordinates. Keep it when all of those later coordinates are
+    // already finite. Unrelated equations may still have free parameters.
+    std::set<size_t> variables;
+    Z bound=1;
+    for (size_t j=width; j-- > 0;) {
+        for (const auto& f : rows) {
+            if (f.empty()) continue;
+            const auto& head=f.rbegin()->first;
+            if (head[j]<2 || atlas::local::total_degree(head)!=head[j]) continue;
+            bool finite=true;
+            for (const auto& [e,c] : f)
+                for (size_t k=j+1;k<width;++k) if (e[k] && !variables.count(k)) finite=false;
+            if (!finite) continue;
+            variables.insert(j);
+            bound*=head[j];
+            break;
+        }
+    }
+    if (bound<n || bound>256) return false;
+    axes.insert(variables.begin(),variables.end());
+    return true;
+}
+
+// Seeing n distinct tuples on an n-component cut certifies a bijection
+// to the n-component face. For a terminal pair, project to the combined
+// tuples of both faces to certify the full Cartesian product instead.
 bool separated_by_projection(const Value& charts, const Names& labels, const Key& face,
-                             unsigned extra, unsigned n) {
+                             unsigned extra, unsigned n, unsigned second=1) {
     using namespace atlas::local;
     if (charts.empty() || charts.size()>128 || n>256 || !atlas::certificate::enabled()) return false;
     try {
@@ -240,25 +271,18 @@ bool separated_by_projection(const Value& charts, const Names& labels, const Key
                 }
                 return true;
             };
-            if (!append(chart["ambient"]) ||
-                !std::all_of(face.begin(),face.end(),[&](unsigned j){return append(*ideals.at(labels[j]));})) continue;
-            // Ownership restricts witnesses, never the face on which the
-            // coordinate has to be constant.
-            rows = atlas::primary::reduced(rows,width,true);
-            std::set<size_t> axes, pivots;
-            Z bound=1;
-            for (const auto& f : rows) {
-                if (f.empty()) continue;
-                const auto& head=f.rbegin()->first;
-                const auto it=std::find_if(head.begin(),head.end(),[](const auto& e){return e!=0;});
-                if (it==head.end() || *it<2 || total_degree(head)!=*it) continue;
-                pivots.insert(it-head.begin());
-                for (const auto& [e,c] : f)
-                    for (size_t j=0;j<width;++j) if (e[j]) axes.insert(j);
-                bound*=*it;
+            if (!append(chart["ambient"])) continue;
+            const auto ambient_size=rows.size();
+            std::set<size_t> axes;
+            if (second>1) {
+                if (!append(*ideals.at(labels[extra])) ||
+                    !finite_coordinates(atlas::primary::reduced(rows,width,true),width,second,axes)) continue;
+                rows.resize(ambient_size);
             }
-            // Any dependence on a free parameter invalidates the block.
-            if (bound<n || bound>256 || axes!=pivots) continue;
+            if (!std::all_of(face.begin(),face.end(),[&](unsigned j){return append(*ideals.at(labels[j]));})) continue;
+            // Ownership restricts witnesses, never the faces.
+            rows = atlas::primary::reduced(rows,width,true);
+            if (!finite_coordinates(rows,width,n/second,axes)) continue;
             if (!append(*ideals.at(labels[extra])) || !append(chart["owned"])) continue;
 
             // Eliminate the other variables. The projected cut is finite,
@@ -295,7 +319,7 @@ void match_conjugate_components(Intersections& data, const Value& request) {
         (data.transitive.empty() && witnesses.empty())) return;
     const auto dimension = request["dimension"].asInt() - int(request["intrinsic"].asBool());
     std::map<Key, unsigned> sizes, matched;
-    std::set<Key> nonterminal;
+    std::set<Key> nonterminal, products;
     for (const auto& [key, count] : data.counts) {
         if (key.empty() || int(key.size()) > dimension || count.isNull()) return;
         const Z n(count.asString());
@@ -334,6 +358,18 @@ void match_conjugate_components(Intersections& data, const Value& request) {
         if (cut.size() == 1) {
             if (n > 1 && transitive.count(cut)) matched[cut] = n;
             continue;
+        }
+        if (data.intrinsic && cut.size()==2 && !nonterminal.count(cut) && !witnesses.empty()) {
+            const Key a{cut[0]}, b{cut[1]};
+            if (!sizes.count(a) || !sizes.count(b)) return;
+            const unsigned left=sizes.at(a), right=sizes.at(b);
+            if (left>1 && right>1 && n%left==0 && n/left==right &&
+                separated_by_projection(witnesses,data.labels,a,cut[1],n,right)) {
+                products.insert(cut);
+                matched[a]=left;
+                matched[b]=right;
+                continue;
+            }
         }
         std::vector<Key> faces;
         bool transitive_face = false;
@@ -393,7 +429,10 @@ void match_conjugate_components(Intersections& data, const Value& request) {
             }
         }
     } while (remaining && remaining < before);
-    if (!remaining) data.matched = std::move(matched);
+    if (!remaining) {
+        data.matched = std::move(matched);
+        data.products = std::move(products);
+    }
 }
 
 // Does the union of the proposed divisors cover the intersection on every
@@ -600,7 +639,7 @@ Value boundary(const Value& request, const Intersections& data) {
         const Z pairs=Z(ids[a].size())*ids[b].size();
         const auto& row = data.counts.at(key);
         Z count=row.isNull() ? 0 : Z(row.asString());
-        if (data.matched.count({a}) && data.matched.count({b})) {
+        if (data.matched.count({a}) && data.matched.count({b}) && !data.products.count(key)) {
             for (size_t i = 0; i < ids[a].size(); ++i) {
                 const auto& u = ids[a][i];
                 const auto& v = ids[b].at(i);
@@ -608,7 +647,7 @@ Value boundary(const Value& request, const Intersections& data) {
             }
             continue;
         }
-        if (row.isNull() || count%pairs!=0 || (pairs>1 && ((ids[a].size()>1 && ids[b].size()>1) ||
+        if (row.isNull() || count%pairs!=0 || (pairs>1 && !data.products.count(key) && ((ids[a].size()>1 && ids[b].size()>1) ||
                 (!data.transitive.count({split}) && !data.matched.count({split})) || request["marked"].asBool()))) {
             result["reason"] = "The incidences between the components of "+data.labels[a]+" and "+data.labels[b]+
                                " were not determined.";

@@ -462,6 +462,17 @@ def _field_relation(t, relation, degree):
     return len(factors) == 1 and factors[0][1] == 1
 
 
+def _owned_fibre(chart):
+    """Include the region equations in the fibre before computing Jacobian ranks.
+
+    This avoids the unconstrained toric fibre on the other sheets.
+    Removed centres are still excluded by the crossings check.
+    """
+    if not chart.region:
+        return chart
+    return replace(chart, fibre=tuple(dict.fromkeys((*chart.region, *chart.fibre))), region=())
+
+
 def outputs(charts, dimension, complex=True, *, intrinsic=False, integrals=True, factor_fibre=False,
             allow_partial_complex=False, canonical_cover=False, canonical_steps=()):
     """What the atlas determines, by the same computations for every engine.
@@ -477,7 +488,6 @@ def outputs(charts, dimension, complex=True, *, intrinsic=False, integrals=True,
     then not that of an embedded resolution) or when a component has two
     sets of numerical data.
     """
-    from dataclasses import replace
     from itertools import combinations
     from .local_blowups import _is_strict, _present
     if not charts:
@@ -489,12 +499,8 @@ def outputs(charts, dimension, complex=True, *, intrinsic=False, integrals=True,
         charts = verified
     elif integrals or not (complex and allow_partial_complex):
         raise GiveUp(_INCOMPLETE_REPAIR)
-    known = {}
     for item in charts:
-        # Only points on the owned region enter the certificate. Put its
-        # equations in the Jacobian test from the outset so its quotient
-        # ring never includes the unconstrained toric fibre on other sheets.
-        owned = replace(item, fibre=tuple(dict.fromkeys((*item.region, *item.fibre))), region=())
+        owned = _owned_fibre(item)
         if intrinsic:
             strict = tuple(row for row in owned.components if _is_strict(row[0]))
             if any(_present(owned.variables, (*owned.ambient, *owned.fibre, *a[3], *b[3]), owned.removed)
@@ -505,7 +511,7 @@ def outputs(charts, dimension, complex=True, *, intrinsic=False, integrals=True,
         if factor_fibre:
             from .repeated_tangent import certify_fibre
             certify_fibre(owned, dimension)
-        elif _own_failures(owned, dimension, known)[0]:
+        elif _own_failures(owned, dimension, {})[0]:
             raise GiveUp("The total transform fails normal crossings at a point of a chart.")
     answer = {}
     if integrals:
@@ -514,8 +520,9 @@ def outputs(charts, dimension, complex=True, *, intrinsic=False, integrals=True,
         answer.update(numerical_data=rows, strata=listed)
     found, reason = None, None
     if complex:
-        boundary = boundary_complex(charts, dimension, intrinsic, canonical_cover=canonical_cover,
-                                    verified_embedded=not intrinsic, canonical_steps=canonical_steps)
+        boundary = _boundary_complex(charts, dimension, intrinsic, incomplete_repair=verified is None,
+                                     canonical_cover=canonical_cover, verified_embedded=not intrinsic,
+                                     canonical_steps=canonical_steps)
         answer["dual_complex"] = boundary
         found, reason = boundary["cells"], boundary.get("reason")
         if reason:
@@ -625,13 +632,17 @@ def _support_crossings(chart, dimension):
 def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=False, verified_embedded=False, canonical_steps=()):
     """The exceptional intersections meeting the origin. Restriction to each
     smooth strict component computes its boundary in intrinsic mode."""
-    from dataclasses import replace
+    verified = charts if canonical_cover else _checked_repair_maps(charts)
+    return _boundary_complex(charts if verified is None else verified, dimension, intrinsic,
+                             incomplete_repair=verified is None, canonical_cover=canonical_cover,
+                             verified_embedded=verified_embedded, canonical_steps=canonical_steps)
+
+
+def _boundary_complex(charts, dimension, intrinsic, *, incomplete_repair, canonical_cover, verified_embedded,
+                      canonical_steps):
+    """Use the same checked cover for incidence as for smoothness and strata."""
     from .local_blowups import _is_strict
     from .native_library import _kernel
-    verified = charts if canonical_cover else _checked_repair_maps(charts)
-    incomplete_repair = verified is None
-    if verified is not None:
-        charts = verified
     if not incomplete_repair and all(c.torus for c in charts):
         from .atlas_torus import torus_complex
         toric = torus_complex(charts, dimension, intrinsic)
@@ -679,10 +690,9 @@ def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=Fals
     # several branches that intersect each other, even when there is only
     # one ambient label in the chart.
     if intrinsic and dimension >= 2 and not reason:
-        known = {}
         for c in charts:
-            owned = replace(c, fibre=tuple(dict.fromkeys((*c.region, *c.fibre))), region=())
-            if _own_failures(owned, dimension, known)[0] and not _support_crossings(owned, dimension):
+            owned = _owned_fibre(c)
+            if _own_failures(owned, dimension, {})[0] and not _support_crossings(owned, dimension):
                 reason = "The local branches of the restricted exceptional divisors need separate incidences."
                 break
     if incomplete_repair:

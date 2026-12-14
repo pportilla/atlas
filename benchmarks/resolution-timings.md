@@ -655,6 +655,52 @@ certifies which components meet. The driver accepts `--compare /path/to/old/atla
 with `--stress` as well as with the original eight inputs.
 
 All 14 inputs also completed with `--finite --exhaustive` and passed
-saved-record replay. Two other examples that still exhaust the quick
-budget are $H_2^3+x^8+2y^8+3z^8$ and
-$H_2^2+(y^3+2z^3)^2+x^7+2y^7+3z^7$.
+saved-record replay.
+
+## Refining the boundary before adjoining roots
+
+Both surfaces below exhausted the 20-second quick search on `2beefad`.
+Atlas constructed the smooth charts quickly, then spent the remaining
+time trying to build a common splitting field for the exceptional curves.
+Atlas now tries a [verified refinement](../native/resolution-algorithms.md#matching-across-several-rational-orbits)
+before constructing a large field. These graphs describe the refined
+intrinsic resolutions.
+
+Run `python3 benchmarks/intrinsic_covers.py --refined --trials 5` for the
+median quick times and `python3 benchmarks/intrinsic_covers.py --refined --exhaustive`
+for a single exhaustive search. Both commands check the labelled graph
+against saved-record replay. Times are in seconds, excluding replay.
+
+| Equation with $H_2=x^2+y^2+z^2$ | Graph | Quick | Exhaustive |
+|---|---|---:|---:|
+| $H_2^3+x^8+2y^8+3z^8$ | Star with 16 leaves | 0.409 | 6.054 |
+| $H_2^2+(y^3+2z^3)^2+x^7+2y^7+3z^7$ | Complete bipartite $K_{2,6}$ | 0.664 | 6.241 |
+
+Two higher-degree variants still exceed the 20-second quick budget in
+this run, $H_3^3+x^{11}+2y^{11}+3z^{11}$ and
+$H_4^2+(y^5+2z^5)^2+x^{11}+2y^{11}+3z^{11}$.
+
+## Repeated factors away from the origin
+
+The smooth-centre solver used to decline every globally repeated factor.
+For each equation $f$ below, the extra factor in $(1+x)^2f$ is a unit at
+the origin. The local solver can remove it and certify the base open.
+These are single quick runs in seconds on the same machine before and
+after the local factor check. The four-second budget expired in all four
+cases on the pre-review build.
+
+| $f$ before multiplying by $(1+x)^2$ | Intrinsic | Embedded |
+|---|---:|---:|
+| $(x+y+z)^2-(x-y)^3$ | 0.104 | 0.113 |
+| $(z^3+x^9+xy^4)^2+y^{10}+4x^{20}+z^7$ | 1.797 | 0.818 |
+
+To reproduce the first pair, run the following command and repeat with
+`--mode embedded`.
+
+```sh
+./atlas resolve '((x+y+z)^2-(x-y)^3)*(1+x)^2' --vars x,y,z --mode intrinsic --seconds 4 --json
+```
+
+The [replay tests](../tests/test_canonical_replay.py) compare the centres,
+dual complex and both zeta functions with those of the original germ.
+They also check that a changed multiplicity through the origin is detected.

@@ -94,6 +94,13 @@ def _program(node):
 def program(exact):
     if not isinstance(exact, str):
         raise InputError("Expected a marked algebraic coefficient as text.")
+    # NativeField writes a flat polynomial. Its length is unbounded, and
+    # ast.unparse would recurse once per summand on this private wire.
+    indexed = re.fullmatch(r"CRootOf\(([^(),]+),\s*(\d+)\)", exact)
+    if indexed and set(re.findall(r"[A-Za-z_]\w*", indexed[1])) == {"coefficient_root"}:
+        terms = parse_expression(indexed[1], ("coefficient_root",))
+        coefficients = " ".join(f"{integer_text(j)} {rational_text(c)}" for (j,), c in terms.items())
+        return _marked_scalar(f"indexedroot {indexed[2]} {coefficients}")
     flint = re.fullmatch(r"PolynomialRootIndexed\(List\(([-\d, ]+)\),\s*(\d+)\)", exact)
     if flint:
         values = flint[1].split(",")
@@ -128,7 +135,9 @@ def common_fields(exact, variable):
     """Return one marked primitive field and every scalar's image as a polynomial in variable."""
     from .plane_backend import coefficient_field
     marked = tuple(flint_literal(*description(value)) for value in exact)
-    common = coefficient_field(marked)
+    # A single marked generator is already primitive. In particular the
+    # certificate verifier needs no second process with its own memory cap.
+    common = coefficient_field(marked, exhaustive=len(marked) == 1)
     images = tuple(format_poly(parse_expression(e, ["T"]), (variable,)) for e in common["values"])
     relation = format_poly(parse_expression(common["minimal_polynomial"], ["T"]), (variable,))
     return common["exact"], relation, common["degree"], images

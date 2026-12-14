@@ -25,6 +25,7 @@ from .chart_gluing_kernel import operation, rows, values
 from .kernel_json import kernel_json
 from .polynomial import integer_from_decimal, integer_text, kernel_fraction
 from .local_blowups import _is_strict, _own_failures
+from .resolution_errors import LargeExtension, defer_large_extensions
 
 
 def finite_complex(charts, dimension, counts):
@@ -250,6 +251,8 @@ def splitting_charts(charts, witness):
     def handle(task):
         nonlocal accepted
         if task["op"]=="attempt":
+            if task.get("large_extension") and defer_large_extensions.get():
+                raise LargeExtension
             accepted = attempt(task["roots"])
             return accepted is not None
         return _root_request(task)

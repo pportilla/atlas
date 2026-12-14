@@ -45,6 +45,10 @@ def _outcome(function, *args):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class NativeCanonicalStageTests(unittest.TestCase):
+    def test_centre_must_explicitly_account_for_unaffected_charts(self):
+        with self.assertRaisesRegex(lb.GiveUp, "every chart"):
+            lb._prepare_centres([object(), object()], [None])
+
     def test_owned_checks_leave_singularities_of_the_closure_to_their_chart(self):
         x, y, z = variables = np.symbols("x y z")
         equation = (x*y,)

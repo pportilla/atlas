@@ -1,13 +1,14 @@
-from __future__ import annotations
-"""Candidates, not certificates of success, for an exact resolution verifier.
+"""Enumerate proposed ideal blowups for the exact resolution verifier.
 
 The early candidates make common smooth centers inexpensive to find. Integer
 codes additionally cover arbitrary finite lists of rational center generators,
-number-field boundary ideals and all polynomial degrees. Each candidate and
-each time allowance reappears under the dovetail schedule. Search has no
-useful general complexity bound; callers should run attempts in killable
+number-field boundary ideals and all polynomial degrees. The schedule
+interleaves new candidates with retries under increasing allowances. Search has no
+useful general complexity bound. Callers should run attempts in killable
 workers and retain the distinction between rejection, timeout and success.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass
 from itertools import chain, combinations, count, islice
 
@@ -21,6 +22,7 @@ from .polynomial import integer_from_decimal, sparse_row
 from .affine_kernel import (_polynomial, _request, _ring, _sparse_expression,
                             rational_factor_rows)
 from .blowup_ideal import ideal_basis
+from .resolution_errors import rejected_proposals
 
 
 @dataclass(frozen=True)
@@ -173,16 +175,18 @@ def priority_candidates(variables, polynomial):
 
 
 def decode_candidate(variables, code):
-    """Decode a finite certificate description; malformed codes return None.
+    """Decode a candidate description, returning None for malformed codes.
 
-    Field: d-1 followed, for d>1, by the d signed coefficients of a monic
-    irreducible integral polynomial and the root index. Then a nonempty
-    center and a list of boundary ideals (each nonempty). Nonempty lengths
-    are stored minus one. Each polynomial is a nonempty list of terms:
-    signed nonzero integer coefficient, optional field-basis index, and one
-    nonnegative exponent per variable. All natural numbers use Elias gamma
-    on n+1; signed integers use 0,+1,-1,+2,-2,... . Each boundary generator
-    must be homogeneous in U. Remove the binary sentinel 1 from code+1.
+    Remove the leading binary 1 from code+1. The first entry is d-1.
+    If d>1 the next entries give the d signed coefficients of a monic
+    irreducible integral polynomial and a root index. A nonempty rational
+    centre follows, then a list of nonempty boundary ideals. Nonempty
+    lengths are stored minus one. A polynomial is a nonempty list of terms.
+    Each term has a signed nonzero integer coefficient and a nonnegative
+    exponent per variable. Only boundary terms with d>1 insert a field
+    basis index after the coefficient. Boundary generators are homogeneous
+    in U. Natural numbers use Elias gamma on n+1. Signed integers use
+    0,+1,-1,+2,-2,... .
 
     Clearing rational denominators does not change any ideal. Every number
     field admits an integral primitive element with monic minimal polynomial.
@@ -258,16 +262,22 @@ def scheduled_attempts(variables, polynomial, *, initial_seconds=1):
         raise ValueError("initial_seconds must be a positive integer.")
     variables = tuple(variables)
     early = []
-    for candidate in priority_candidates(variables, polynomial):
-        early.append(candidate)
-        yield candidate, 1, initial_seconds
+    try:
+        for candidate in priority_candidates(variables, polynomial):
+            early.append(candidate)
+            yield candidate, 1, initial_seconds
+    except (*rejected_proposals(), ValueError, RecursionError):
+        # None of the shortcuts is needed to enumerate the certificate.
+        # Keep any guesses already emitted, even if a later one failed.
+        pass
     first = _first_code(variables)
     frontier = first
     discovery = _code_trials(variables, first)
     for turn, effort in _retry_efforts():
         # Capture the frontier before advancing the discovery iterator.
         revisited = _code_trials(variables, first, frontier)
-        for retry in chain(early, (candidate for candidate, _ in revisited)):
+        # Bootstrap discovery even if no priority guess could be constructed.
+        for retry in chain(early or (None,), (candidate for candidate, _ in revisited)):
             candidate, frontier = next(discovery)
             if candidate is not None:
                 yield candidate, 1, initial_seconds

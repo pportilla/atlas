@@ -22,6 +22,7 @@ in which its equations are written (native/ideal.cpp).
 from dataclasses import replace
 import time
 import unittest
+from unittest.mock import patch
 
 from engine import centres, local_blowups as lb
 from engine import native_polynomial as npoly
@@ -108,6 +109,20 @@ CHART_POINTS = (
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class LocusNearTheWorkingSet(unittest.TestCase):
+    def test_isolated_fibre_and_order_one_survive_a_declined_maximum(self):
+        x, y, z = SYMBOLS
+        # A second isolated singularity at (1,0,0) belongs to this affine
+        # chart. Only the singular locus may be restricted to the fibre.
+        for equation, locus in ((x**2*(x-1)**2 + y**2 + z**2, SYMBOLS), (z + x*y, (z + x*y,))):
+            args = (SYMBOLS, (), 3, (equation,), [("E", (x+y,))], [SYMBOLS], {}, [])
+            packed = centres.maximum(*args, order_only=True, isolated_fibre=SYMBOLS)
+            with patch.object(centres, "_native_maximum", return_value=centres._DECLINED), \
+                    patch.object(centres, "_principal", side_effect=AssertionError("unused boundary")):
+                wide = centres.maximum(*args, order_only=True, isolated_fibre=SYMBOLS)
+            self.assertEqual(packed[:2], wide[:2])
+            self.assertEqual(basis_of(packed[2]), basis_of(locus))
+            self.assertEqual(basis_of(wide[2]), basis_of(locus))
+
     def test_retained_chart_reuses_only_an_attained_maximum(self):
         x, y, z = SYMBOLS
         f = (x+y*z)**2 - (y**2-z**2)**2
@@ -232,6 +247,14 @@ class LocusNearTheWorkingSet(unittest.TestCase):
         expected = ideal(["w-z+x^2", "y", "w"], symbols)
         self.assertTrue(radical_subset(symbols, locus, expected))
         self.assertTrue(radical_subset(symbols, expected, locus))
+        # A non-coordinate exceptional divisor through the working point
+        # leaves the maximal order and its locus unchanged.
+        exceptional = [("E", ideal(["x+w"], symbols))]
+        marked = centres.maximum(symbols, ambient, 3, strict, exceptional, [tuple(symbols)],
+                                 {"E": None}, ["E"], order_only=True)
+        self.assertEqual(marked[0], value)
+        self.assertTrue(radical_subset(symbols, marked[2], expected))
+        self.assertTrue(radical_subset(symbols, expected, marked[2]))
 
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")

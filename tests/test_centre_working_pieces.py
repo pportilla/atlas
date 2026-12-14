@@ -56,6 +56,35 @@ class CentreWorkingPieces(unittest.TestCase):
         self.assertGreater(worker.call_args.kwargs["timeout"], 0)
         self.assertLessEqual(worker.call_args.kwargs["timeout"], 5)
 
+    def test_failed_refinement_resumes_unrestricted_field_construction(self):
+        from subprocess import CompletedProcess, TimeoutExpired
+        from engine.resolution_errors import LargeExtension, defer_large_extensions
+        from engine.origin_backend import certified_model
+        record = {"status": "resolved"}
+        checked = [], {"dual_complex": {"status": "complete"}}
+        attempts = []
+
+        def verify(*args, **kwargs):
+            attempts.append(defer_large_extensions.get())
+            if attempts[-1]:
+                raise LargeExtension
+            return checked
+
+        for failure in (TimeoutExpired("origin", 2), OSError("no worker"), CompletedProcess([], 3, ""),
+                        CompletedProcess([], 0, "{"), CompletedProcess([], 0, "null"),
+                        CompletedProcess([], 0, '{"record": {}, "certified": [[]]}'),
+                        CompletedProcess([], 0, '{"record": {"status":"resolved"}, "certified": [[], {}]}'),
+                        CompletedProcess([], 0, '{"record": null, "certified": [[], '
+                                                '{"dual_complex":{"status":"complete"}}]}')):
+            attempts.clear()
+            with self.subTest(failure=failure), \
+                    patch("engine.origin_backend.certified_outputs", side_effect=verify), \
+                    patch("engine.fork_server.run", side_effect=[failure]) as worker:
+                self.assertEqual(certified_model({}, record, list("xyz"), "intrinsic", False), (record, checked))
+                worker.assert_called_once()
+                self.assertEqual(attempts, [True, False])
+                self.assertFalse(defer_large_extensions.get())
+
     def test_equivalent_presentations_on_the_locus_keep_the_original_representative(self):
         x, y, z = symbols("x y z")
         frame = Frame((x, y, z), (x, y), (z-x,))

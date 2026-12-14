@@ -66,6 +66,15 @@ The embedded resolution needs two more blowups, because after the first one the 
 
 ## Chart and complex conventions
 
+When a solver cancels a factor that is a unit at the origin,
+`certificate.unit_removed_at_origin` gives the unit and
+`certificate.resolved_equation` gives the equation it resolved. For a
+nonconstant unit $u$, `base_domain` specifies $D(u)$, the open set where
+$u$ is invertible. For example, $(1+x)^2$ is a unit at zero. A repeated
+factor through zero contributes to the input divisor instead. Its
+multiplicity must be restored when computing orders on a resolution of
+the reduced support. [Worked example](resolution-pipeline.md#following-one-smooth-centre-resolution)
+
 A chart's `map` expresses the original coordinates in the chart coordinates. Substituting these expressions into the equation gives its total transform. In a toric chart, removing the exceptional monomial leaves the strict transform. In a chart with relations, the chart coordinates also satisfy the equations in `ambient_ideal`, and `strict_transform` gives further equations in that quotient ring. [Look inside a chart of the cusp](../tutorial/resolving-a-cusp.md#look-inside-a-chart)
 
 Later blowups replace parts of earlier charts. For plane charts, a child chart starts on the parent's `base_domain`, before the parent's `exclude_points` are removed. The parent still covers the complement of the replaced points. Centres defined over extensions of the rationals have entries in `algebraic_numbers`.
@@ -82,6 +91,12 @@ atlas> Z.branches[0].meets
 ```
 
 When the singular locus of the germ is a curve or a surface, some exceptional divisors leave the fibre over the origin. The complex describes them in the germ along that fibre. Normal crossings make every intersection of divisors smooth near the fibre, so its components there are the connected components of its part inside the fibre. A divisor that returns to the fibre along two disjoint curves has two vertices, although one equation defines it on each chart. The record names them with a suffix, such as `B2.1` and `B2.2`.
+
+The numeric suffix of an unnamed geometric component is local to the
+record. Changing the presentation of a chart can change the order in
+which Atlas encounters these components. When comparing two intrinsic
+graphs, check which ambient divisor each component comes from and how
+the edges attach. Preserve any explicit branch or root markings.
 
 ## Resolution Zoo catalogue
 

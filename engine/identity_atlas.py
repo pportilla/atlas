@@ -42,6 +42,50 @@ def origin_indices(equations, width):
                        equations=list(map(encode_terms, equations)))
 
 
+def local_support(variables, equation, *, keep_squarefree=False):
+    """Return equation, factor rows, removed unit and local repetition flag.
+
+    The canonical rules preserve the presentation of a squarefree input.
+    Their usual path only needs the multiplicities from the factorization.
+    A projective certificate always uses the support through the origin.
+    """
+    from . import native_polynomial as np
+    from .affine_kernel import _sparse_expression, rational_factor_rows
+
+    def repeated(parts):
+        weights = [integer_text(m) for _, m, _ in parts]
+        return kernel_json("atlas_identity_divisor", "weight_profile", weights=weights)["repeated"]
+
+    scalar, factors = rational_factor_rows(variables, equation)
+    if keep_squarefree and not repeated(factors):
+        return equation, factors, None, False
+    indices = origin_indices((sparse_row(row) for row, _, _ in factors), len(variables))
+    active = tuple(factors[i] for i in indices)
+    nonreduced = repeated(active)
+    if keep_squarefree and nonreduced:
+        # The canonical caller delegates this germ to the weighted path.
+        return equation, factors, None, True
+    selected = set(indices)
+    support = np.product(_sparse_expression(variables, row) for row, _, _ in active)
+    unit = np.Rational(scalar) * np.product(_sparse_expression(variables, row)**m
+                                            for i, (row, m, _) in enumerate(factors) if i not in selected)
+    return support, active, unit, nonreduced
+
+
+def record_unit(record, unit, active, invert):
+    """Record f = unit * active and the base open on which the unit can be cancelled."""
+    if unit is None:
+        return
+    record["certificate"].update(unit_removed_at_origin=unit, resolved_equation=active)
+    if invert:
+        base = {"open": f"D({unit})", "invert": [unit],
+                "description": "The removed factor is a unit on this neighborhood of the origin."}
+        record["base_domain"] = base
+        for chart in record["charts"]:
+            chart["base_domain"] = dict(base)
+            chart["invert"] = list(base["invert"])
+
+
 def _serialized(record, polynomial):
     if "atlas" in record:
         return record["atlas"]

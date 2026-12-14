@@ -9,6 +9,8 @@ the way its conjugate charts enter a count matters as well.
 
 | Question | Where to read |
 | --- | --- |
+| Why must exhaustive hypersurface resolution eventually finish? | [Termination of the projective search](resolution-termination.md) |
+| How does a proposed centre lead to a verified stage? | [One smooth-centre resolution](../docs/thematic/resolution-pipeline.md#following-one-smooth-centre-resolution) and [the stage loop](../engine/local_blowups.py) |
 | When does Jacobian rank certify smoothness, even with redundant generators? | [The exact test](#the-exact-test) and [the rank test](#the-rank-test) |
 | How does the verifier recover the charts from the ideal of the centre? | [Charts of a blowup](#charts-of-a-blowup-and-the-verification-of-a-centre) |
 | How are multiplicities and volume orders recovered from the chart map? | [Affine chart maps](#affine-chart-maps) and [orders on a graph chart](#orders-on-a-projective-graph-chart) |
@@ -314,6 +316,19 @@ computed by applying these polynomial fields and taking exact normal forms.
 
 ### The locus of maximal order near the fibre
 
+The packed computation and the stepwise fallback use the same working
+opens. At order one the strict equation already defines the maximum locus.
+At higher order, when an isolated germ has been certified, both paths add
+the full fibre equations before saturating by the units of the open frame.
+Intersecting with only the points assigned to this chart could cut a
+centre along the overlap with a sibling chart. Without the isolated-germ
+certificate the whole curve through the working set may be needed.
+[Stepwise construction](../engine/centres.py) · [Comparison tests](../tests/test_near_locus.py)
+
+The order of the strict transform is independent of the choice of smooth local coordinates. When computing only this first entry of the invariant, Atlas can work directly on the ambient chart. This avoids introducing graph equations for the exceptional divisors and saturating by the additional frame minors. The full invariant still uses coordinates adapted to the divisors. [Frame selection](centre_maximum.cpp)
+
+For a dense divisor on an implicit chart, even the basis of its intersection with the fibre can be more expensive than the basis of the failure locus. Atlas may first reduce the Jacobian on the ambient fibre, then adjoin the divisor equations together with the required minors. Determinants commute with passing to the quotient. Both orders therefore give the same failure ideal, and Atlas only prunes larger subsets when a face is known to be empty. [Normal crossings](ideal.cpp)
+
 Let $f$ be the strict transform on a chart, $m$ its largest order at the points over the fibre, and $Z$ the locus where $f$ has order at least $m$: the common zeros of $f$ and its partial derivatives of order below $m$. The maximal order rule blows up the components of $Z$ through the set $S$ of points over the fibre where the strict transform is singular. After many blowups a Gröbner basis of $Z$ in the whole chart can cost far more than the rest of the step, and most of $Z$ lies away from $S$. The kernel therefore first looks for an ideal whose zero set lies in $Z$, contains every component of $Z$ through $S$, and has no further component meeting $S$. The following certificates can give one. Without any, it computes the basis of $Z$ in the whole chart. On a chart with ambient equations those are among the generators, and the certificate by initial forms, which is stated for a hypersurface of affine space, is left out. [Native computation](centre_maximum.cpp) · [Tests](../tests/test_near_locus.py)
 
 *An isolated origin.* A finite Tjurina algebra certified by the bounded native test lets the maximal order rule impose the full origin fibre on $Z$ whenever $m>1$. Initially the singular locus of the germ consists of the origin alone. While the order exceeds one, the rule takes centres inside the singular locus, so each blowup is an isomorphism off the origin near the fibre. Hence every component of $Z$ through $S$ lies over the origin. Adding the fibre equations preserves the reduced components used by the rule. Adding the chart's ownership equations here could lose curves meeting the region in only a few points. An inconclusive isolation test leaves the other certificates and the full calculation available.
@@ -432,6 +447,13 @@ For a finite quotient of length 33 through 256, Atlas can count geometric compon
 
 A cut of a section contained in the origin fibre stays in the fibre. Atlas carries this proof down the intersections, so a zero-dimensional cut can go directly to point counting. When a dense implicit chart exhausts the first basis computation, a bounded retry computes the section bases using the ordinary Gröbner strategies and reserves a separate allowance for ownership. Failure discards all partial counts and returns to the general verifier. [Chart computation](owned_chart_incidence.cpp)
 
+Two additional presentations give component counts on open charts. Both allow extra free coordinates.
+
+* If $H=0$ is absolutely integral and independent of $t$, an equation congruent to $c+a(th)^m=0$ modulo $H$ gives $m$ disjoint graphs on $h\ne0$ for nonzero constants $a,c$ and $h$ nonzero modulo $H$. There are no points over $h=0$. Atlas checks divisibility of the factor multiplicities of the leading coefficient by $m$ before reducing that coefficient modulo $H$.
+* Over each point of a finite base, suppose the remaining equation is $a u^m+v^qB(u)=0$, with $a B(0)\ne0$ and $\gcd(m,q)=1$. Every root in $v$ has $u$-adic valuation $m/q$. The constant term of a monic factor over the rational function field in $u$ has integral valuation, so its degree must be divisible by $q$. Primitivity then proves geometric irreducibility. Atlas checks that both coefficients are units on the whole finite base and counts its distinct geometric points.
+
+By the height theorem, $r$ equations in $N$ coordinates give components of dimension at least $N-r$. A closed ownership region of smaller dimension owns no component. To count all components Atlas checks that the section lies in the closed region and that each removed set cuts it in smaller dimension. An inconclusive test leaves the general component verifier in place.
+
 On a restricted divisor, a pure power $u^k$ in the ideal allows adjoining $u$ without changing the support. Atlas checks crossings again on these equations before using the counts. For a complete intersection, maximal Jacobian rank on the closed ownership region certifies smoothness on its retained open subset. Only the carrier equations are differentiated. If the test declines, chart gluing still computes the singular ideal and tests its intersection with the retained region.
 
 ### Matching conjugate components in the dual complex
@@ -449,6 +471,10 @@ If a permutation remains undetermined, Atlas discards the tentative matching. Mi
 Suppose a face and its cut each have $n$ geometric components over the origin. On an ordinary blowup chart a coordinate projection with finite image on the face is constant on the part of each component in the chart. Indeed that part is an open subset of an irreducible variety. If the projection takes $n$ distinct values on the owned cut, each value witnesses a different component of both strata. This proves bijectivity without inferring transitivity. The same consistency checks on cycles and the same normal crossings checks still apply.
 
 Atlas finds a finite projection by looking for a block of equations in the lexicographic basis whose leading monomials include a pure power of each variable used in the block. The ownership equations enter only after this check. Eliminating the other variables gives the projected cut because the image is finite and hence closed. Taking the radical counts distinct tuples even for nonreduced sections. Two points on one sheet cannot certify two different sheets. The test uses unmarked ordinary charts without holes and shares a deadline across the proposed matches. A missing witness or unresolved permutation leaves the exact chart gluing in place. [Matching](atlas_incidence.cpp) · [Tests](../tests/test_fibre_components.py)
+
+For two divisors with $a$ and $b$ geometric components, an intersection with $ab$ components need not meet every pair. On a terminal intrinsic intersection, Atlas finds finite projections on each divisor separately, ignoring equations that involve free coordinates. If the joint projection of the owned intersection gives $ab$ distinct tuples, every pair occurs exactly once. This test permits independent numberings on the two divisors. A further intersection could constrain those numberings, so Atlas restricts the test to pairs with no higher incident cell.
+
+During a fresh intrinsic resolution a proposal to adjoin more than four roots triggers a trial of the full normal crossings boundary. The trial gets at most two seconds and at most half the remaining search time. Atlas accepts the new model only after verifying its charts and the complete dual complex. Otherwise the original model resumes exact gluing with field construction enabled. This trial leaves the unbounded exhaustive search and saved-record replay unchanged. [Scheduling](../engine/origin_backend.py) · [Examples](../benchmarks/resolution-timings.md#refining-the-boundary-before-adjoining-roots)
 
 ### Weights on smooth local blowup charts
 

@@ -46,9 +46,10 @@ A particular family often admits a short construction. If its hypotheses
 fail, the search moves on to a more general method. Any candidate must still
 supply the charts and satisfy the checks for the requested mode.
 
-A quick search is the same search under a time budget, 20 seconds unless
-you name another. When the budget ends the answer says so, and nothing else
-ends a quick search. [Quick search](#quick-search) A bounded
+The two schedules share the same geometric checks. A [quick search](#quick-search)
+has a time budget of 20 seconds unless you name another. An
+[exhaustive search](#exhaustive-search) can run several methods concurrently
+and retry undecided candidates with more time. A bounded
 attempt that Atlas makes inside another computation can still end early. Its
 diagnostic names a singular tangent direction that made the ordinary blowup
 test decline, the outcome of the Newton and successive blowup searches, the
@@ -241,7 +242,7 @@ When none applies the germ goes to the smooth-centre rules, the safe method
 of a [quick search](#quick-search), and a proposal that the verifier rejects
 is replaced by theirs in the same way. The reasons appear in a result only
 when a bounded attempt ends without an atlas. The point repairs have the
-20 seconds that a quick request gives the method. A fan is bounded by the
+20% share of the quick budget, four seconds by default. A fan is bounded by the
 memory that its charts need. [Constructions](../../engine/newton_backend.py) · [Dispatch](../../engine/resolve.py)
 
 One construction continues where the point repairs decline. When a
@@ -303,10 +304,10 @@ centres in order. The shortcut succeeds when only the third centre works.
 
 ### Quick search
 
-`--quick` gives the search a time budget. The search itself is the one that
-runs without it: the fast methods first, then the smooth-centre rules as the
-safe method, then projective ideal blowups. It never stops for a reason of a
-method. The budget is 20 seconds. `--seconds N` names another and implies
+`--quick` gives the search a time budget. Atlas tries the fast methods
+first. If they decline, the smooth-centre rules take turns. If all those
+rules decline, the search continues with projective ideal blowups.
+The default budget is 20 seconds. `--seconds N` names another and implies
 `--quick`. The session functions take `seconds=N` and an HTTP request takes
 `"seconds": N`.
 
@@ -348,9 +349,8 @@ limits gets the same kind of record before any search, with
 `diagnostic.code` equal to `"input_limit"`.
 [Budget and record](../../engine/quick_budget.py) · [Command line](../reference/command-line.md#resolve-a-germ)
 
-The fast methods have limits of their own, and each is a share of the
-budget. A search with any budget therefore reaches the safe method and still
-has time to certify what it finds.
+Several fast methods use a share of the budget to leave time for fallback
+methods and verification. A short budget can expire during any stage.
 
 | Limit | Share of the budget | With 20 seconds |
 | --- | --- | --- |
@@ -420,11 +420,11 @@ quick search: the search continues as above. In intrinsic mode the
 smooth-centre rules first go on to total normal crossings, which gives the
 exceptional complex on the smooth strict transform.
 
-A fast method can also stop on an internal error. A quick search rejects its
-proposal like a failed check and continues with the safe method. The certified
-answer then lists each such error in `defects`, with the method and the
-message, so that it can be repaired. An exhaustive search and a bounded
-attempt report the error of a method other than Newton, as before.
+A fast method can also stop on an internal error. A quick search continues
+with the safe method, and an exhaustive solve can go straight to projective
+certification. The replacement answer records the defect in `defects` with
+the method and message. A bounded attempt still propagates an internal
+error outside the Newton method.
 
 When the verifier rejects the charts that a faster method proposed, the
 smooth-centre rules make their own proposal, whose charts are verified in
@@ -579,6 +579,45 @@ hypersurface equation and saturating again gives the strict transform.
 Comparing the boundary components on overlaps determines which local pieces
 glue. [Smooth centres](../../engine/local_blowups.py) · [Graph charts](../../engine/graph_record.py) · [Boundary gluing](../../engine/general_resolution.py)
 
+### Following one smooth-centre resolution
+
+Take the cusp cylinder `(x+y+z)^2-(x-y)^3`. Write $A=x+y+z$ and $B=x-y$.
+The following steps describe the loop in [`_run`](../../engine/local_blowups.py)
+when the smooth-centre rules start at the origin.
+
+1. **Find the points that need work.** On each chart Atlas checks the
+   Jacobian on the part of the origin fibre assigned to that chart.
+   The derivatives of $A^2-B^3$ vanish precisely on the line $A=B=0$.
+   The fibre initially consists of the origin, but the line extends beyond it.
+2. **Choose and check the centre.** The maximal order here is two.
+   The rule selects the whole smooth line. A finite centre can discard
+   points away from the fibre. Cutting this line down to its point over
+   zero would change the blowup. Atlas checks smoothness and a common
+   dimension on the charts before committing the stage.
+3. **Build every pivot chart.** Substitution of $A=Bv$ gives
+   $B^2(v^2-B)$. Substitution of $B=Au$ gives $A^2(1-Au^3)$.
+   The exceptional divisor has multiplicity two. The strict equations
+   are the factors left after removing the exceptional powers. Where
+   $uv=1$, the charts describe the same points. For counting, one chart
+   owns each such point.
+4. **Apply the requested stopping test.** Both strict equations define
+   smooth hypersurfaces. The intrinsic resolution can stop. On the first
+   chart $B=v^2$ is tangent to $B=0$. After blowing up their intersection,
+   three boundary branches still meet in a transverse plane section.
+   One more blowup separates them. The embedded resolution takes three
+   blowups in total.
+5. **Verify and count.** The charts must cover the fibre. Properness
+   then carries the smoothness or crossing check to a neighbourhood of
+   the origin. Atlas identifies exceptional components on overlaps and
+   computes each requested stratum on disjoint owned pieces.
+
+Multiplying the input by $(1+x)^2$ gives the same germ on the open set
+$1+x\ne 0$. The canonical solver records the removed unit and this open
+set. Multiplying by $A^2-B^3$ instead doubles a component through the
+origin. An embedded record must retain that multiplicity, which affects
+the divisor orders used for zeta functions.
+[Replay tests](../../tests/test_canonical_replay.py) · [Chart conventions](resolution-records.md#chart-and-complex-conventions)
+
 ### Where the resolution decisions run
 
 For canonical point and curve blowups, Atlas uses the invariant of Bierstone
@@ -588,6 +627,24 @@ by successive restriction to hypersurfaces of maximal contact. In embedded mode,
 in a threefold has become smooth, the curves cut out on it by the exceptional
 divisors determine the remaining blowups. [Bierstone and Milman, *Desingularization algorithms I. Role of exceptional divisors*, Theorem 1.14 (2003)](https://arxiv.org/abs/math/0207098) · [Centre calculation](../../native/centre_affine_maximum.cpp) · [Surface step](../../native/surface_centre_choice.cpp)
 
+The complete rule compares points lexicographically. First compare the
+order of the strict transform. A point has order at least $m$ when the
+equation and all derivatives of order below $m$ vanish in smooth local
+coordinates. Among points tied at the largest order, compare the number
+of exceptional divisors through the point that predate this order.
+The history of each blowup supplies that information.
+
+To refine a tie, Atlas works on a smooth hypersurface of maximal contact.
+In suitable coordinates a derivative of order $m-1$ with nonzero
+differential can define it. The restrictions of the lower derivatives,
+with their required orders, encode where the maximum persists in one
+fewer dimension. After accounting for the powers contributed by new
+exceptional divisors, the remaining order supplies the next numerical
+entry. The rule continues in lower dimensions, keeping track of which
+divisors it has already counted. In the monomial case the exponents and
+the order in which the divisors appeared select a centre.
+[Invariant and weights](../../engine/centres.py) · [General charts](../../native/centre_maximum.cpp)
+
 For `x^5+(y^2-z^3)^2`, two boundary curves of multiplicity two cross on
 the smooth strict surface. Blowing up their intersection point creates a
 new curve of multiplicity three and can repeat the tie. Here a second
@@ -596,13 +653,15 @@ intersection of the two exceptional divisors lies on the strict surface,
 then blows up that smooth curve. The resulting record identifies this step
 as a `shared boundary curve`. [Centre verification](../../native/surface_centre_choice.cpp)
 
-Intrinsic mode can stop as soon as the strict transform is smooth on all
-charts over the origin. For example, take $A=x+y+z$ and $B=x-y$ in the
-sheared cusp cylinder $A^2-B^3=0$. Atlas finds the line $A=B=0$. Its
-blowup gives strict equations $v^2-B=0$ and $1-Au^3=0$, both smooth.
-The former is tangent to the exceptional divisor at $B=v=0$. This explains
-why the intrinsic record has one blowup and the embedded record has three.
-[Canonical construction](../../engine/origin_backend.py) · [Incidence replay](../../engine/canonical_replay.py)
+The boundary of a smooth intrinsic model can still be expensive to
+separate into geometric components. During a fresh canonical solve, if a
+field construction proposes adjoining more than four roots at once, Atlas
+can try continuing to total normal crossings. This attempt gets at most
+two seconds and at most half the remaining search time. Atlas takes the
+new model only with a verified complete complex. If the attempt times out,
+fails or gives partial incidence, exact gluing on the original smooth model
+resumes with field construction enabled. Replay keeps the recorded model.
+[Model verification](../../engine/origin_backend.py) · [Refinement worker](../../engine/exhaustive_resolution.py) · [Field construction](../../engine/atlas_finite.py)
 
 Some germs have a curve or surface of singular points through the origin,
 and on these the invariant can be slow or find no hypersurface of maximal
@@ -821,17 +880,21 @@ such planes, and the sum takes a twentieth of a second. A’Campo's product
 and the Denef–Loeser sum are exact finite arithmetic once these counts are
 known. [Euler kernel](../../native/euler.cpp) · [Strata](../../native/ideal.cpp) · [Denef and Loeser](https://webusers.imj-prg.fr/~francois.loeser/jams92.pdf)
 
-With terminating exact tests for chart regularity, geometric components,
-their gluing and divisor orders, the theoretical algorithm eventually
-reaches a finite certificate, finishes its verification, and evaluates
-both functions. For the compiled kernels this argument is conditional on
-their ability to verify at least one such presentation for every accepted
-input. A universal proof of that condition remains open in this audit,
-particularly for number-field decompositions and chart gluing.
-Worker failures and exhaustion of physical memory remain possible. The
-dispatch order favours inexpensive proofs on recognized inputs. There is
-no established guarantee that it minimizes runtime or the number of blowups
-across all inputs.
+**The exhaustive projective algorithm terminates** for these hypersurface
+germs in every finite dimension, with reduced input required for intrinsic
+resolution. The [termination proof](../../native/resolution-termination.md)
+shows why the verifier can recognize at least one finite presentation.
+A finite field extension defines all geometric components. A separating
+linear projection in the schedule recovers them by elimination and
+saturation. On a smooth intersection, distinct components are disjoint,
+and two nonempty chart opens of the same component always overlap.
+This makes the gluing and face tests complete. At some fixed finite effort
+all these checks succeed, and that effort gets arbitrarily long retries.
+
+The theorem uses exact arithmetic, space for every finite intermediate
+object and fair worker execution. It gives no practical time or memory
+bound. A stalled operating system, a persistent worker failure or exhaustion
+of physical memory can still prevent a run from finishing.
 
 In Atlas's sign convention, the cyclotomic exponent for a reduced pole
 denominator $q$ at a point $a$ of the original divisor is given by
@@ -849,7 +912,7 @@ check has status `unresolved`. In exhaustive mode each outstanding pole
 passes to the local Bernstein–Sato root test. Given the certified poles,
 this finite algebraic test decides the weak local monodromy conjecture
 for the input germ, including eigenvalues on strata omitted by the geometric
-search. The resolution termination qualification above concerns the earlier
+search. The resolution termination proof above concerns the earlier
 step of obtaining those poles.
 [Local eigenvalue decision](../../native/resolution-algorithms.md#deciding-nearby-monodromy-eigenvalues-for-a-pole) ·
 [Nearby witnesses](zeta-functions.md#monodromy-near-the-origin) · [Denef, Lemma 4.6](https://www.numdam.org/item/CM_1993__89_2_207_0.pdf#page=9)
@@ -862,6 +925,10 @@ older record lacks reconstructible ownership, Atlas computes the selected
 zetas again from the equation. A recorded contradiction is a certificate
 error. The `recompute-dual-complex` command recomputes incidence in the
 saved mode. For canonical records it replays the centres and chart family.
+When the solver removed a unit or separated rational branches, replay
+factors the source again. It checks the unit and base open where present,
+and checks the original multiplicities before accepting the charts.
+[Canonical replay](../../engine/canonical_replay.py)
 For a repaired Newton record it checks the parent substitutions and strict
 equations against the input and verifies that the replacement opens cover the
 failed region. Blowups over the whole atlas are replayed from the saved

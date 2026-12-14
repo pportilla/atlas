@@ -606,6 +606,11 @@ def _affine_maximum(variables, ambient, dimension, strict, divisors, working, re
     return tuple(map(value, result["value"])), (), exprs(variables, result["ideal"])
 
 
+def singular_order(value):
+    """Whether the first entry alone exceeds one, by the native invariant comparison."""
+    return maximum_indices([(value[:1], ()), ((Fraction(1),), ())]) == [0]
+
+
 def maximum(variables, ambient, dimension, strict, divisors, working, records, births, deadline=None, away=(),
             order_only=False, isolated_fibre=()):
     """The maximum of the invariant of the hypersurface `strict` over a closed
@@ -633,12 +638,16 @@ def maximum(variables, ambient, dimension, strict, divisors, working, records, b
     (native/centre_maximum.cpp); this file's steps answer for rings beyond
     its packed range.
     """
+    # Order is intrinsic to the strict transform in the smooth ambient
+    # chart. Only the later entries need a frame adapted to the boundary.
+    if order_only:
+        divisors = ()
     found = _native_maximum(variables, ambient, dimension, strict, divisors, working, records, births, deadline, away,
                             order_only, isolated_fibre)
     if found is not _DECLINED:
         return found
     return _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, records, births, deadline, away,
-                             order_only=order_only)
+                             order_only=order_only, isolated_fibre=isolated_fibre)
 
 
 _DECLINED = object()
@@ -713,7 +722,7 @@ def _native_maximum(variables, ambient, dimension, strict, divisors, working, re
 
 
 def _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, records, births, deadline=None,
-                      away=(), order_only=False):
+                      away=(), order_only=False, isolated_fibre=()):
     """The arbitrary-width route of `maximum`: each native operation called in turn."""
     original, chart = tuple(variables), tuple(ambient)
     if not order_only and (deadline is None or monotonic() <= deadline):
@@ -778,6 +787,13 @@ def _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, 
         return None
     indices = maximum_indices((item.value,item.key) for item in found)
     maximum = found[indices[0]]
+    fibre = ()
+    if order_only:
+        if not singular_order(maximum.value):
+            return maximum.value, maximum.key, tuple(dict.fromkeys((*chart, *strict)))
+        # As in centre_maximum.cpp, the singular support of an isolated
+        # germ lies over zero. Intersect before closing each open frame.
+        fibre = isolated_fibre
     centre = None
     for i in indices:
         item = found[i]
@@ -792,7 +808,7 @@ def _maximum_stepwise(variables, ambient, dimension, strict, divisors, working, 
         # ring map, so it carries the basis in the frame, where the locus is
         # simplest, to generators of the same image.
         locus = ideal_basis(variables, (*item.centre, *frame.rows, *frame.solved))
-        gens = ideal_basis(original, (*chart, *back(locus)))
+        gens = ideal_basis(original, (*chart, *back(locus), *fibre))
         for unit in back(frame.units):
             gens = saturate(original, gens, unit)
         gens = ideal_basis(original, gens)

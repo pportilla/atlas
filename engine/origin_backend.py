@@ -1,30 +1,21 @@
-"""Resolution of a hypersurface germ by blowups with smooth centres,
-started at the origin itself.
+"""Construct and verify a local resolution by smooth-centre blowups.
 
-At an isolated singular point the centres are first those of the complete
-rule of engine/local_blowups.py: the maximum locus of the invariant of
-Bierstone and Milman while the strict transform is singular at a point
-where the total transform fails normal crossings, and afterwards, in
-dimension three, the centres of the procedure of engine/surface.py. When
-that rule gives up or uses its share of the time, the maximal order rule
-starts again: while the strict transform is singular at such a point, the
-locus near the fibre where its order is largest, or the singular locus of
-that locus. Along a curve or surface of singular points the two rules are
-tried in the other order. Every centre is checked to be smooth. The Jacobian criterion certifies smoothness of the strict
-transform for intrinsic resolution and normal crossings of the total
-transform for embedded resolution. The relevant failure locus is closed.
-By properness of the blowup map, its image misses a neighbourhood of the
-origin when all charts pass over the origin fibre.
+The complete rule starts with the Bierstone–Milman invariant and can switch
+to the boundary curves on a smooth surface. The maximal order rule starts
+with the first entry alone. Its centre may extend beyond the fibre on a
+nonisolated germ. See `local_blowups._run` for their shared stage loop.
 
-This engine needs no hypothesis on the Newton polyhedron. It is used when
-the engines that read a resolution off the polyhedron give no answer.
+By default the complete rule goes first at an isolated singularity and
+maximal order goes first on a positive-dimensional singular locus.
+`_resolve` also handles explicit opening choices and the repeated-tangent
+rule. Only a native finiteness proof authorizes restricting a singular
+maximum to the origin fibre. A scheduling choice alone never does.
 
-Along a curve of singular points the rules started at the origin can meet
-loci that cost far more than the germ deserves. For a surface, the same rules are tried
-once over the whole atlas of a regular Newton modification of the germ
-(engine/newton_repair.py, `blowups_over_the_atlas`), where the modification
-has already simplified the singular locus. The record is then the one of
-the Newton method, and is verified as its proposals are.
+When the rules try a Newton modification as a starting cover, the Newton
+verifier checks that proposal. A rejected proposal leaves the original
+smooth-centre search available. For intrinsic stopping, `certified_model`
+checks the smooth strict transform and computes its exceptional boundary.
+See docs/thematic/resolution-pipeline.md#following-one-smooth-centre-resolution.
 """
 import json
 import subprocess
@@ -48,6 +39,38 @@ def certified_outputs(record, names, mode, integrals, *, live_charts=None):
     return charts, output
 
 
+def certified_model(poly, record, names, mode, integrals, *, live_charts=None, deadline=None,
+                    full_boundary=False, method="origin"):
+    """Certify a fresh model, trying a bounded refinement before a large field extension."""
+    def check():
+        return certified_outputs(record, names, mode, integrals, live_charts=live_charts)
+
+    if mode != "intrinsic" or full_boundary:
+        return record, check()
+    from .resolution_errors import LargeExtension, defer_large_extensions
+    token = defer_large_extensions.set(True)
+    try:
+        return record, check()
+    except LargeExtension:
+        pass
+    finally:
+        defer_large_extensions.reset(token)
+
+    # The ordinary worker verifies the entire refined atlas. A timeout,
+    # a failed certificate or a partial graph resumes the original exact
+    # gluing, with field construction enabled. Replay never changes models.
+    from .exhaustive_resolution import refine_intrinsic_boundary
+    now = monotonic()
+    stop = now + 2.0
+    if deadline is not None:
+        stop = min(stop, now + (deadline - now)/2)
+    refined, checked = refine_intrinsic_boundary(poly, names, record, None, stop, integrals,
+                                                method=method, opening="order")
+    if checked is not None:
+        return refined, checked
+    return record, check()
+
+
 # Seconds of the first turn of each rule when the rules take turns (see `acampo_over`).
 SAFE_TURN_SECONDS = 10
 
@@ -60,11 +83,10 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
     reduced equation.
 
     The computation runs in a process of its own, which is stopped when the
-    time is over: a single step of it can take long, and the time is only
-    looked at between steps.
+    time is over. Some native operations also observe the deadline within a
+    stage. The worker limit covers operations that cannot be interrupted.
 
-    With `safe` the method is the last resort of its caller: no budget of
-    charts or stages and no share of the time ends it. The rules take turns
+    With `safe` the complete rule has no chart or stage cap. The rules take turns
     and continue where they were, so with `seconds=None` it works until it
     has an answer, the process is interrupted, or every rule has stopped for
     a reason of its own. `diagnostics` receives that reason under "reason".
@@ -85,7 +107,9 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
         left = None if deadline is None else max(0.0, deadline - monotonic())
         request = json.dumps({"terms": [[list(exponents), rational_text(c)] for exponents, c in poly.items()],
                               "variables": list(variables), "mode": mode, "seconds": left,
-                              "defer_outputs": defer_outputs, "tangent_only": tangent_only,
+                              # The parent verifies an intrinsic model once when it needs the bundle.
+                              "defer_outputs": defer_outputs or (mode == "intrinsic" and verified is not None),
+                              "tangent_only": tangent_only,
                               "skip_tangent": skip_tangent, "safe": safe, "turn": turn,
                               "after_newton": after_newton, "opening": opening})
         try:
@@ -121,8 +145,10 @@ def resolve_origin(poly, variables, mode, seconds=120, *, defer_outputs=False, t
                 verified.append((record, checked))
             return record
     if record is not None and (verified is not None or mode == "intrinsic" and not defer_outputs):
-        checked = (certified_outputs(record, variables, mode, integrals) if verified is not None else
-                   (record["atlas"], {"dual_complex": record["dual_complex"]}))
+        if verified is not None:
+            record, checked = certified_model(poly, record, variables, mode, integrals, deadline=deadline)
+        else:
+            checked = record["atlas"], {"dual_complex": record["dual_complex"]}
         if mode == "intrinsic":
             from .exhaustive_resolution import refine_intrinsic_boundary
             record, checked = refine_intrinsic_boundary(poly, variables, record, checked, deadline, integrals,
@@ -192,11 +218,11 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
             tangent_power_support(symbols, equation)
         except GiveUp:
             return None
-    # The rule is for a reduced equation: a repeated factor is left to the
-    # treatment of divisors with multiplicities.
-    from .affine_kernel import rational_factor_rows
-    factors = rational_factor_rows(symbols, equation)[1]
-    if any(power > 1 for _, power, _ in factors):
+    # A repeated factor through zero requires the multiplicity handling
+    # of the caller. A repeated factor away from zero is a local unit.
+    from .identity_atlas import local_support, record_unit
+    equation, factors, unit, repeated = local_support(symbols, equation, keep_squarefree=True)
+    if repeated:
         return None
     # At an isolated singular point the complete rule comes first. Along a
     # curve or surface of singular points the maximal order rule comes
@@ -283,8 +309,11 @@ def _resolve(poly, variables, mode, seconds, *, defer_outputs=False, tangent_onl
         live_charts.extend(charts)
     if record is not None and len(parts) > 1:
         record["certificate"]["strict_components"] = RATIONAL_FACTORS
+    if record is not None and unit is not None:
+        record_unit(record, _text(unit), _text(equation), True)
     if record is not None and intrinsic and not defer_outputs:
-        _, output = certified_outputs(record, names, mode, False)
+        record, (_, output) = certified_model(poly, record, names, mode, False, live_charts=charts, deadline=deadline,
+                                              full_boundary=full_boundary, method="order" if order_only else "origin")
         record["dual_complex"] = output["dual_complex"]
     return record
 

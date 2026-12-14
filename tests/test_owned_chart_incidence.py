@@ -38,6 +38,33 @@ class OwnedChartIncidenceTests(unittest.TestCase):
         self.assertEqual(self.compare(replace(source,fibre=(y,)),2), ({E:None,F:1,EF:1},{E:None,F:1}))
         self.assertEqual(self.compare(replace(source,region=(np.coerce(1),)),2), ({},{}))
 
+    def test_power_graphs_and_irreducible_binomial_fibres(self):
+        t,x,y,w = np.symbols("t x y w")
+        for axes in ((t,x,y), (t,x,y,w)):
+            def count(label, strict, removed=()):
+                def row(f):
+                    return np.row(axes, f)
+                items = kernel_json.kernel_json(
+                    "atlas_owned_chart_incidence", "cells", width=len(axes), dimension=len(axes)-1,
+                    ambient=[row(strict)], labels=[[row(label)]], fibre=[row(label)], region=[],
+                    holes=[[row(f) for f in hole] for hole in removed])
+                return items[0]["here"]
+
+            h = t*t+x*x+1
+            self.assertEqual(count(h, 1+(y*(t+x))**3+h*y**4), "3")
+            self.assertEqual(count(h, 1+y**3*(t+x)+h*y**4), "1")
+            # The cubic base can exhaust the full lex basis budget. Its
+            # equation alone proves ownership of both graphs.
+            h = t**3+x**3+1
+            self.assertEqual(count(h, 1+(y*(t**4+2*x**4))**2+h*y**3*(1+2*t**9+3*x**9)), "2")
+            q = t*t-2
+            self.assertEqual(count(q, x**3+(x+t)*y**2, [(x,y)]), "2")
+            # The exponents must be coprime, the two coefficients must be
+            # units on every fibre, and no hole may contain a whole sheet.
+            self.assertIsNone(count(q, x**2-y**2, [(x,y)]))
+            self.assertIsNone(count(t*t-1, x**3+(x+t-1)*y**2, [(x,y)]))
+            self.assertIsNone(count(t*t-1, x**3+(x+t)*y**2, [(t-1,)]))
+
     def test_marked_counts_descend_by_the_field_degree(self):
         x,y,t = np.symbols("x y t")
         chart = self.chart((x,y,t), (("E",(x,)),("F",(y,))), (x*y,))

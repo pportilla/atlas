@@ -77,15 +77,10 @@ def proposal_chart_outputs(record, polynomial, *, integrals):
     charts, reason = atlas.verified_modification_charts(record, polynomial)
     if charts is None:
         raise GiveUp(reason)
+    from .general_atlas import native_general_outputs
     factor_fibre = any(step.get("rule") == "repeated tangent" for step in record.get("steps", ()))
-    width = len(record["variables"])
-    try:
-        output = atlas.outputs(charts, width, intrinsic=intrinsic, integrals=integrals, factor_fibre=factor_fibre)
-    except GiveUp:
-        if not intrinsic or not integrals:
-            raise
-        # A smooth strict transform can need a further embedded resolution.
-        output = atlas.outputs(charts, width, intrinsic=True, integrals=False, factor_fibre=factor_fibre)
+    output = native_general_outputs(record, None, live_charts=charts, intrinsic=intrinsic, integrals=integrals,
+                                    factor_fibre=factor_fibre)
     return atlas.to_json(charts), output
 
 

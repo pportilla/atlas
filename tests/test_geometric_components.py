@@ -13,6 +13,37 @@ class ComponentTests(unittest.TestCase):
         self.x, self.y, self.z = sp.symbols("x y z")
         self.v = (self.x,self.y,self.z)
 
+    def test_bad_projection_does_not_block_a_separating_one(self):
+        x,y,z = self.v
+        failures = []
+        def project(*args, **kwargs):
+            if not failures:
+                failures.append(True)
+                raise ArithmeticError("projection declined")
+            return _shape(*args, **kwargs)
+
+        with patch("engine.geometric_components._shape", side_effect=project) as attempts:
+            parts = geometric_components(self.v, (x*y-1,(z+2)*(z-3)), 1, effort=10)
+        self.assertGreater(attempts.call_count, 1)
+        self.assertCountEqual(parts, [ideal_basis(self.v, (x*y-1,z-a)) for a in (-2,3)])
+
+    def test_sparse_translation_and_norm_elimination_match_resultants(self):
+        from engine import native_polynomial as np
+        from engine.field_wide import _expanded_row
+        from engine.native_library import affine_request
+        axes = x,y,t = np.symbols("x y t")
+        # A bad first shift, a nonnormal field, and a proper subfield
+        # (the eliminant occurs twice in the norm at shift zero).
+        for m,f in ((t*t+1,(x-y)**3*(x+t*y)**2*(y+1)),
+                    (t**3-2,(x-t)*(y**2+t*x+1)),
+                    (t**4+1,(x-t**2)*(y+t**2))):
+            with self.subTest(m=m):
+                rows = [_expanded_row(axes,g) for g in (m,f)]
+                packed = affine_request(["field_factorization", "3", *rows])
+                exact = affine_request(["field_factorization", "3 eliminate", *rows])
+                self.assertEqual(exact, packed)
+                self.assertGreaterEqual(len(exact), 4)
+
     def test_graph_unit_and_ambient(self):
         x,y,z = self.v
         self.assertEqual(geometric_components(self.v,[1],-1), [])

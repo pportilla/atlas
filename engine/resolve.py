@@ -207,11 +207,8 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
     def general_certificate():
         from .general_resolution import search
         report("Searching projective blowups for a certificate of the requested outputs")
-        def find(poly):
-            return search(poly, variables, mode, exhaustive=True, integrals=wants_zetas,
-                          verified=verified)
-
-        result = resolve_with_multiplicities(find)
+        # This verifier restores multiplicities inside each timed attempt.
+        result = search(p, variables, mode, exhaustive=True, integrals=wants_zetas, verified=verified)
         if result is None:
             raise RuntimeError("The exhaustive certificate enumerator exited without a resolution.")
         result.update(schema_version=1, variables=variables, polynomial=format_poly(p, variables),
@@ -377,22 +374,25 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
         result = resolve_with_multiplicities(primary)
         outputs = finish(result, verification_deadline())
     except NonReducedError:
-        raise  # Intrinsic resolution requires a reduced source.
+        # Intrinsic reducedness at the origin was already checked above.
+        # A global repeated unit can still defeat a shortcut, and a proposed
+        # embedded model may fail to restore the multiplicities.
+        if not exhaustive:
+            raise
+        result = general_certificate()
+        outputs = finish(result)
     except (*rejected_proposals(), *INTERNAL_ERRORS) as error:
         # The input equation, mode and origin have been validated. These
         # failures concern a solver-generated proposal, never a saved proof.
         # The rejected proposal and its atlas are dropped here: the record
         # and the outputs below come from the method that replaces it.
         if not isinstance(error, rejected_proposals()):
-            # An internal error while a Newton proposal is verified rejects
-            # that proposal like a failed check. A quick search treats every
-            # fast method in this way: the defect is recorded in the result
-            # and the safe method takes over. Otherwise the error of another
-            # engine is reported as before.
+            # A broken shortcut cannot prevent the independent projective
+            # search. Keep the diagnostic alongside the replacement proof.
             newton = proposed.get("engine") in NEWTON_ENGINES
-            if not newton and not safe_quick(request):
+            if not newton and not unending:
                 raise
-            if safe_quick(request):
+            if unending:
                 defect(error, proposed.get("engine"))
             error = GiveUp(f"The verification of the {'Newton ' if newton else ''}proposal stopped on an internal error "
                            f"({type(error).__name__}: {error}).")
@@ -500,7 +500,7 @@ def _resolve_jung(p, request, kinds, start):
 
 # Engines whose proposals come from the Newton method.
 # Errors that no method raises to decline: a method that stops on one has a
-# defect. A quick search records it and continues with the safe method.
+# defect. An unbounded search records it and continues with the safe method.
 INTERNAL_ERRORS = (LookupError, TypeError, AttributeError, AssertionError, ValueError, RuntimeError, OSError,
                    MemoryError)
 NEWTON_ENGINES = frozenset({"newton-polyhedron", "verified-monomial-modification", "hyperplane-arrangement-fan"})
@@ -591,13 +591,10 @@ def quick_turn_seconds(request):
 def safe_quick(request):
     """Whether this is a quick request whose search has no end of its own.
 
-    A quick request is the same search as an exhaustive one under a time
-    budget (engine/quick_budget.py). Whoever runs it stops it when the
-    budget ends. Inside the budget the search does not give up. When the
-    fast methods do not apply or decline, the smooth-centre rules are the
-    safe method: they get no deadline of their own, and the projective
-    search continues after them. The request ends with a certified answer,
-    or when its budget does.
+    The supervisor enforces the overall budget (engine/quick_budget.py).
+    When the fast methods decline, the smooth-centre rules can continue
+    without a deadline of their own. The projective search can follow.
+    Exhaustive search can run these methods concurrently.
 
     A request with `bounded` set is an attempt inside another computation,
     such as the zeta function of a transverse germ for a nearby stratum. It

@@ -39,6 +39,67 @@ class CanonicalReplayTests(unittest.TestCase):
                         with self.assertRaises(InvalidChart):
                             replay(saved)
 
+    def test_split_branches_cannot_hide_a_changed_multiplicity(self):
+        from engine.origin_backend import resolve_origin
+        from engine.polynomial import parse
+        f, names = "x^2+y^2+z^3", list("xyz")
+        source = f"({f})*y"
+        record = resolve_origin(parse(source, names), names, "embedded", seconds=10, defer_outputs=True)
+        record.update(mode="embedded", variables=names, polynomial=source)
+        self.assertEqual(dual_complex(record)["status"], "complete")
+        # Same reduced branches and centres, different divisor orders.
+        bad = dict(record, polynomial=f"({f})^2*y")
+        for replay in (dual_complex, monodromy_zeta):
+            with self.assertRaisesRegex(InvalidChart, "multiplicity"):
+                replay(bad)
+
+    def test_repeated_unit_off_the_fibre_keeps_the_canonical_resolution(self):
+        from engine.resolution_zetas import replay_zetas
+        f = "(x+y+z)^2-(x-y)^3"
+        for mode in ("intrinsic", "embedded"):
+            request = dict(self.request, mode=mode, polynomial=f, zetas=["topological", "monodromy"])
+            original = resolve(request)
+            saved = resolve(dict(request, polynomial=f"(-17/23)*(1+x)^2*({f})"))
+            saved = json.loads(json.dumps(saved))
+            self.assertEqual(saved["engine"], "canonical-blowups")
+            self.assertEqual(saved["steps"], original["steps"])
+            self.assertEqual(dual_complex(saved), original["dual_complex"])
+            replay = replay_zetas(dict(record=saved, zetas=request["zetas"]))
+            for kind in request["zetas"]:
+                key = kind+"_zeta"
+                self.assertEqual(replay[key]["expression"], original[key]["expression"])
+            for key in ("unit_removed_at_origin", "resolved_equation", "base_domain"):
+                bad = deepcopy(saved)
+                target = bad if key == "base_domain" else bad["certificate"]
+                target[key] = "x"
+                with self.assertRaisesRegex(InvalidChart, "unit"):
+                    dual_complex(bad)
+
+    def test_malformed_canonical_fields_are_certificate_errors(self):
+        for field in ("rule", "certificate", "charts"):
+            bad = deepcopy(self.record)
+            if field == "rule":
+                bad["steps"][0]["rule"] = ["invariant"]
+            else:
+                bad[field] = [None]
+            with self.subTest(field=field), self.assertRaises(InvalidChart):
+                dual_complex(bad)
+
+    def test_removed_unit_replays_with_wide_coefficients_and_extra_axes(self):
+        from engine.origin_backend import resolve_origin
+        from engine.polynomial import parse
+        for names, mode, f in ((list("xyzt"), "intrinsic", "(x+y+z)^2-(x-y)^3"),
+                               (list("xyz"), "embedded", "y*(x^2+y^2+z^3)")):
+            with self.subTest(mode=mode):
+                source = f"(-{2**121+1}/7)*(1+{names[-1]})^2*({f})"
+                polynomial = parse(source, names)
+                saved = resolve_origin(polynomial, names, mode, seconds=10, defer_outputs=True)
+                saved.update(variables=names, polynomial=source, mode=mode)
+                proof = saved["certificate"]
+                product = f"({proof['unit_removed_at_origin']})*({proof['resolved_equation']})"
+                self.assertEqual(parse(product, names), polynomial)
+                self.assertEqual(dual_complex(saved)["status"], "complete")
+
     def test_intrinsic_sheared_cusp_stops_at_one_and_replays_the_old_three_blowups(self):
         from engine.resolution_zetas import replay_zetas
         request = dict(self.request, polynomial="(x+y+z)^2-(x-y)^3", zetas=["monodromy", "topological"])

@@ -9,6 +9,23 @@ from engine.blowup_ideal import (
 
 
 class IdealBlowupTests(unittest.TestCase):
+    def test_jacobian_fallback_expands_logarithmic_rows_exactly(self):
+        from engine.native_library import affine_request
+        from engine.polynomial import sparse_row
+        d = 2**79 + 9
+        for columns, rows in (("2 0", [f"x^{d}*z/5 + y", "x*z^2/7"]),
+                              ("1 2 0", ["x*y+z^3", "x^2-z", "x*y*z+3*y"]),
+                              ("0 1", ["x^2 + x*y", "3*x^2 + 3*x*y"]),
+                              ("0 0", ["x^2 + y", "x*y"])):
+            with self.subTest(columns=columns):
+                args = ["x y z", columns, *rows]
+                exact, = affine_request(["sparse_minor", *args])
+                fast, = affine_request(["minor", *args])
+                self.assertEqual(sparse_row(exact), sparse_row(fast))
+                if columns == "2 0":
+                    from fractions import Fraction
+                    self.assertEqual(sparse_row(exact), {(d,0,2): Fraction(1-2*d,35)})
+
     def test_unpacked_charts_and_scalar_field_jacobians(self):
         v = s.symbols("z:33")
         x, y = v[:2]

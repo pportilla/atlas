@@ -321,6 +321,10 @@ struct Proposals {
             q["roots"] = array();
             for (const auto &r : proposal)
                 q["roots"].append(r);
+            // Adjoining all conjugates of even a modest eliminant may
+            // require a large splitting field. A fresh resolution can
+            // try refining its boundary first. This is a scheduling hint.
+            q["large_extension"] = proposal.size() > 4;
             if (solver.call("attempt", q).asBool()) {
                 result = q["roots"];
                 return true;

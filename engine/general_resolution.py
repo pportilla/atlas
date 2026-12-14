@@ -17,6 +17,7 @@ from time import monotonic, sleep
 from . import native_polynomial as np
 from .exact_json import result_json
 from .candidate_field import NativeField
+from .identity_atlas import local_support, record_unit
 from .chart_expressions import chart_expressions, runtime_expressions
 from .resolution_progress import report
 from .reference import sp
@@ -427,11 +428,23 @@ def _serve():
         sys.stdout.flush()
 
 
+class _AttemptFailure(RuntimeError):
+    """One verifier failed after launch. This says nothing about other codes."""
+
+
+def _remaining(seconds, start):
+    """Keep arbitrary integer allowances out of floating-point deadlines."""
+    elapsed = monotonic() - start
+    if isinstance(seconds, int) and seconds >= 2**53:
+        return seconds - int(elapsed)
+    return seconds - elapsed
+
+
 class _Worker:
     """A verification process that stays up between candidates.
 
-    Starting Python and importing SymPy costs more than most verifications,
-    so a worker is killed only when a candidate exceeds its allowance.
+    Reuse the interpreter and native libraries between attempts. A candidate
+    that exceeds its allowance loses its worker and can be retried later.
     """
     def __init__(self):
         self.answered = 0
@@ -457,9 +470,9 @@ class _Worker:
                 reply.put("")
 
         threading.Thread(target=exchange,daemon=True).start()
-        deadline = monotonic()+seconds
+        start = monotonic()
         while True:
-            remaining = deadline-monotonic()
+            remaining = _remaining(seconds, start)
             if remaining <= 0:
                 return None
             try:
@@ -539,7 +552,7 @@ def _attempt(variables, f, candidate, mode, effort, seconds, *, spare=True, outp
             info["output_input"] = output_input
     except (ArithmeticError, ValueError, MemoryError, RecursionError):
         return "undecided", None
-    return _run_attempt(info, seconds-(monotonic()-start), spare=spare)
+    return _run_attempt(info, _remaining(seconds, start), spare=spare)
 
 
 def _reduced_graph_record(names, mode, centre, proof, *, exceptional=None):
@@ -573,27 +586,30 @@ def _run_attempt(info, seconds, *, spare=True):
         raise RuntimeError(f"Could not start the resolution certificate worker: {error}") from error
     output = None
     try:
-        output = worker.ask(payload, seconds-(monotonic()-start))
+        output = worker.ask(payload, _remaining(seconds, start))
     finally:
         if not output:
             worker.close()  # out of time, interrupted, or the process failed
     if output is None:
         return "undecided", None
     if not output:
-        raise RuntimeError("The resolution certificate worker exited without a reply.")
+        raise _AttemptFailure("The resolution certificate worker exited without a reply.")
     worker.answered += 1
-    _workers.give(worker)
     try:
         state, result, report = json.loads(output, parse_int=integer_from_decimal)
         if replay is not None and report:
             replay.merge(report)
     except (TypeError,ValueError) as error:
-        raise RuntimeError("Invalid reply from the resolution certificate worker.") from error
+        worker.close()
+        raise _AttemptFailure("Invalid reply from the resolution certificate worker.") from error
     if state == "worker_error":
-        raise RuntimeError(f"The resolution certificate worker failed: {result}")
+        worker.close()
+        raise _AttemptFailure(f"The resolution certificate worker failed: {result}")
     if state in ("rejected","undecided","certified"):
+        _workers.give(worker)
         return state, result
-    raise RuntimeError(f"Unknown resolution certificate worker status: {state}")
+    worker.close()
+    raise _AttemptFailure(f"Unknown resolution certificate worker status: {state}")
 
 
 def _isolated_graph_prefix(variables, active, candidates, seconds):
@@ -624,19 +640,6 @@ def _isolated_graph_prefix(variables, active, candidates, seconds):
     charts, count = assemble_charts(variables,candidate.center,proof)
     return _verified_record(variables,candidate,"embedded",1,charts,_pieces(candidate,charts),
                             count,coordinate_line=True)
-
-
-def _record_unit(record, unit, active, invert):
-    if unit is None:
-        return
-    record['certificate'].update(unit_removed_at_origin=unit, resolved_equation=active)
-    if invert:
-        base = {'open':f'D({unit})','invert':[unit],
-                'description':'The removed factor is a unit on this neighborhood of the origin.'}
-        record['base_domain']=base
-        for chart in record['charts']:
-            chart['base_domain']=dict(base)
-            chart['invert']=list(base['invert'])
 
 
 def integral_certificate(record, polynomial, certified=None):
@@ -674,7 +677,7 @@ def _certify_original(record, names, mode, asked):
     polynomial = parse(asked["polynomial"], names, bounded=False)
     record.update(schema_version=1, polynomial=asked["polynomial"], variables=names,
                   mode=mode, origin=[0]*len(names), base_field="Q", geometric_field="algebraic closure of Q")
-    _record_unit(record, asked.get("unit"), asked.get("active"), asked.get("invert"))
+    record_unit(record, asked.get("unit"), asked.get("active"), asked.get("invert"))
     if asked["repeated"]:
         from .weighted_record import nonreduced_resolution
         record = nonreduced_resolution(polynomial, names, "embedded", lambda support: record)
@@ -695,7 +698,6 @@ def _certify_original(record, names, mode, asked):
 
 def search(poly,names,mode,*,exhaustive=False,seconds=4,transverse_centre=None,prewarm_spare=True,
            integrals=False,verified=None,resolve_reduced_first=False,candidate_outcomes=None):
-    from .affine_kernel import _sparse_expression, _sparse_terms, frame_function, rational_factor_rows
     from .resolution_search import priority_candidates, scheduled_attempts
     api = runtime_expressions()
     variables=tuple(api.Symbol(s) for s in names)
@@ -705,27 +707,12 @@ def search(poly,names,mode,*,exhaustive=False,seconds=4,transverse_centre=None,p
     # Over the germ, repeated global factors that miss zero are units. Preserve
     # them in ordinary charts, or record the unit if this fallback removes it.
     report("Factoring the original polynomial and identifying its reduced support at the origin")
-    scalar, factors = rational_factor_rows(variables, f)
-    active_factors, unit_factors = [], [api.Rational(scalar)]
     check_outputs = integrals or (exhaustive and transverse_centre is None)
-    repeated = False
-    from .identity_atlas import origin_indices
-    active_indices = set(origin_indices((dict(_sparse_terms(row)) for row, _, _ in factors), len(variables)))
-    for i, (row, power, _) in enumerate(factors):
-        factor = _sparse_expression(variables, row)
-        if i not in active_indices:
-            unit_factors.append(factor**power)
-        else:
-            if power > 1:
-                if not check_outputs or mode != "embedded" or resolve_reduced_first:
-                    from .polynomial import NonReducedError
-                    raise NonReducedError('The germ has a repeated component through the origin. Resolution of the underlying reduced hypersurface requires its square-free equation.')
-                repeated = True
-            active_factors.append(factor)
-    active = api.Mul(*active_factors)
-    # All removed factors are nonzero at the origin. The factorization
-    # gives f/active directly, including the original scalar and powers.
-    unit = frame_function(variables, api.Mul(*unit_factors))
+    active, _, unit, repeated = local_support(variables, f)
+    if repeated and (not check_outputs or mode != "embedded" or resolve_reduced_first):
+        from .polynomial import NonReducedError
+        raise NonReducedError("The germ has a repeated component through the origin. "
+                              "Resolution of the underlying reduced hypersurface requires its square-free equation.")
     output_input = None
     if check_outputs:
         from .polynomial import format_poly
@@ -754,11 +741,17 @@ def search(poly,names,mode,*,exhaustive=False,seconds=4,transverse_centre=None,p
         if priority_key is not None and priority_key in rejected_priority:
             continue
         attempts+=1
-        report(f"Checking blow-up candidate {attempts} at the proposed centre")
+        report(f"Checking blow-up candidate {integer_text(attempts)} at the proposed centre")
         if transverse_centre is None:
             options = {"output_input":output_input} if check_outputs else {}
-            state,result = _attempt(variables,active,candidate,mode,effort,seconds_left,
-                                    spare=prewarm_spare, **options)
+            try:
+                state,result = _attempt(variables,active,candidate,mode,effort,seconds_left,
+                                        spare=prewarm_spare, **options)
+            except _AttemptFailure as error:
+                if not exhaustive:
+                    raise
+                report(f"{error} Retrying independently of the failed worker.")
+                state,result = "undecided", None
             # A racing search already has its first verifier. A timeout or
             # undecided proof enables the replacement for subsequent attempts.
             if state == "undecided":
@@ -785,7 +778,7 @@ def search(poly,names,mode,*,exhaustive=False,seconds=4,transverse_centre=None,p
                     verified.append((result,certified))
             result['certificate']['candidates_examined']=attempts
             if not check_outputs and unit!=1:
-                _record_unit(result, _text(unit,QQ), _text(active,QQ), bool(unit.free_symbols))
+                record_unit(result, _text(unit,QQ), _text(active,QQ), bool(unit.free_symbols))
             return result
     return None
 

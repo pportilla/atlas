@@ -1,10 +1,18 @@
-"""Blow up until a divisor has normal crossings over a closed set, and read off its strata there.
+"""Run smooth-centre blowups over a closed set and certify the requested endpoint.
 
 The setting is a smooth variety W = V(ambient) in affine space, a divisor
 sum_j N_j D_j on it given by ideals (exceptional divisors with normal
 crossings, and the components of a reduced hypersurface X, the strict
 transform), and a closed set V(fibre). While normal crossings fail at some
-point over the fibre, a centre is chosen and blown up.
+point over the fibre, a centre is chosen and blown up. In intrinsic mode
+a smooth strict transform suffices even where it touches the boundary.
+
+`acampo_over` schedules independent rules. Each calls `_run` with its own
+stage history. A stage checks chart ownership and the stopping condition,
+asks the rule for centres, verifies them in `_prepare_centres`, and commits
+the blowup only after the new charts agree on exceptional orders. The
+maximal order and direct rules are shortcuts with guards. The complete
+rule can run without a stage bound.
 
 The complete rule has two phases. While X is singular at one of those
 points, the centre is the locus where the invariant of Bierstone and Milman
@@ -18,8 +26,8 @@ surface (engine/surface.py), also finite, which works with the curves that
 the exceptional divisors cut on X. Both depend only on the geometry, so the
 charts of every stage glue.
 
-Every blowup is in graph form (engine/blowup_ideal.py), so the old
-coordinates stay available and the fibre needs no rewriting. Each component
+A pivot chart starts from the graph of the generator ratios. Eliminating
+a coordinate also transports the ambient equations, map and fibre. Each component
 carries the order N of the function along it and the number nu, one more
 than the order of the pulled-back volume form. The new exceptional divisor E
 of a centre of codimension c gets N = sum_j N_j ord_E(D_j) and
@@ -50,7 +58,7 @@ from .blowup_ideal import (blowup_charts, empty_locus, ideal_basis, ideal_subset
 from .affine_kernel import frame_function, frame_linear, pullbacks
 from .centre_weights import (centre_rows, centre_search, component_ideal_product, cover_products, level_weights,
                              maximum_indices, order_fields, ordered_parts, surface_maxima)
-from .centres import GiveUp, maximum
+from .centres import GiveUp, maximum, singular_order
 from .groebner import colon, groebner
 from .incidence import stratum_dimension
 
@@ -817,8 +825,7 @@ class _Order(_Canonical):
                        for part in previous[2].components for working in bad):
                     self._loci[key] = chart, previous
                     return previous
-            exceptional = [(label, ideal) for label, _, _, ideal in chart.components if not _is_strict(label)]
-            item = maximum(chart.variables, chart.ambient, dimension, _hypersurface(chart), exceptional, list(bad),
+            item = maximum(chart.variables, chart.ambient, dimension, _hypersurface(chart), (), list(bad),
                            self.records, self.births, deadline, away=chart.removed, order_only=True,
                            isolated_fibre=chart.fibre if self.isolated_origin else ())
             self._loci[key] = chart, item
@@ -993,7 +1000,7 @@ class _Order(_Canonical):
                     found[i] = self._order_locus(current[i], list(over.values()), dimension, deadline)
             selected = maximum_indices(found, birth_width=0)
             # A maximal order above one: the strict transform is singular at some point.
-            if selected and maximum_indices([found[selected[0]][:2], ((Fraction(1),), ())]) == [0]:
+            if selected and singular_order(found[selected[0]][0]):
                 value = found[selected[0]][0]
                 if self._trend_at != len(self.births):
                     # Once for each stage: a stage that is computed again after a
@@ -1115,7 +1122,7 @@ def _blown_up(current, chosen, label, stage, dimension, size, deadline, retains=
             dict(centre=None) if centre is None else
             _chart_fields(chart, centre) if not own else
             _chart_fields(chart, centre, parts=[[row(chart.variables, g) for g in part] for part in own], **flags)
-            for chart, centre, own in zip(current, chosen, pieces)],
+            for chart, centre, own in zip(current, chosen, pieces, strict=True)],
                                label=label, stage=stage, dimension=dimension, size=size, retains=bool(retains),
                                seconds=None if deadline is None else deadline - monotonic(),
                                packed_present=_packed_present())
@@ -1144,7 +1151,7 @@ def _blown_up_stepwise(current, chosen, label, stage, dimension, size, deadline,
     """The arbitrary-width route of `_blown_up`: each native operation called in turn."""
     following = []
     codimension = stratum_dimension(dimension, size)
-    for chart, centre in zip(current, chosen):
+    for chart, centre in zip(current, chosen, strict=True):
         if centre is None:
             following.append(chart)
             continue
@@ -1322,10 +1329,12 @@ def _own_failures(chart, dimension, known):
     return known[id(chart)][1]
 
 
-def _owned(chart, over, inside, owned):
-    """Keep the failures seen in the chart's own part, in the order of `inside`."""
+def _owned(over, inside, owned):
+    """Keep the failures seen in the chart's own part, in kernel order."""
     own = {}
-    for labels in inside:
+    for labels in over:
+        if labels not in inside:
+            continue
         here, ideal = owned(labels)
         if here:
             own[labels] = ideal
@@ -1355,7 +1364,7 @@ def _checked_charts(current, dimension, known=None, *, presence=True, crossings=
                                                     own=own) for i in sent])
         if found is None:
             return _checked_stepwise(current, dimension, known, presence, crossings)
-        answers = dict(zip(sent, found))
+        answers = dict(zip(sent, found, strict=True))
     kept, failures = [], []
     for i, chart in enumerate(current):
         answer = answers.get(i, {})
@@ -1375,7 +1384,7 @@ def _checked_charts(current, dimension, known=None, *, presence=True, crossings=
                 failures.append((over, inside))
                 continue
             owned = {tuple(names): (here, tuple(exprs(chart.variables, rows))) for names, here, rows in answer["own"]}
-            mine = _owned(chart, over, inside, owned.__getitem__)
+            mine = _owned(over, inside, owned.__getitem__)
             known[id(chart)] = chart, (mine, set(mine))
         failures.append(known[id(chart)][1])
     return kept, failures
@@ -1399,7 +1408,7 @@ def _checked_stepwise(current, dimension, known, presence, crossings):
                 ideal = tuple(ideal_basis(chart.variables, (*over[labels], *chart.region)))
                 return _present(chart.variables, ideal, chart.removed), ideal
 
-            mine = _owned(chart, over, inside, owned)
+            mine = _owned(over, inside, owned)
             known[id(chart)] = chart, (mine, set(mine))
         failures.append(known[id(chart)][1])
     return current, failures
@@ -1413,6 +1422,50 @@ def _smooth_strict(current, dimension, failures, owned):
     from .repeated_tangent import fibre_has_crossings
     return all(fibre_has_crossings(replace(c, components=tuple(row for row in c.components if row[0] == "strict")),
                                    dimension) for c in current)
+
+
+def _prepare_centres(current, chosen):
+    """Check a rule's local centres before changing the cover or its history.
+
+    A missing centre on a chart is explicit (None). Work on copies so an
+    interrupted stage can restart from its original charts.
+    """
+    current, chosen = list(current), list(chosen)
+    if len(chosen) != len(current):
+        raise GiveUp("A centre must account for every chart.")
+    if all(centre is None for centre in chosen):
+        raise GiveUp("No centre was found.")
+    sizes, through = [], []
+    for position, (chart, centre) in enumerate(zip(current, chosen)):
+        if centre is None:
+            continue
+        equations = (*chart.ambient, *centre)
+        size = _dimension(chart.variables, equations)
+        if size == 0:
+            # Drop distant points (including other sheets of a splitting
+            # cover). A nonempty subset of a finite centre still has size 0.
+            over = (*equations, *chart.fibre)
+            if empty_locus(chart.variables, over):
+                chosen[position] = None
+                continue
+            centre = chosen[position] = _radical_points(chart.variables, over)
+            equations = (*chart.ambient, *centre)
+        # Singularities of the closure off the fibre or in a removed
+        # centre need not disqualify an otherwise smooth centre.
+        proof = smooth_locus(chart.variables, equations, size) if size >= 0 else None
+        chart = current[position] = _near_fibre(chart, proof)
+        if chart is None:
+            raise GiveUp("A centre is not smooth.")
+        sizes.append(size)
+        if not through:
+            through = [name for name, _, _, ideal in chart.components
+                       if radical_subset(chart.variables, ideal, equations)]
+    if not sizes:
+        raise GiveUp("No centre was found over the fibre.")
+    size = level_weights("common_value", (), values=sizes)
+    if size is None:
+        raise GiveUp("A centre has parts of different dimensions.")
+    return current, chosen, size, through
 
 
 def _run(rule, variables, components, fibre, budget, deadline, ambient=(), dimension=None, count_strata=True,
@@ -1459,36 +1512,9 @@ def _run(rule, variables, components, fibre, budget, deadline, ambient=(), dimen
             raise GiveUp("The recorded blowups end before the canonical charts reach normal crossings.")
         report(f"Searching for the next centre ({rule.name} method)", len(centres))
         chosen, detail = rule.choose(current, failures, dimension, deadline)
-        if all(centre is None for centre in chosen):
-            raise GiveUp("No centre was found.")
+        current, chosen, size, through = _prepare_centres(current, chosen)
         label = f"B{len(centres) + 1}"
-        # Of a finite centre, only the points over the fibre: the others play no part
-        # (on a cover that makes conjugate points rational, they lie on other sheets).
-        chosen = list(chosen)
-        for position, (chart, centre) in enumerate(zip(current, chosen)):
-            if centre is not None and _dimension(chart.variables, (*chart.ambient, *centre)) == 0:
-                over = (*chart.ambient, *centre, *chart.fibre)
-                chosen[position] = None if empty_locus(chart.variables, over) else _radical_points(chart.variables, over)
-        if all(centre is None for centre in chosen):
-            raise GiveUp("No centre was found over the fibre.")
-        sizes, through, current = [], [], list(current)
-        for position, (chart, centre) in enumerate(zip(current, chosen)):
-            if centre is None:
-                continue
-            # Each centre is checked: it must be smooth at the points that play
-            # a part. Its closure need not be smooth in a removed centre or off
-            # the fibre, and those singular points off the fibre leave the chart.
-            size = _dimension(chart.variables, (*chart.ambient, *centre))
-            proof = smooth_locus(chart.variables, (*chart.ambient, *centre), size) if size >= 0 else None
-            chart = current[position] = _near_fibre(chart, proof)
-            if chart is None:
-                raise GiveUp("A centre is not smooth.")
-            sizes.append(size)
-            through = through or [name for name, _, _, ideal in chart.components
-                                  if radical_subset(chart.variables, ideal, (*chart.ambient, *centre))]
-        size = level_weights("common_value", (), values=sizes)
-        if size is None:
-            raise GiveUp("A centre has parts of different dimensions.")
+
         def blown(centres, offered=None):
             # The parts of a centre may lie in different charts: `_blown_up`
             # checks that the new divisor gets the same numerical data from all of them.
@@ -1591,9 +1617,9 @@ def acampo_over(variables, components, fibre, *, ambient=(), dimension=None, bud
     components), the final charts and the centres blown up. Raises GiveUp
     when it cannot, or when the time `deadline` (of time.monotonic) has passed.
 
-    The complete rule is used; should it give up, the short one is tried
-    from the start. Whatever the rule, the answer is the same kind of
-    object, with normal crossings verified in every final chart. For a single
+    By default the complete rule runs first and the direct rule can follow
+    from the start. All rules verify normal crossings in every final chart
+    for an embedded resolution. For a single
     reduced source labelled "strict", intrinsic=True with count_strata=False
     stops once the strict transform is smooth on the entire owned fibre.
     An enclosing `time_limit` bounds the deadline.

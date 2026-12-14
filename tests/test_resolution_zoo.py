@@ -53,8 +53,43 @@ def center_charts(record):
                 yield from center.get("center_charts", ())
 
 
-def check_ambient_generators(test, archived, current):
-    """Allow only the removal of redundant equations in a centre chart."""
+def intrinsic_leaf_signature(model):
+    """Compare anonymous terminal curves of a Newton repair up to numbering.
+
+    The first chart meeting a curve determines its numeric suffix. Removing
+    redundant chart equations can change that order. A bare leaf has just
+    one incidence, so equality of attachment multisets within its parent
+    gives a bijection. Keep each leaf ID in its original slot and compare
+    all other cells, annotations and vertex data literally.
+    """
+    graph = model["dual_complex"]
+    if (model.get("engine") != "newton-polyhedron" or graph["status"] != "complete"
+            or any(cell["dimension"] != 1 for cell in graph["cells"])):
+        return graph, Counter()
+    parents = {centre["id"] for step in model["steps"] for centre in step.get("centers", ())}
+    degree = Counter(v for cell in graph["cells"] for v in cell["vertices"])
+    leaves = {}
+    for vertex in graph["vertices"]:
+        name = vertex["id"]
+        parent, _, index = name.rpartition(".")
+        if (parent in parents and index.isdecimal() and degree[name] == 1
+                and vertex == {"id": name, "dimension": 1}):
+            leaves[name] = parent
+    slots, attachments = [], Counter()
+    for cell in graph["cells"]:
+        ends = cell["vertices"]
+        if (len(ends) == 2 and sum(v in leaves for v in ends) == 1 and
+                cell == dict(id=f"C{ends[0]}-{ends[1]}.1", dimension=1, faces=ends, vertices=ends)):
+            side = 0 if ends[0] in leaves else 1
+            slots.append((side, ends[side]))
+            attachments[leaves[ends[side]], side, ends[1-side]] += 1
+        else:
+            slots.append(cell)
+    return {**graph, "cells": slots}, attachments
+
+
+def check_record_presentation(test, archived, current):
+    """Check the record modulo redundant centre equations and anonymous leaf numbering."""
     if archived == current:
         return
     expected = deepcopy(archived)
@@ -75,10 +110,34 @@ def check_ambient_generators(test, archived, current):
                                        operands=dict(ideal=retained, polynomial=row)))
                 test.assertIs(answer["result"]["value"], True, row)
         before["ambient_ideal"] = retained
+    old, new = expected["intrinsic"], current["intrinsic"]
+    if old.get("dual_complex") != new.get("dual_complex"):
+        test.assertEqual(intrinsic_leaf_signature(old), intrinsic_leaf_signature(new))
+        old["dual_complex"] = new["dual_complex"]
     test.assertEqual(current, expected)
 
 
 class ZooGenerationTests(unittest.TestCase):
+    def test_only_unmarked_leaves_of_one_parent_can_exchange_numbers(self):
+        def model(neighbours, *, marked=False, separate=False):
+            names = ["B.1", "C.1" if separate else "B.2"]
+            vertices = [dict(id=v, dimension=1) for v in (*names, "X", "Y")]
+            if marked:
+                vertices[0]["ambient_divisor"] = "B"
+            cells = [dict(id=f"C{v}-{w}.1", dimension=1, vertices=[v, w], faces=[v, w])
+                     for v, w in zip(names, neighbours, strict=True)]
+            return dict(engine="newton-polyhedron", steps=[dict(centers=[dict(id="B"), dict(id="C")])],
+                        dual_complex=dict(status="complete", vertices=vertices, cells=cells))
+
+        signature = intrinsic_leaf_signature
+        self.assertEqual(signature(model("XY")), signature(model("YX")))
+        self.assertNotEqual(signature(model("XY")), signature(model("XX")))
+        for flag in (dict(marked=True), dict(separate=True)):
+            self.assertNotEqual(signature(model("XY", **flag)), signature(model("YX", **flag)))
+        broken = model("YX")
+        broken["dual_complex"]["cells"][0]["faces"][1] = "X"
+        self.assertNotEqual(signature(model("XY")), signature(broken))
+
     def test_only_redundant_ambient_equations_may_disappear(self):
         def record(*equations):
             chart = dict(coordinates=["x", "y"], ambient_ideal=list(equations))
@@ -86,9 +145,9 @@ class ZooGenerationTests(unittest.TestCase):
             return dict(intrinsic=dict(steps=[]), embedded=dict(steps=[step]))
 
         old = record("x^2", "x^2*y", "y^2")
-        check_ambient_generators(self, old, record("x^2", "y^2"))
+        check_record_presentation(self, old, record("x^2", "y^2"))
         with self.assertRaises(AssertionError):
-            check_ambient_generators(self, old, record("x^2*y", "y^2"))
+            check_record_presentation(self, old, record("x^2*y", "y^2"))
 
     def test_custom_seed_file_cannot_replace_the_installed_index(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -278,7 +337,7 @@ quit;
                     changed = {mode for mode in ("intrinsic", "embedded")
                                if detail[mode].get("fan") != archived[mode].get("fan")}
                     if not changed:
-                        check_ambient_generators(self, archived, detail)
+                        check_record_presentation(self, archived, detail)
                         continue
 
                     # A new regular subdivision can change every exceptional divisor ID.

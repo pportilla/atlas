@@ -3250,7 +3250,11 @@ V maximum(const V& request) {
     const unsigned dimension = request["dimension"].asUInt();
     Ideal strict = ideal_of(request["strict"]);
     std::vector<std::pair<std::string, Ideal>> divisors;
-    for (const auto& item : request["divisors"]) divisors.emplace_back(item[0].asString(), ideal_of(item[1]));
+    // Order is intrinsic on a smooth chart. Only the later entries of
+    // the invariant need coordinates adapted to the exceptional divisors.
+    // Their graph equations can make the frame saturation very expensive.
+    if (!request["order_only"].asBool())
+        for (const auto& item : request["divisors"]) divisors.emplace_back(item[0].asString(), ideal_of(item[1]));
     std::vector<Ideal> working, away;
     for (const auto& w : request["working"]) working.push_back(ideal_of(w));
     for (const auto& z : request["away"]) away.push_back(ideal_of(z));
@@ -3273,8 +3277,8 @@ V maximum(const V& request) {
     for (const auto& w : working) if (!empty_locus(original, joined(joined(chart, strict), w))) live.push_back(w);
     working = live;
     if (working.empty() || strict.empty()) return V();
-    // Every divisor through the set must be a coordinate hyperplane: one that
-    // is not becomes one on the graph of its equation.
+    // For the full invariant each divisor through the set must be a
+    // coordinate hyperplane. Its graph supplies a coordinate if needed.
     std::vector<std::pair<std::string, Coord>> names;
     std::vector<std::pair<Coord, Expr>> graph;
     Variables variables = original;

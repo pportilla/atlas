@@ -627,6 +627,9 @@ class ForkedLanes(unittest.TestCase):
                                          "certificates": (5, "none")}, {"record": {"engine": "origin"}}),
             "newton crashes": ({"newton": (.3, "crash"), "origin": (.05, "none"), "order": (.05, "none"),
                                 "certificates": (.1, "record")}, {"record": {"engine": "certificates"}}),
+            "certificate failure releases solver for direct search": (
+                {"newton": (.15, "none"), "origin": (5, "none"), "order": (5, "none"),
+                 "certificates": (.1, "crash")}, {"error": "RuntimeError"}),
             "nonreduced": ({"newton": (.3, "none"), "origin": (.05, "nonreduced"), "order": (5, "none"),
                             "certificates": (5, "none")}, {"error": "NonReducedError"}),
             "all fail": ({"newton": (.05, "crash"), "origin": (.05, "none"), "order": (.05, "none"),

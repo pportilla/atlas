@@ -73,6 +73,13 @@ class ComponentsFromTheTrace(unittest.TestCase):
                           chart(["x^2-1"], {"A": ["y"], "B": ["z"]})):
             self.assertTrue(match(ambiguous)["reason"])
 
+    def test_product_needs_every_pair_even_when_the_total_is_right(self):
+        counts = {frozenset(key): n for key, n in (("A", 2), ("B", 2), ("AB", 4))}
+        c = chart([], {"A": ["x^2-1"], "B": ["y^2-1"]})
+        # Equal signs are impossible. Each opposite pair has two values of z.
+        c = replace(c, ambient=ideal(["(x-y)*z^2+1"]))
+        self.assertTrue(counted_boundary(counts, {}, 3, True, False, projection_charts=[c])["reason"])
+
     def test_a_filled_cycle_forces_the_three_pairings(self):
         counts = {frozenset(key): 3 for key in ("A", "B", "C", "AB", "AC", "BC", "ABC")}
         orbits = {frozenset(key): 1 for key in "ABC"}
@@ -304,12 +311,13 @@ class AgreementWithTheGluing(unittest.TestCase):
                 self.assertEqual(shape(found), shape(exact))
                 self.assertEqual(sum(c["dimension"] == n-2 for c in found["cells"]), 2)
 
-    def test_independent_conjugate_surfaces_reach_exact_gluing(self):
+    def test_independent_conjugate_surfaces_agree_with_exact_gluing(self):
         axes = x, y, z, w = npoly.symbols("x y z w")
         chart = self.restricted_chart(axes, (x*x-2, y*y-2), w)
-        with patch.object(atlas_gluing, "glued_complex", wraps=atlas_gluing.glued_complex) as general:
+        with patch.object(atlas_gluing, "glued_complex", side_effect=AssertionError("gluing")):
             found = atlas.boundary_complex([chart], 4, True, canonical_cover=True)
-            general.assert_called_once()
+        exact = atlas_gluing.glued_complex([chart], 4, True, canonical_cover=True, global_boundary_labels=True)
+        self.assertEqual(shape(found), shape(exact))
         self.assertEqual(found["status"], "complete")
         self.assertCountEqual([c["vertices"] for c in found["cells"]],
                               [[f"A.{i}", f"B.{j}"] for i in (1, 2) for j in (1, 2)])
@@ -325,6 +333,26 @@ class AgreementWithTheGluing(unittest.TestCase):
         edges = [c["vertices"] for c in found["cells"]]
         self.assertEqual(len(edges), 2)
         self.assertEqual(edges[0], edges[1])
+
+    def test_refined_graphs_before_large_splitting_fields(self):
+        from engine.resolution_complex import dual_complex
+        h = "(x^2+y^2+z^2)"
+        for equation, left, right in (
+                (h+"^3+x^8+2*y^8+3*z^8", 16, 1),
+                (h+"^2+(y^3+2*z^3)^2+x^7+2*y^7+3*z^7", 2, 6)):
+            with self.subTest(equation=equation):
+                record = resolve(dict(polynomial=equation, variables=list(NAMES), mode="intrinsic", search="quick"))
+                self.assertEqual(record["status"], "resolved")
+                graph = record["dual_complex"]
+                self.assertEqual(graph["status"], "complete")
+                self.assertEqual(dual_complex(record), graph)
+                self.assertEqual(len(graph["vertices"]), left+right)
+                pairs = [tuple(edge["vertices"]) for edge in graph["cells"]]
+                self.assertEqual(len(pairs), left*right)
+                self.assertEqual(len(set(pairs)), len(pairs))
+                degrees = Counter(v for pair in pairs for v in pair)
+                self.assertEqual(sorted(degrees.values()), sorted([left]*right+[right]*left))
+                self.assertTrue(all(degrees[a] != degrees[b] for a, b in pairs))
 
     def complexes(self, text):
         record = resolve_origin(parse(text, list(NAMES)), list(NAMES), "embedded", seconds=60, defer_outputs=True)

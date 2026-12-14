@@ -1,5 +1,6 @@
 import unittest
 from itertools import islice
+from unittest.mock import patch
 
 import sympy as s
 
@@ -31,6 +32,40 @@ def as_code(bits):
 
 
 class SearchTests(unittest.TestCase):
+    def test_decoded_field_certificate_verifies_both_boundaries_and_original_orders(self):
+        from engine.general_resolution import _attempt
+        from engine.native_polynomial import symbols
+        x,y = symbols("x y")
+        # Blow up (x,y) over Q(i). The ambient divisor is a line, and its
+        # intersection with the strict transform consists of two points.
+        field = natural(1)+integer(1)+integer(0)+natural(0)
+        axes = [(1,0), (0,1)]
+        center = sequence([sequence([term(1,e)],1) for e in axes],1)
+        boundary = sequence([sequence([sequence([term(1,(*e,0,0),0)],1) for e in axes],1)])
+        code = as_code(field+center+boundary)
+        candidate = decode_candidate((x,y),code)
+        for mode, power, count in (("intrinsic", 1, 2), ("embedded", 3, 1)):
+            with self.subTest(mode=mode):
+                requested = dict(polynomial=f"(x^2+y^2)^{power}", repeated=power>1, integrals=True)
+                state, answer = _attempt((x,y), x*x+y*y, candidate, mode, 1, 15, output_input=requested)
+                self.assertEqual(state, "certified")
+                atlas, output = answer["certified"]
+                self.assertEqual(len(output["dual_complex"]["vertices"]), count)
+                self.assertEqual(len(atlas), 2)
+                for chart in atlas:
+                    orders = {row["id"]: row["multiplicity"] for row in chart["components"]}
+                    self.assertEqual(orders["E1"], 2*power)
+                    self.assertEqual(orders["strict"], power)
+
+    def test_discovery_advances_with_no_priority_guesses(self):
+        x,y = s.symbols("x y")
+        with patch("engine.resolution_search.priority_candidates", side_effect=ArithmeticError("shortcut")):
+            schedule = scheduled_candidates((x,y), x*y)
+            first = list(islice(schedule, 8))
+        self.assertEqual(first[0][0].source, f"integer code {_first_code((x,y)):#x}")
+        self.assertGreater(len({c.source for c,_ in first}), 1)
+        self.assertTrue(any(c.source == first[0][0].source and b > 1 for c,b in first))
+
     def test_early_center_resolves_whitney_umbrella(self):
         vars = x,y,z = s.symbols("x y z")
         f = x*x-y*y*z

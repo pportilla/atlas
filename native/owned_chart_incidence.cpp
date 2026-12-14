@@ -1,6 +1,7 @@
 // Count exceptional intersections on the owned part of one affine chart.
 // The projective chart's fibre, closed ownership equations and holes are distinct.
 #include "component_projection.hpp"
+#include "chart_kernel_rows.hpp"
 #include "finite_section.hpp"
 #include "groebner.hpp"
 #include "local_io.hpp"
@@ -255,6 +256,143 @@ struct Chart {
         return false;
     }
 
+    // Every component of a locus defined by r equations has dimension
+    // at least width-r. A smaller closed ownership region therefore owns
+    // no generic point, regardless of how the section splits.
+    bool lower_dimension(const Rows& whole,const Rows& extra,int d) {
+        if (extra.empty() || whole.size()>width-d) return false;
+        const auto closed=primary::reduced(decode(append(whole,extra)),width,true);
+        return primary::dimension_lex(closed,width)<d;
+    }
+
+    // Over each point of a finite base, a*u^m + v^q*B(u) is absolutely
+    // irreducible if a and B(0) are nonzero and gcd(m,q)=1. As a polynomial
+    // in v it is primitive, and the u-adic valuation of each root is m/q.
+    // Extra free axes give the same test on a cylinder.
+    mpz_class binomial_fibres(const Basis& equations,int d) {
+        if (width<size_t(d+2) || equations.size()!=width-d) return 0;
+        auto order=chart_rows::ids(width);
+        std::reverse(order.begin(),order.end());
+        const auto g=primary::reduced(finite_section::permute(equations,order),width,true);
+        if (g.size()!=equations.size()) return 0;
+        const auto free=size_t(d+1);
+        const auto base=width-free;
+        Basis finite;
+        const Polynomial* equation=nullptr;
+        for (const auto& f:g) {
+            if (f.empty()) return 0;
+            const auto& head=f.rbegin()->first;
+            if (std::any_of(head.begin(),head.begin()+free,[](const auto& e){return e!=0;})) {
+                if (equation) return 0;
+                equation=&f;
+            } else {
+                auto& row=finite.emplace_back();
+                for (const auto& [e,c]:f) row.emplace(Powers(e.begin()+free,e.end()),c);
+            }
+        }
+        if (!equation) return 0;
+        const auto length=finite_section::box_size(finite,base);
+        if (length<2 || length>256) return 0;
+        std::map<Powers,Polynomial> coefficients;
+        for (const auto& [e,c]:*equation)
+            coefficients[Powers(e.begin(),e.begin()+free)].emplace(Powers(e.begin()+free,e.end()),c);
+        if (coefficients.size()>128) return 0;
+        auto invertible=[&](const Polynomial& h) {
+            auto rows=finite;
+            rows.push_back(h);
+            return primary::reduced(rows,base,true)==Basis{chart_rows::one(base)};
+        };
+        for (const auto& [a,leading]:coefficients) {
+            check_deadline();
+            const auto m=total_degree(a);
+            if (!m) continue;
+            const auto u=std::find(a.begin(),a.end(),m);
+            if (u==a.end()) continue;
+            const auto axis=size_t(u-a.begin());
+            for (const auto& [b,constant]:coefficients) {
+                const auto q=total_degree(b);
+                if (!q || b[axis]!=0 || std::find(b.begin(),b.end(),q)==b.end()) continue;
+                mpz_class gcd;
+                mpz_gcd(gcd.get_mpz_t(),m.get_mpz_t(),q.get_mpz_t());
+                if (gcd!=1) continue;
+                const bool valid=std::all_of(coefficients.begin(),coefficients.end(),[&](const auto& term){
+                    if (term.first==a) return true;
+                    auto p=term.first;
+                    p[axis]=0;
+                    return p==b;
+                });
+                if (valid && invertible(leading) && invertible(constant))
+                    return finite_section::geometric_size(finite,base);
+            }
+        }
+        return 0;
+    }
+
+    // On an absolutely integral hypersurface H, an equation
+    // c + a*(t*h)^m = 0 with ac nonzero gives m disjoint copies of
+    // H away from h=0. Test coefficients before reducing powers of h.
+    mpz_class power_graph(const Basis& equations,int d) {
+        if (equations.size()!=2 || width!=size_t(d+2)) return 0;
+        for (unsigned i:{0u,1u}) {
+            const auto& H=equations[i];
+            const auto& F=equations[1-i];
+            const auto used=chart_rows::support({H},width);
+            for (size_t t=0;t<width;++t) {
+                check_deadline();
+                if (std::find(used.begin(),used.end(),t)!=used.end()) continue;
+                std::map<mpz_class,Polynomial> coeff;
+                for (const auto& [e,c]:F) {
+                    auto p=e;
+                    p[t]=0;
+                    coeff[e[t]].emplace(std::move(p),c);
+                }
+                if (!coeff.count(0) || coeff.at(0).size()!=1 || !coeff.at(0).count(Powers(width))) continue;
+                for (auto it=coeff.begin();it!=coeff.end();) {
+                    if (primary::member_lex(it->second,{H})) it=coeff.erase(it);
+                    else ++it;
+                }
+                if (coeff.size()!=2 || !coeff.count(0)) continue;
+                const auto& [m,a]=*coeff.rbegin();
+                if (m<2 || m>256) continue;
+                const auto factors=primary::factors(a,width);
+                if (!std::all_of(factors.begin(),factors.end(),[&](const auto& term){return term.second%m==0;})) continue;
+                const auto base=primary::factors(H,width);
+                if (base.size()!=1 || base.front().second!=1) continue;
+                if (components::absolute_rational_factor(encode_row(base.front().first),width)==true) return m;
+            }
+        }
+        return 0;
+    }
+
+    bool count_open_graph(const Rows& whole,const Basis* lex,int d,V& item) {
+        if (field_degree || width>10 || whole.size()<2 || whole.size()>width-d) return false;
+        try {
+            DeadlineScope clock(std::chrono::steady_clock::now()+std::chrono::milliseconds(40));
+            primary::CertificateBudget budget(65536);
+            const auto equations=decode(whole);
+            for (const auto& f:equations)
+                if (f.size()>2048 || max_total_degree(f)>256) return false;
+            if (!lex) {
+                // A single defining equation may imply all ownership
+                // equations even when the full lex basis is too costly.
+                if (std::none_of(equations.begin(),equations.end(),
+                                 [&](const auto& f){return contains({f},owned);})) return false;
+            } else if (!contains(*lex,owned)) {
+                if (!lower_dimension(whole,owned,d)) return false;
+                item["here"]=item["rational"]="0";
+                return true;
+            }
+            for (const auto& hole:removed) if (!lower_dimension(whole,hole,d)) return false;
+            auto n=power_graph(equations,d);
+            if (!n) n=binomial_fibres(equations,d);
+            if (!n) return false;
+            item["here"]=n.get_str();
+            return true;
+        } catch (const std::runtime_error&) {
+            return false;
+        }
+    }
+
     Basis section_basis(const Rows& whole) {
         auto equations=decode(whole);
         if (retry) {
@@ -286,7 +424,16 @@ struct Chart {
         const int d=dimension-static_cast<int>(subset.size());
         // Every further cut of a section over the fibre is over it too.
         // A point count then needs only the packed equations.
-        const auto lex=over && d==0 ? Basis{} : section_basis(whole);
+        Basis lex;
+        if (!over || d!=0) {
+            try {
+                lex=section_basis(whole);
+            } catch (const std::runtime_error&) {
+                if (d<=0 || !count_open_graph(whole,nullptr,d,item)) throw;
+                over=true;
+                return item;
+            }
+        }
         std::optional<primary::CertificateBudget> budget;
         if (retry) budget.emplace(131072);
         if (!over) over=contains(lex,fibre);
@@ -329,12 +476,20 @@ struct Chart {
         // An independent graph presents a polynomial ring on its free
         // coordinates. Its generic point belongs to the open iff its entire
         // component lies in the closed ownership set and avoids each hole.
-        if (count_finite_graph(lex,d,item) || count_hypersurface(lex,d,item)) return item;
-        auto support=support_axes(lex);
-        if (!support.empty()) {
-            support.insert(support.end(),lex.begin(),lex.end());
-            if (count_hypersurface(primary::reduced(support,width,true),d,item)) return item;
+        try {
+            if (count_finite_graph(lex,d,item) || count_hypersurface(lex,d,item)) return item;
+            auto support=support_axes(lex);
+            if (!support.empty()) {
+                support.insert(support.end(),lex.begin(),lex.end());
+                if (count_hypersurface(primary::reduced(support,width,true),d,item)) return item;
+            }
+        } catch (const std::runtime_error&) {
+            // A change of projection can exhaust the graph budget before
+            // the simpler ownership test. Try the original equations once.
+            if (!retry || !count_open_graph(whole,&lex,d,item)) throw;
+            return item;
         }
+        if (count_open_graph(whole,&lex,d,item)) return item;
         // Remaining smooth strata may split only after a field extension
         // or require a general projection. Use the existing exact verifier.
         item["components_dimension"]=d;

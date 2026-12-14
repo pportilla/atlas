@@ -1,4 +1,12 @@
 """Exceptions shared by resolution proposals and their verifiers."""
+from contextvars import ContextVar
+
+
+class LargeExtension(Exception):
+    """The native section solver proposed a large common splitting field."""
+
+
+defer_large_extensions = ContextVar("defer_large_extensions", default=False)
 
 
 class GiveUp(Exception):

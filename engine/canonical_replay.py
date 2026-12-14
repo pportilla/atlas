@@ -2,16 +2,22 @@
 from . import atlas, native_polynomial as np
 from .exact_json import sorted_record
 from .local_blowups import GiveUp, _Canonical, _Direct, _Order, _run
-from .affine_kernel import rational_factor_rows
-from .origin_backend import RATIONAL_FACTORS, _record, strict_components
+from .identity_atlas import local_support, record_unit
+from .origin_backend import RATIONAL_FACTORS, _record, _text, strict_components
 from .repeated_tangent import RepeatedTangent
 from .strata import InvalidChart
 
 
 def canonical_outputs(record, polynomial, *, complex, intrinsic, integrals):
     steps = record.get("steps")
-    if not steps or any(not isinstance(s, dict) or "rule" not in s for s in steps):
+    if not steps:
         return None
+    if not isinstance(steps, list) or any(not isinstance(s, dict) for s in steps):
+        raise InvalidChart("The canonical blowups must be a list of steps.")
+    if any("rule" not in s for s in steps):
+        return None  # Older records may predate the rule names.
+    if any(not isinstance(s["rule"], str) for s in steps):
+        raise InvalidChart("Each canonical step needs a rule name.")
     rules = {s["rule"] for s in steps}
     smooth_endpoint = record["mode"] == "intrinsic"
     names = record["variables"]
@@ -19,12 +25,24 @@ def canonical_outputs(record, polynomial, *, complex, intrinsic, integrals):
 
     # A record whose blowups carried each rational factor as a component says so.
     # Either way the components are derived again from the defining equation.
-    separate = (not smooth_endpoint and
-                (record.get("certificate") or {}).get("strict_components") == RATIONAL_FACTORS)
+    certificate = record.get("certificate", {})
+    if not isinstance(certificate, dict):
+        raise InvalidChart("Invalid canonical certificate.")
+    separate = not smooth_endpoint and certificate.get("strict_components") == RATIONAL_FACTORS
+    local = "unit_removed_at_origin" in certificate or "resolved_equation" in certificate or "base_domain" in record
 
     def reconstruct(support):
         equation = np.from_terms(axes, support)
-        factors = rational_factor_rows(axes, equation)[1] if separate else ()
+        factors = ()
+        if local or separate:
+            # Splitting into rational branches discards their powers. The
+            # input_divisor path below passes the reduced support here and
+            # restores the weights afterwards. Never discard powers silently.
+            equation, factors, unit, repeated = local_support(axes, equation, keep_squarefree=True)
+            if repeated:
+                raise InvalidChart("A repeated component through the origin needs its original multiplicity.")
+            if local != (unit is not None):
+                raise InvalidChart("The canonical record has inconsistent local unit data.")
         components = strict_components(axes, equation, factors, separate=separate)
         order_rules = {"maximal order", "maximal order with boundary"}
         if rules & order_rules and rules <= order_rules | {"invariant", "surface", "complete", "shared boundary curve"}:
@@ -51,6 +69,12 @@ def canonical_outputs(record, polynomial, *, complex, intrinsic, integrals):
         rebuilt = _record(names, charts, centres, data, strata, defer_outputs=True, intrinsic=smooth_endpoint)
         if rebuilt is not None and len(components) > 1:
             rebuilt["certificate"]["strict_components"] = RATIONAL_FACTORS
+        if local:
+            record_unit(rebuilt, _text(unit), _text(equation), True)
+            if (record.get("base_domain") != rebuilt["base_domain"] or
+                    any(certificate.get(key) != rebuilt["certificate"][key]
+                        for key in ("unit_removed_at_origin", "resolved_equation"))):
+                raise InvalidChart("The canonical record's local unit disagrees with the defining equation.")
         return rebuilt
 
     if "input_divisor" in record:
@@ -73,6 +97,8 @@ def canonical_outputs(record, polynomial, *, complex, intrinsic, integrals):
     if "atlas" not in record and not record.get("charts"):
         return None
     raw = record.get("charts")
+    if raw is not None and (not isinstance(raw, list) or any(not isinstance(c, dict) for c in raw)):
+        raise InvalidChart("The canonical charts must be a list of chart records.")
     sheets = raw is not None and any("rational_exceptional" in c for c in raw)
     from .general_atlas import native_general_outputs
     output = native_general_outputs(record, expected, complex=complex or sheets, intrinsic=intrinsic,

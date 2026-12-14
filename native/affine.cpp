@@ -1,5 +1,6 @@
 // Pullbacks, Jacobians and transitions of affine charts over Q. See KERNEL.md §9.5.
 #include "device_resultant.hpp"
+#include "device_rational.hpp"
 #include "monomial_square.hpp"
 #include "chart_equation.hpp"
 #include "groebner.hpp"
@@ -13,7 +14,7 @@
 #include "ideal_powers.hpp"
 #include "quotient_ring.hpp"
 #include "resolution_tangents.hpp"
-#include "sparse_flint.hpp"
+#include "sparse_composition.hpp"
 #include "finite_extension.hpp"
 #include <flint/mpoly.h>
 #include <flint/fmpq_mpoly.h>
@@ -801,7 +802,7 @@ Polynomial compose(const Polynomial& f, const Variables& chart,
                    const std::vector<fmpq_mpoly_struct*>& images) {
     Polynomial result(chart);
     if (!fmpq_mpoly_compose_fmpq_mpoly(result.p, f.p, images.data(), f.ring.ctx, chart.ctx))
-        throw Limit("The polynomial pullback exceeds FLINT's limits.");
+        local::sparse_composition(result.p, f.p, images, f.ring.ctx, chart.ctx);
     return result;
 }
 
@@ -820,10 +821,50 @@ void reduce_mod(Polynomial& f, const Polynomial& modulus) {
     fmpq_mpoly_swap(f.p, rem.p, f.ring.ctx);
 }
 
+// Multiply each Jacobian column j by x_j. Each monomial c*x^e of a
+// row now contributes that monomial times the integer vector (e_j).
+// Multilinearity reduces the minor to a finite sum of integer determinants.
+Polynomial sparse_jacobian(const Variables& chart, const std::vector<Polynomial>& map,
+                           const std::vector<int>& columns) {
+    const size_t n = columns.size();
+    local::SparseFlintRing ring(chart.n, fmpq_mpoly_ctx_ord(chart.ctx));
+    local::Basis rows;
+    for (const auto& f : map) rows.push_back(ring.read(f.p));
+    IntegerMatrix exponents(n,n);
+    local::Powers degree(chart.n);
+    local::Polynomial sum;
+    auto expand = [&](auto&& self, size_t i, const mpq_class& coefficient) -> void {
+        if (i == n) {
+            Z value;
+            rational::det(&value.v,exponents.matrix);
+            if (fmpz_is_zero(&value.v)) return;
+            mpz_class d;
+            fmpz_get_mpz(d.get_mpz_t(),&value.v);
+            auto e = degree;
+            // A nonzero determinant uses each selected coordinate.
+            for (int j : columns) --e[j];
+            if ((sum[e] += coefficient*d) == 0) sum.erase(e);
+            return;
+        }
+        for (const auto& [e,c] : rows[i]) {
+            for (size_t j=0; j<n; ++j)
+                fmpz_set_mpz(fmpz_mat_entry(exponents.matrix,i,j),e[columns[j]].get_mpz_t());
+            for (size_t j=0; j<e.size(); ++j) degree[j] += e[j];
+            self(self,i+1,coefficient*c);
+            for (size_t j=0; j<e.size(); ++j) degree[j] -= e[j];
+        }
+    };
+    expand(expand,0,1);
+    Polynomial result(chart);
+    ring.write(result.p,sum);
+    return result;
+}
+
 Polynomial jacobian(const Variables& chart, const std::vector<Polynomial>& map,
-                    const std::vector<int>& columns) {
+                    const std::vector<int>& columns, bool sparse = false) {
     const auto n = static_cast<int>(columns.size());
     if (n != static_cast<int>(map.size())) throw std::invalid_argument("Expected a square Jacobian minor.");
+    if (sparse) return sparse_jacobian(chart,map,columns);
     gr_ctx_t coefficients;
     gr_ctx_init_fmpq_mpoly(coefficients, chart.n, ORD_LEX);
     gr_mat_t matrix;
@@ -837,7 +878,7 @@ Polynomial jacobian(const Variables& chart, const std::vector<Polynomial>& map,
     const int status = gr_mat_det(det.p, matrix, coefficients);
     gr_mat_clear(matrix, coefficients);
     gr_ctx_clear(coefficients);
-    if (status != GR_SUCCESS) throw Limit("The Jacobian determinant could not be computed.");
+    if (status != GR_SUCCESS) return sparse_jacobian(chart,map,columns);
     return det;
 }
 
@@ -1884,7 +1925,7 @@ std::string affine(std::istream& in) {
         }
         return result;
     }
-    if (operation == "field" || operation == "derive" || operation == "minor") {
+    if (operation == "field" || operation == "derive" || operation == "minor" || operation == "sparse_minor") {
         std::vector<int> columns;
         std::istringstream indices(line(in));
         for (int j; indices >> j;) {
@@ -1905,8 +1946,8 @@ std::string affine(std::istream& in) {
         } else {
             std::vector<Polynomial> rows;
             while (in.peek() != std::char_traits<char>::eof()) rows.push_back(read(in, chart));
-            if (operation == "minor") {
-                emit(result, jacobian(chart, rows, columns));
+            if (operation == "minor" || operation == "sparse_minor") {
+                emit(result, jacobian(chart, rows, columns, operation == "sparse_minor"));
             } else {
                 for (size_t j = 0; j < columns.size(); ++j) {
                     auto kept = columns;

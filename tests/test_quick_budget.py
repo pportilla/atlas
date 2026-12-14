@@ -60,7 +60,7 @@ class TheBudgetOfARequest(unittest.TestCase):
     def test_a_budget_is_a_positive_number_of_seconds(self):
         for good in (1, 0.5, 20, 3600):
             self.assertEqual(checked_seconds(good), good)
-        for bad in (0, -1, True, "20", None, float("inf"), float("nan"), [20]):
+        for bad in (0, -1, True, "20", None, float("inf"), float("nan"), [20], 10**400):
             with self.subTest(seconds=bad), self.assertRaisesRegex(ValueError, "positive number of seconds"):
                 checked_seconds(bad)
 

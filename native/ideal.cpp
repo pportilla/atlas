@@ -2976,8 +2976,8 @@ std::vector<Poly> reduced_monomial_factors(const Ring& R, std::vector<Poly> gens
 // region. At a point of k of the divisors their intersection is smooth of
 // codimension k in W exactly when the Jacobian matrix of the equations of W
 // and of the divisors has rank n - d + k there; the matrix is reduced modulo
-// the ideal of the points over the fibre. A set is examined only when all the
-// sets with one divisor fewer meet over the fibre.
+// the ideal of the points over the fibre. A set is skipped when one of its
+// faces is already known to miss the fibre.
 std::string op_crossings(Reader& in) {
     const Ring R = grevlex(in.number(0));
     const long dimension = in.number(1);
@@ -3015,14 +3015,21 @@ std::string op_crossings(Reader& in) {
             if (faces) {
                 std::vector<Poly> gens = ambient;
                 for (size_t j : subset) gens = joined(std::move(gens), divisors[j]);
-                // One basis per ideal. Each later ideal contains the previous
-                // one, so its computation starts from that basis, declared
-                // known: the ideals, their unit tests and their reduced bases
-                // are those of the generators themselves.
-                Basis basis(R, joined(gens, fibre));
+                // A dense divisor on an implicit chart can have a much more
+                // expensive basis than its singular locus. In that case
+                // reduce the Jacobian on the ambient fibre, then add the
+                // divisors together with the minors. Both orders give the
+                // same ideal since taking minors commutes with reduction
+                // modulo the fibre. Keep possibly empty faces for further
+                // tests when we did not compute their separate basis.
+                const long rank = codimension + static_cast<long>(size);
+                const bool defer = rank <= R.n && !ambient.empty() && !fibre.empty() &&
+                    std::any_of(gens.begin()+ambient.size(),gens.end(),[](const auto& g) {
+                        return g.size()>=16 && g.m[0]>=16;
+                    });
+                Basis basis(R, joined(defer ? ambient : gens, fibre));
                 if (!basis.unit()) {
                     found.push_back(subset);
-                    const long rank = codimension + static_cast<long>(size);
                     std::unique_ptr<Basis> with_minors;
                     bool failing = true;
                     if (rank <= R.n) {
@@ -3030,6 +3037,10 @@ std::string op_crossings(Reader& in) {
                         for (size_t i = 0; i < J.rows; ++i) reduce_row(basis, J.row(i), J.columns);
                         std::vector<Poly> locus = basis.elements();
                         const size_t known = locus.size();
+                        if (defer) for (size_t j=ambient.size();j<gens.size();++j) {
+                            auto remainder=basis.remainder(gens[j]);
+                            if (!remainder.empty()) locus.push_back(std::move(remainder));
+                        }
                         if (static_cast<long>(J.rows) >= rank && rank >= 1) {
                             Minors minors(R, std::move(J), static_cast<int>(rank));
                             do {

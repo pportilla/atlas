@@ -265,7 +265,10 @@ class RepairedNewtonAtlas(unittest.TestCase):
                 for chart in charts:
                     self.assertEqual(dict(chart.coordinates).keys(), set(names))
                     self.assertTrue(all(g.free_symbols <= set(chart.variables) for ideal in chart.removed for g in ideal))
-                found = atlas.outputs(atlas.from_json(atlas.to_json(charts)), len(names), complex=len(repairs) == 1)
+                restored = atlas.from_json(atlas.to_json(charts))
+                with patch.object(atlas, "_checked_repair_maps", wraps=atlas._checked_repair_maps) as check:
+                    found = atlas.outputs(restored, len(names), complex=len(repairs) == 1)
+                check.assert_called_once_with(restored)
                 certificate = record["certificate"]
                 if "strata" in certificate:  # the independent orbit integral already ran in check mode
                     expected = certificate["numerical_data"], certificate["strata"]
