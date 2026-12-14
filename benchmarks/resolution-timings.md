@@ -628,3 +628,33 @@ Eight of the 28 exploratory inputs still reached the quick deadline in a paralle
 - $H_3^2+2x^8+P_9$ and $H_4^2+P_{11}$
 - $G_t^2+y^{12}+4x^{24}+z^9$ for $t=0,1$
 - $G_0^2+x^{21}+2y^{11}+z^7$ and $z^3+(y^2-x^3)^3+x^{10}$
+
+## Intrinsic surfaces with finite centres
+
+Run `python3 benchmarks/intrinsic_covers.py --finite --trials 3` for the
+14 surfaces $H_n^2+x^m+2y^m+c z^m=0$, where $H_n=x^n+y^n+z^n$.
+Each exhausted the 20-second quick search on `1486c98`. The table gives
+median solve times in seconds over three fresh CLI runs per input. The
+driver separately checks the labelled graph against saved-record replay.
+Each graph has one central vertex and $nm$ leaves.
+
+| $n$ | $c$ | Degrees $m$ in test order | Median seconds in the same order |
+|---:|---:|---|---|
+| 2 | 3 | 7, 9, 11, 13, 15, 17, 19 | 0.148, 0.163, 0.194, 0.283, 0.261, 0.391, 0.513 |
+| 2 | 5 | 7 | 0.157 |
+| 3 | 3 | 11 | 0.411 |
+| 3 | 5 | 11, 13 | 0.437, 0.499 |
+| 4 | 3 | 13 | 0.968 |
+| 4 | 5 | 13 | 1.052 |
+| 5 | 3 | 15 | 0.179 |
+
+For $(n,m,c)=(2,9,3)$ the 18 leaves form two rational orbits.
+For $(5,15,3)$ the 75 leaves are distinguished by a pair of coordinates.
+The [projection test](../native/resolution-algorithms.md#matching-across-several-rational-orbits)
+certifies which components meet. The driver accepts `--compare /path/to/old/atlas`
+with `--stress` as well as with the original eight inputs.
+
+All 14 inputs also completed with `--finite --exhaustive` and passed
+saved-record replay. Two other examples that still exhaust the quick
+budget are $H_2^3+x^8+2y^8+3z^8$ and
+$H_2^2+(y^3+2z^3)^2+x^7+2y^7+3z^7$.

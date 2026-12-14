@@ -40,6 +40,15 @@ def stress_cases():
     yield "mixed_xyz", f"{f}+x*y^5*z^4", 3, 2
 
 
+def finite_cases():
+    """Exceptional curves over the intersection of two projective plane curves."""
+    for n, c, degrees in ((2, 3, range(7, 20, 2)), (2, 5, (7,)), (3, 3, (11,)),
+                          (3, 5, (11, 13)), (4, 3, (13,)), (4, 5, (13,)), (5, 3, (15,))):
+        for m in degrees:
+            f = f"(x^{n}+y^{n}+z^{n})^2+x^{m}+2*y^{m}+{c}*z^{m}"
+            yield f"H{n}_{m}_{c}", f, n*m+1, n*m
+
+
 def isolation(equation, trials=3):
     axes = np.symbols("x y z")
     f = np.from_terms(axes, parse_expression(equation, list("xyz")))
@@ -75,7 +84,8 @@ if __name__ == "__main__":
     parser.add_argument("--exhaustive", action="store_true", help="use Atlas's unbounded search")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--stress", action="store_true", help="run the larger branch and mixed-term examples")
-    group.add_argument("--compare", type=Path, help="alternate the original eight cases with a baseline Atlas CLI")
+    group.add_argument("--finite", action="store_true", help="run the finite-centre examples")
+    parser.add_argument("--compare", type=Path, help="alternate the selected cases with a baseline Atlas CLI")
     parser.add_argument("--trials", type=int, help="trials per case (default 3 with --compare, otherwise 1)")
     args = parser.parse_args()
     if args.trials is not None and args.trials < 1:
@@ -87,7 +97,8 @@ if __name__ == "__main__":
         builds.insert(0, args.compare.resolve())
     print(f"case          isolation ms   {mode} solve s" + ("    baseline s" if args.compare else ""))
     slower = []
-    for index, (label, equation, vertices, edges) in enumerate(stress_cases() if args.stress else cases()):
+    selected = finite_cases if args.finite else stress_cases if args.stress else cases
+    for index, (label, equation, vertices, edges) in enumerate(selected()):
         elapsed_ms = isolation(equation)
         samples = {cli: [] for cli in builds}
         expected = None

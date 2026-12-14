@@ -666,6 +666,11 @@ def boundary_complex(charts, dimension, intrinsic=False, *, canonical_cover=Fals
                         not incomplete_repair and None in counts.values())
     incidence_data = counted_boundary(counts, orbits, ambient_dimension, intrinsic, marked,
                                       charts=charts if certify_relative else ())
+    # Only ordinary blowup charts are known to embed as opens here. Send
+    # their equations on demand if the orbit counts left an ambiguity.
+    if incidence_data["reason"] and canonical_cover and not marked and None not in counts.values():
+        incidence_data = counted_boundary(counts, orbits, ambient_dimension, intrinsic, marked,
+                                          projection_charts=charts)
     vertices, edges, reason = incidence_data["vertices"], incidence_data["edges"], incidence_data["reason"]
     convention = ("Exceptional divisor on the smooth strict transform" if intrinsic else
                   "Ambient exceptional divisor") + " in the germ over the origin over Qbar."

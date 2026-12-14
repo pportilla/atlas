@@ -103,6 +103,18 @@ class OwnedChartIncidenceTests(unittest.TestCase):
         chart = self.chart((x,y), (("D",(x,)),), (x,), removed=tuple((y-i,) for i in range(17)))
         self.assertEqual(self.compare(chart,2), ({D:1},{D:1}))
 
+    def test_large_finite_graph_counts_distinct_roots_and_generic_ownership(self):
+        t,x,y,w = np.symbols("t x y w")
+        D = frozenset("D")
+        q = (t**17-1)**2
+        for axes in ((t,x,y), (t,x,y,w)):
+            chart = self.chart(axes, (("D",(q, x-y**2)),), (q,))
+            rational = {}
+            self.assertEqual(cells([chart], len(axes)-1, rational_counts=rational), {D:17})
+            self.assertEqual(rational, {D:None})
+            # The closed region meets the graph but owns no generic point.
+            self.assertEqual(cells([replace(chart,region=(y,))], len(axes)-1), {D:0})
+
     def test_factor_budget_declines_before_replaying_the_general_count(self):
         axes = x,y,z = np.symbols("x y z")
         q = x**37-1

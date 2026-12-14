@@ -31,11 +31,12 @@ def incidence(operation, **fields):
     return kernel_json("atlas_incidence", operation, **fields)
 
 
-def counted_boundary(counts, orbits, dimension, intrinsic, marked, *, charts=()):
+def counted_boundary(counts, orbits, dimension, intrinsic, marked, *, charts=(), projection_charts=()):
     labels = [next(iter(key)) for key in counts if len(key) == 1]
     from .chart_gluing_kernel import chart_input
     return incidence("boundary", labels=labels, counts=_intersections(counts), dimension=dimension,
                      intrinsic=intrinsic, marked=marked, charts=[chart_input(c) for c in charts],
+                     projection_charts=[chart_input(c) for c in projection_charts],
                      rational_counts=_intersections(orbits))
 
 

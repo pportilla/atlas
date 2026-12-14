@@ -20,6 +20,7 @@ comparing the local primes across charts. The two are compared here on
 covers where both answer.
 """
 from collections import Counter
+from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,22 @@ def cells(found):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class ComponentsFromTheTrace(unittest.TestCase):
+    def test_projection_must_separate_all_sheets_on_the_owned_cut(self):
+        counts = {frozenset(key): n for key, n in (("A", 2), ("B", 1), ("AB", 2))}
+
+        def match(c):
+            return counted_boundary(counts, {frozenset("A"): 2}, 3, True, False, projection_charts=[c])
+
+        c = chart([], {"A": ["(x^2-1)^2"], "B": ["y"]})
+        self.assertEqual([edge["vertices"] for edge in match(c)["edges"]], [["A.1", "B"], ["A.2", "B"]])
+        # Two points, both on x = -1. Their projected equation has
+        # degree two but only one distinct root.
+        together = chart([], {"A": ["(x^2-1)^2"], "B": ["(x-1)*y^2+1"]})
+        for ambiguous in (together, replace(c, region=ideal(["x-1"])),
+                          replace(c, removed=(ideal(["x-1"]),)),
+                          chart(["x^2-1"], {"A": ["y"], "B": ["z"]})):
+            self.assertTrue(match(ambiguous)["reason"])
+
     def test_a_filled_cycle_forces_the_three_pairings(self):
         counts = {frozenset(key): 3 for key in ("A", "B", "C", "AB", "AC", "BC", "ABC")}
         orbits = {frozenset(key): 1 for key in "ABC"}
@@ -220,6 +237,23 @@ GERMS = (
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class AgreementWithTheGluing(unittest.TestCase):
+    def test_multiple_orbits_and_large_finite_centres_on_surfaces(self):
+        # Two rational orbits, a section beyond the decomposition budget,
+        # and a finite centre requiring two projection coordinates.
+        for n, m in ((2, 9), (3, 11), (5, 15)):
+            equation = f"(x^{n}+y^{n}+z^{n})^2+x^{m}+2*y^{m}+3*z^{m}"
+            with self.subTest(equation=equation):
+                record = resolve(dict(polynomial=equation, variables=list(NAMES), mode="intrinsic", search="quick"))
+                self.assertEqual(record["status"], "resolved")
+                graph = record["dual_complex"]
+                self.assertEqual(graph["status"], "complete")
+                self.assertEqual(len(graph["vertices"]), n*m+1)
+                degree = Counter(v for edge in graph["cells"] for v in edge["vertices"])
+                self.assertEqual(sorted(degree.values()), [1]*(n*m)+[n*m])
+                charts = from_json(record["atlas"], native=True)
+                with patch.object(atlas_gluing, "glued_complex", side_effect=AssertionError("gluing")):
+                    self.assertEqual(atlas.boundary_complex(charts, 3, True, canonical_cover=True), graph)
+
     def test_conjugate_divisors_on_threefold_and_fourfold_resolutions(self):
         for names in ("xyzw", "xyzwv"):
             equation = "x^2-2*y^2+" + "+".join(f"{v}^6" for v in names[2:])
@@ -252,6 +286,10 @@ class AgreementWithTheGluing(unittest.TestCase):
         for variables, divisors, strict in (
                 (axes[:4], (x*x-2, y, z), w),
                 (axes, (x*x-2, y, z, w), v),
+                # The two rational sheets need projection certificates,
+                # also on the split faces of higher codimension.
+                (axes[:4], (x*x-1, y, z), w),
+                (axes, (x*x-1, y, z, w), v),
                 # Only the triple intersection ABC splits. Its two curves
                 # must each receive one of the two top cells.
                 (axes, (x, y, z, w), v*v-2+x+y+z)):
@@ -275,6 +313,18 @@ class AgreementWithTheGluing(unittest.TestCase):
         self.assertEqual(found["status"], "complete")
         self.assertCountEqual([c["vertices"] for c in found["cells"]],
                               [[f"A.{i}", f"B.{j}"] for i in (1, 2) for j in (1, 2)])
+
+    def test_two_points_on_one_sheet_reach_exact_gluing(self):
+        axes = x, y, z = npoly.symbols("x y z")
+        chart = self.restricted_chart(axes, (x*x-1, (x-1)*y*y+1), z)
+        with patch.object(atlas_gluing, "glued_complex", wraps=atlas_gluing.glued_complex) as general:
+            found = atlas.boundary_complex([chart], 3, True, canonical_cover=True)
+            general.assert_called_once()
+        self.assertEqual(found["status"], "complete")
+        self.assertEqual(len(found["vertices"]), 3)
+        edges = [c["vertices"] for c in found["cells"]]
+        self.assertEqual(len(edges), 2)
+        self.assertEqual(edges[0], edges[1])
 
     def complexes(self, text):
         record = resolve_origin(parse(text, list(NAMES)), list(NAMES), "embedded", seconds=60, defer_outputs=True)

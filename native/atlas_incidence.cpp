@@ -1,8 +1,12 @@
 // Incidences of exceptional intersections and compatible branch labels in saved atlases.
 #include "rational_sparse_json.hpp"
+#include "finite_section.hpp"
+#include "groebner.hpp"
 #include "local_io.hpp"
+#include "local_monomial.hpp"
 #include "membership_certificate.hpp"
 #include "polynomial_graph.hpp"
+#include "primary_decomposition.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -207,11 +211,88 @@ struct Intersections {
     }
 };
 
+// A block of pure leading powers involving only those same coordinates
+// proves that the projection has finite image. Each geometric component
+// of the face is irreducible on its nonempty intersection with this open,
+// so the projected tuple is constant there. If all n tuples occur on the
+// owned cut and both strata have n components, inclusion is bijective.
+bool separated_by_projection(const Value& charts, const Names& labels, const Key& face,
+                             unsigned extra, unsigned n) {
+    using namespace atlas::local;
+    if (charts.empty() || charts.size()>128 || n>256 || !atlas::certificate::enabled()) return false;
+    try {
+        for (const auto& chart : charts) {
+            atlas::check_deadline();
+            const auto width = chart["width"].asUInt();
+            if (!width || width>10 || !chart["holes"].empty() || chart["theta"].asInt()>=0) continue;
+            std::map<std::string,const Value*> ideals;
+            for (const auto& row : chart["components"])
+                if (!row[2].asBool()) ideals.emplace(row[0].asString(),&row[1]);
+            if (!ideals.count(labels[extra]) ||
+                !std::all_of(face.begin(),face.end(),[&](unsigned j){return ideals.count(labels[j]);})) continue;
+            Basis rows;
+            auto append = [&](const Value& equations) {
+                for (const auto& row : equations) {
+                    if (rows.size()>=48 || row.asString().size()>65536) return false;
+                    auto f = decode_row(row.asString(),width);
+                    if (f.size()>2048 || max_total_degree(f)>256) return false;
+                    if (!f.empty()) rows.push_back(std::move(f));
+                }
+                return true;
+            };
+            if (!append(chart["ambient"]) ||
+                !std::all_of(face.begin(),face.end(),[&](unsigned j){return append(*ideals.at(labels[j]));})) continue;
+            // Ownership restricts witnesses, never the face on which the
+            // coordinate has to be constant.
+            rows = atlas::primary::reduced(rows,width,true);
+            std::set<size_t> axes, pivots;
+            Z bound=1;
+            for (const auto& f : rows) {
+                if (f.empty()) continue;
+                const auto& head=f.rbegin()->first;
+                const auto it=std::find_if(head.begin(),head.end(),[](const auto& e){return e!=0;});
+                if (it==head.end() || *it<2 || total_degree(head)!=*it) continue;
+                pivots.insert(it-head.begin());
+                for (const auto& [e,c] : f)
+                    for (size_t j=0;j<width;++j) if (e[j]) axes.insert(j);
+                bound*=*it;
+            }
+            // Any dependence on a free parameter invalidates the block.
+            if (bound<n || bound>256 || axes!=pivots) continue;
+            if (!append(*ideals.at(labels[extra])) || !append(chart["owned"])) continue;
+
+            // Eliminate the other variables. The projected cut is finite,
+            // hence closed, even when its equations are nonreduced.
+            std::vector<size_t> order;
+            for (size_t j=0;j<width;++j) if (!axes.count(j)) order.push_back(j);
+            const auto drop=order.size();
+            order.insert(order.end(),axes.begin(),axes.end());
+            const auto permuted=atlas::finite_section::permute(rows,order);
+            Basis image;
+            for (const auto& f : atlas::primary::reduced(permuted,width,true)) {
+                if (f.empty()) continue;
+                const auto& head=f.rbegin()->first;
+                if (std::any_of(head.begin(),head.begin()+drop,[](const auto& e){return e!=0;})) continue;
+                auto& g=image.emplace_back();
+                for (const auto& [e,c] : f) g.emplace(Powers(e.begin()+drop,e.end()),c);
+            }
+            atlas::primary::CertificateBudget work(16384);
+            if (atlas::finite_section::geometric_size(image,axes.size())==n) return true;
+        }
+    } catch (const std::runtime_error&) {
+        // A bounded optional elimination may decline. Exact chart gluing
+        // remains available with the caller's original budget.
+    }
+    return false;
+}
+
 // Each inclusion of strata gives a Galois-equivariant map on their
 // geometric components. A transitive target forces equal fibre sizes.
 // Between orbits of the same size the map is therefore a bijection.
 void match_conjugate_components(Intersections& data, const Value& request) {
-    if (request["marked"].asBool() || !data.split.empty() || data.transitive.empty()) return;
+    const auto& witnesses = request["projection_charts"];
+    if (request["marked"].asBool() || !data.split.empty() ||
+        (data.transitive.empty() && witnesses.empty())) return;
     const auto dimension = request["dimension"].asInt() - int(request["intrinsic"].asBool());
     std::map<Key, unsigned> sizes, matched;
     std::set<Key> nonterminal;
@@ -243,6 +324,10 @@ void match_conjugate_components(Intersections& data, const Value& request) {
         auto it = uncertain.find({cut, face});
         return it == uncertain.end() ? 0 : it->second;
     };
+    // All projections together share a deadline. An uncertified link
+    // discards this tentative numbering and leaves exact gluing available.
+    std::optional<atlas::DeadlineScope> timer;
+    if (!witnesses.empty()) timer.emplace(std::chrono::steady_clock::now()+std::chrono::milliseconds(120));
     auto transitive = data.transitive;
     for (const auto& cut : data.by_codimension()) {
         const unsigned n = sizes.at(cut);
@@ -251,13 +336,16 @@ void match_conjugate_components(Intersections& data, const Value& request) {
             continue;
         }
         std::vector<Key> faces;
+        bool transitive_face = false;
         for (size_t j = 0; j < cut.size(); ++j) {
             Key face = without(cut, j);
             auto it = sizes.find(face);
             if (it == sizes.end()) return;
             const unsigned k = it->second;
             if (k == 1) continue;
-            if (!transitive.count(face) || n % k) return;
+            if (n % k) return;
+            if (transitive.count(face)) transitive_face = true;
+            else if (n!=k || !separated_by_projection(witnesses,data.labels,face,cut[j],n)) return;
             matched[face] = k;
             faces.push_back(std::move(face));
         }
@@ -265,7 +353,7 @@ void match_conjugate_components(Intersections& data, const Value& request) {
         // A terminal stratum with a single split face can be numbered in
         // equal batches. Further cuts could distinguish members of a batch.
         if (faces.size() == 1 && !nonterminal.count(cut) && n != sizes.at(faces.front())) continue;
-        if (data.several_orbits.count(cut)) return;
+        if (transitive_face && data.several_orbits.count(cut)) return;
         for (const auto& face : faces) {
             if (sizes.at(face) != n) return;
             const auto a = root(cut), b = root(face);
@@ -273,7 +361,7 @@ void match_conjugate_components(Intersections& data, const Value& request) {
             else parent[b] = a;
         }
         // A bijection to a transitive face proves transitivity here too.
-        transitive.insert(cut);
+        if (transitive_face) transitive.insert(cut);
         for (size_t i = 0; i < faces.size(); ++i)
             for (size_t j = 0; j < i; ++j) {
                 const auto& a = faces[i];
@@ -521,7 +609,7 @@ Value boundary(const Value& request, const Intersections& data) {
             continue;
         }
         if (row.isNull() || count%pairs!=0 || (pairs>1 && ((ids[a].size()>1 && ids[b].size()>1) ||
-                !data.transitive.count({split}) || request["marked"].asBool()))) {
+                (!data.transitive.count({split}) && !data.matched.count({split})) || request["marked"].asBool()))) {
             result["reason"] = "The incidences between the components of "+data.labels[a]+" and "+data.labels[b]+
                                " were not determined.";
             break;

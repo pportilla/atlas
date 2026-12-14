@@ -1,6 +1,7 @@
 // Count exceptional intersections on the owned part of one affine chart.
 // The projective chart's fibre, closed ownership equations and holes are distinct.
 #include "component_projection.hpp"
+#include "finite_section.hpp"
 #include "groebner.hpp"
 #include "local_io.hpp"
 #include "local_monomial.hpp"
@@ -66,6 +67,7 @@ struct Chart {
     std::string hole_sizes;
     std::optional<mpz_class> field_degree;
     bool flat_ambient;
+    bool retry=false;
     std::vector<V> result;
     std::map<std::string,Polynomial> polys;
 
@@ -125,22 +127,6 @@ struct Chart {
         return std::none_of(removed.begin(),removed.end(),[&](const auto& hole){return contains(basis,hole);});
     }
 
-    // Pure powers in the leading ideal bound the finite quotient. For
-    // disjoint pure-power heads the standard monomials form a box.
-    static mpz_class box_size(const Basis& rows,size_t n) {
-        if (rows.size()!=n) return 0;
-        std::set<size_t> axes;
-        mpz_class length=1;
-        for (const auto& f:rows) {
-            if (f.empty()) return 0;
-            const auto& head=f.rbegin()->first;
-            const auto it=std::find_if(head.begin(),head.end(),[](const auto& k){return k!=0;});
-            if (it==head.end() || total_degree(head)!=*it || !axes.insert(it-head.begin()).second) return 0;
-            length*=*it;
-        }
-        return length;
-    }
-
     // Dropping independent graph coordinates leaves a finite scheme times
     // affine space if the remaining equations involve only finitely many
     // points in their active coordinates. A rational prime of the finite
@@ -162,13 +148,31 @@ struct Chart {
                 g.emplace(std::move(p),c);
             }
         }
-        const auto length=box_size(finite,axes.size());
+        const auto length=finite_section::box_size(finite,axes.size());
+        // Beyond the decomposition budget we can still count points
+        // without factoring. Every sheet has dimension d. Count them
+        // all if owned, or none if the closed region cuts each one in
+        // smaller dimension. Partial ownership needs the general route.
+        if (length>32 && length<=256 && removed.empty()) {
+            if (contains(basis,owned)) {
+                const auto roots=finite_section::geometric_size(finite,axes.size());
+                if (!roots) return false;
+                item["here"]=roots.get_str();
+                return true;
+            }
+            auto closed=decode(owned);
+            closed.insert(closed.end(),basis.begin(),basis.end());
+            if (primary::dimension_lex(primary::reduced(closed,width,true),width)<d) {
+                item["here"]=item["rational"]="0";
+                return true;
+            }
+        }
         if (length<2 || length>32) return false;
         const auto orbits=primary::decompose(finite,axes.size(),true);
         if (orbits.empty()) return false;
         mpz_class geometric=0,rational=0;
         for (const auto& orbit:orbits) {
-            const auto degree=box_size(orbit.prime,axes.size());
+            const auto degree=finite_section::box_size(orbit.prime,axes.size());
             if (!degree) return false;
             Basis section=basis;
             for (const auto& f:orbit.prime) {
@@ -207,15 +211,7 @@ struct Chart {
                     return total_degree(term.first)==term.first[axis];
                 })) continue;
             auto attempt=[&]() {
-                Basis graph;
-                for (const auto& f:basis) {
-                    auto& g=graph.emplace_back();
-                    for (const auto& [e,c]:f) {
-                        Powers p;
-                        for (auto k:order) p.push_back(e[k]);
-                        g.emplace(std::move(p),c);
-                    }
-                }
+                const auto graph=finite_section::permute(basis,order);
                 return finite_graph(basis,primary::reduced(graph,width,true),d,order,item);
             };
             std::swap(order[axis],order.back());
@@ -259,12 +255,41 @@ struct Chart {
         return false;
     }
 
-    V count(const Rows& whole,const std::vector<unsigned>& subset) {
+    Basis section_basis(const Rows& whole) {
+        auto equations=decode(whole);
+        if (retry) {
+            check_deadline();
+            for (const auto& f:equations)
+                if (f.size()>2048 || max_total_degree(f)>256) throw Unsupported{};
+        }
+        // A coordinate equation kills every term divisible by it.
+        // Trim dense transforms before spending the basis budget.
+        std::vector<size_t> zero;
+        for (const auto& f:equations) if (f.size()==1) {
+            const auto& e=f.begin()->first;
+            if (total_degree(e)==1) zero.push_back(std::find(e.begin(),e.end(),1)-e.begin());
+        }
+        if (!zero.empty()) for (auto& f:equations) if (f.size()>1) {
+            for (auto it=f.begin();it!=f.end();) {
+                if (std::any_of(zero.begin(),zero.end(),[&](size_t j){return it->first[j]!=0;}))
+                    it=f.erase(it);
+                else ++it;
+            }
+        }
+        return primary::reduced(equations,width,true);
+    }
+
+    V count(const Rows& whole,const std::vector<unsigned>& subset,bool& over) {
         V item;item["indices"]=V(Json::arrayValue);
         for (auto i:subset) item["indices"].append(i);
         item["here"]=item["rational"]=V();
-        const auto lex=primary::reduced(decode(whole),width,true);
-        bool over=contains(lex,fibre);
+        const int d=dimension-static_cast<int>(subset.size());
+        // Every further cut of a section over the fibre is over it too.
+        // A point count then needs only the packed equations.
+        const auto lex=over && d==0 ? Basis{} : section_basis(whole);
+        std::optional<primary::CertificateBudget> budget;
+        if (retry) budget.emplace(131072);
+        if (!over) over=contains(lex,fibre);
         if (!over) {
             if (width>=MAX_VARIABLES) throw Unsupported{};
             const auto reply=packed("radical "+std::to_string(width)+" "+std::to_string(fibre.size()),append(fibre,whole));
@@ -272,7 +297,6 @@ struct Chart {
             over=reply=="1\n";
         }
         if (!over) return item;
-        const int d=dimension-static_cast<int>(subset.size());
         if (d==0) {
             if (width>=MAX_VARIABLES) throw Unsupported{};
             auto equations=append(whole,owned);
@@ -317,13 +341,15 @@ struct Chart {
         return item;
     }
 
-    void visit(const Rows& whole,std::vector<unsigned>& subset,unsigned first) {
+    void visit(const Rows& whole,std::vector<unsigned>& subset,unsigned first,bool over=false) {
         for (unsigned j=first;j<labels.size();++j) {
+            if (retry) check_deadline();
             auto intersection=append(whole,labels[j]);
             if (!present(append(intersection,owned))) continue;
             subset.push_back(j);
-            result.push_back(count(intersection,subset));
-            visit(intersection,subset,j+1);
+            bool contained=over;
+            result.push_back(count(intersection,subset,contained));
+            visit(intersection,subset,j+1,contained);
             subset.pop_back();
         }
     }
@@ -347,21 +373,43 @@ V operation(const V& q) {
     }
     if (q["operation"]!="cells" && q["operation"]!="support_axes")
         throw std::invalid_argument("Unknown owned-incidence operation.");
-    // A large lex eliminant or factorization may be better handled by the
-    // general chart verifier. Bound this optional pass and discard partial counts.
-    primary::CertificateBudget budget(16384);
-    try {
+    auto attempt=[&](bool retry) {
         Chart chart(q);
+        chart.retry=retry;
+        // With only two defining equations, reserve the retry for
+        // nonmonomial divisors. Coordinate sections are cheaper in the
+        // general verifier. Several auxiliary relations can hide a finite
+        // graph even when the divisor itself is a coordinate.
+        if (retry && chart.ambient.size()==2) {
+            bool nonmonomial=false;
+            for (const auto& label:chart.labels)
+                for (const auto& f:chart.decode(label)) if (f.size()>1) nonmonomial=true;
+            if (!nonmonomial) return V();
+        }
         if (q["operation"]=="cells") return chart.run();
         V result(Json::arrayValue);
         for (const auto& label:chart.labels) {
-            const auto ideal=chart.decode(append(chart.ambient,label));
             V extra(Json::arrayValue);
-            for (const auto& f:support_axes(primary::reduced(ideal,chart.width,true)))
+            for (const auto& f:support_axes(chart.section_basis(append(chart.ambient,label))))
                 extra.append(encode_row(f));
             result.append(std::move(extra));
         }
         return result;
+    };
+    try {
+        try {
+            primary::CertificateBudget budget(16384);
+            return attempt(false);
+        } catch (const std::runtime_error&) {
+            // A dense strict transform can exhaust a single Buchberger
+            // pass before exposing a small graph. Retry the section bases
+            // with the ordinary strategies and budget ownership separately.
+            // Start with a fresh chart so no partial counts are reused.
+            if (q["width"].asUInt()>10 || q["ambient"].size()<2) return V();
+            check_deadline();
+            DeadlineScope clock(std::chrono::steady_clock::now()+std::chrono::milliseconds(150));
+            return attempt(true);
+        }
     }
     catch(const Unsupported&) {return V();}
     catch(const std::runtime_error&) {return V();}
