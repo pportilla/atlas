@@ -2,6 +2,7 @@
 // A pole coefficient c/(s+a)^k is stored as the exponential polynomial
 // c exp(-a t) t^(k-1)/(k-1)! under the inverse Laplace transform.
 #include "zeta_sum.hpp"
+#include "zeta_power_fibre.hpp"
 #include <algorithm>
 #include <numeric>
 #include <optional>
@@ -330,6 +331,60 @@ Json::Value split_description(const std::vector<Block>& parts) {
     return result;
 }
 
+Table checked_table(const Block& part, const Json::Value& input) {
+    const auto& axes = input["axes"];
+    if (!axes.isArray() || axes.size() != part.axes.size() ||
+        read_terms(input["terms"], part.axes.size()) != part.terms)
+        throw std::invalid_argument("A coordinate block differs from its polynomial.");
+    for (Json::ArrayIndex j = 0; j < axes.size(); ++j)
+        if (!axes[j].isUInt64() || axes[j].asUInt64() != part.axes[j])
+            throw std::invalid_argument("A coordinate block has different coordinates.");
+    return part.terms.size() == 1 ? monomial_table(part) : read_table(input);
+}
+
+Json::Value power_operation(const Json::Value& request, const Terms& f, size_t width) {
+    auto model = power_fibre::split(f,width);
+    bool describe = request["operation"] == "zeta_power_base";
+    if (!model || model->axes.size() > 12) {
+        if (describe) return {};
+        throw std::invalid_argument("No matching coordinate power fibre.");
+    }
+    Block base{model->base,model->coefficient};
+    if (describe) return split_description({base})[Json::ArrayIndex(0)];
+
+    const auto& input = request["base"];
+    auto table = checked_table(base,input);
+    integration::PowerIntegral integral(*model,positive(request["twist"]));
+    Character source;
+    for (const auto& stratum : table.strata) {
+        integration::Factors factors;
+        for (const auto& label : stratum.labels) {
+            const auto& factor = table.data.at(label);
+            factors.emplace_back(factor.n,factor.nu);
+        }
+        if (factors.size() == 1) add(source,factors.front().first,stratum.chi);
+        integral.add(factors,stratum.chi);
+    }
+    auto result = integral.output(source);
+    if (request["nearby"].asBool()) {
+        result["unit"] = integral.unit_character();
+        result["nearby"] = Json::arrayValue;
+        for (const auto& factors : input["nearby_factors"]) {
+            Character at;
+            for (const auto& row : factors) add(at,positive(row[0]),-integer(row[1]));
+            Json::Value values(Json::arrayValue);
+            for (const auto& [d,value] : integral.transport(at)) if (value) {
+                Json::Value row;
+                row.append(d.get_str());
+                row.append(Z(-value).get_str());
+                values.append(std::move(row));
+            }
+            result["nearby"].append(std::move(values));
+        }
+    }
+    return result;
+}
+
 Json::Value combine(const std::vector<Block>& parts, const Json::Value& request) {
     const auto& inputs = request["summands"];
     if (parts.size() < 2 || !inputs.isArray() || parts.size() != inputs.size())
@@ -340,14 +395,7 @@ Json::Value combine(const std::vector<Block>& parts, const Json::Value& request)
     for (Json::ArrayIndex i = 0; i < inputs.size(); ++i) {
         const auto& part = parts[i];
         const auto& input = inputs[i];
-        const auto& axes = input["axes"];
-        if (!axes.isArray() || axes.size() != part.axes.size() ||
-            read_terms(input["terms"], part.axes.size()) != part.terms)
-            throw std::invalid_argument("A separated summand differs from its polynomial.");
-        for (Json::ArrayIndex j = 0; j < axes.size(); ++j)
-            if (!axes[j].isUInt64() || axes[j].asUInt64() != part.axes[j])
-                throw std::invalid_argument("A separated summand has different coordinates.");
-        Table table = part.terms.size() == 1 ? monomial_table(part) : read_table(input);
+        Table table = checked_table(part,input);
         auto factors = character(table);
         choices = join_choices(choices, factors, input["nearby_factors"]);
         origin = tensor(origin, factors);
@@ -438,7 +486,9 @@ Json::Value zeta_operation(const Json::Value& request) {
     const auto op = request["operation"].asString();
     if (op == "zeta_principal_part") return principal_part(request);
     const size_t width = request["width"].asUInt64();
-    const auto parts = blocks(sparse_json::read_terms(request["terms"], width), width);
+    const auto f = sparse_json::read_terms(request["terms"], width);
+    if (op == "zeta_power_base" || op == "zeta_power_fibre") return power_operation(request,f,width);
+    const auto parts = blocks(f,width);
     if (op == "zeta_summands") return split_description(parts);
     if (op == "zeta_sum") return combine(parts, request);
     throw std::invalid_argument("Unknown zeta operation.");

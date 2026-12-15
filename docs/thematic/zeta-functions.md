@@ -139,7 +139,29 @@ the original coordinates. Signed integration terms carry auxiliary labels.
 Use `resolve(f)` for charts of the full equation.
 [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-in-a-binomial-coordinate)
 
-### Projective pencils
+## Coordinate powers over a coefficient
+
+For a sum of coordinate powers and one mixed monomial multiplied
+by a polynomial in the remaining variables, Atlas can resolve the
+coefficient polynomial and integrate the powers directly. In the
+example the coefficient is `x^2*w^2`.
+
+```atlas
+x, y, z, w = coordinates("x", "y", "z", "w")
+f = x^2*w^2*y*z + y^4 + z^6
+C = monodromy_check(f)
+P = zeta_principal_part(C.resolution, "-17/24", twist=2)
+print(C.resolution.engine, P.order, P.leading_coefficient)  # power-fibre 2 7/72
+```
+
+The `power-fibre` record stores the coefficient in
+`power_certificate.base`. Replay checks the coordinate partition
+and the resolution of the coefficient, including the orders needed
+for divisibility twists. The calculation requires the mixed monomial
+to have weight below one when the pure powers have weight one.
+[Integration algorithm](../../native/resolution-algorithms.md#coordinate-powers-over-a-resolved-coefficient)
+
+## Projective pencils
 
 Atlas can integrate over the projective directions of a block of
 variables when two homogeneous forms on the block occur with

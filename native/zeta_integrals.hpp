@@ -11,6 +11,7 @@
 namespace atlas::monodromy::integration {
 using sparse_json::Z;
 using sparse_json::Q;
+using sparse_json::Powers;
 using Factors = std::vector<std::pair<Z,Z>>; // (multiplicity, discrepancy)
 struct Integrals {
     std::map<Factors,Q> terms;
@@ -72,6 +73,29 @@ struct Integrals {
             result["strata"].append(std::move(stratum));
         }
         return result;
+    }
+};
+
+struct Linear {
+    Q slope, constant;
+    void append(Factors& factors, Q& weight) const {
+        if (constant <= 0 || slope < 0) throw std::logic_error("Invalid cone weight.");
+        if (!slope) { weight /= constant; return; }
+        Z den = lcm(slope.get_den(),constant.get_den());
+        factors.emplace_back(slope.get_num()*(den/slope.get_den()),
+                             constant.get_num()*(den/constant.get_den()));
+        weight *= den;
+    }
+};
+
+struct Angular {
+    Z total, zeros, singular;
+    void add(Integrals& out, const Z& order, Factors factors, const Q& weight) const {
+        if (total != zeros) out.add(order,factors,weight*(total-zeros));
+        if (zeros != singular) {
+            factors.emplace_back(1,1);
+            out.add(1,std::move(factors),weight*(zeros-singular));
+        }
     }
 };
 } // namespace atlas::monodromy::integration

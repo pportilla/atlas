@@ -212,6 +212,11 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
         if pencil is not None:
             pencil["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
             return pencil
+        from .power_zetas import power_record
+        power = power_record(p, variables, kinds, request)
+        if power is not None:
+            power["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
+            return power
         from .fibre_zetas import fibre_record
         fibre = fibre_record(p, variables, kinds, request)
         if fibre is not None:

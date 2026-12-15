@@ -674,6 +674,83 @@ still transverse in the remaining torus directions because some entry
 of $D$ is nonzero at every point of the base fibre. This computes the
 transverse Milnor character along the punctured axis.
 
+### Coordinate powers over a resolved coefficient
+
+The [native integral](zeta_power_fibre.hpp) applies to
+
+$$
+F=f(x)y^\lambda+\sum_{i=1}^{p}c_i y_i^{K_i},\qquad
+\lambda_i>0,\quad \sigma=1-\sum_i\lambda_i/K_i>0
+$$
+
+with $p\ge2$, all $c_i\ne0$, and $f(0)=0$. These conditions
+identify the $y_i$ as exactly the axes with pure powers.
+The [partition](power_fibre.hpp) checks every term, and
+[replay](../engine/power_zetas.py) verifies the embedded resolution
+of $f$ in the other active coordinates. A coordinate monomial has
+its own normal crossing table.
+
+Fix a stratum of Euler characteristic $\chi$ with resolution
+orders $N_j$ and log discrepancies $\nu_j$, and put $d=\gcd_j N_j$.
+For a set $J$ of minimizing pure powers, write
+$\ell=\operatorname{lcm}_{i\in J}K_i$, $D=\prod_{i\in J}K_i/\ell$,
+$H=\gcd(d,\lambda_i:i\notin J)$ and
+
+$$
+h=\ell\left(1-\sum_{i\in J}\lambda_i/K_i\right),\qquad
+\delta=\gcd(H,h).
+$$
+
+For $J=\varnothing$ use $\ell=D=1$. The lattice of valuations tying
+the selected pure powers has common order $\ell\mathbf Z$ and the
+torus of monomial ratios is covered with degree $D$. This follows
+by applying the diagonal map with entries $K_i$ on $J$ and then
+quotienting by the diagonal line. If the mixed term also minimizes,
+its difference from the common order has content $\delta$ on
+this lattice. Indeed its coefficients on the other axes are
+$N_j,\lambda_i$ and its coefficient on the common direction is $-h$.
+Thus the cover degree and order period become $D\delta$ and
+$\ell H/\delta$. For an empty $J$ this gives the single mixed
+vertex of order period $H$.
+
+Write $B=\prod_i K_i$, $C=s+\sum_i 1/K_i$,
+$L_i=(1+\lambda_i C/\sigma)/K_i$ and $U_j=\nu_j+N_j C/\sigma$.
+The cone weights without and with the mixed term are respectively
+
+$$
+ \frac{\chi D}{BC}
+ \left(\prod_j\nu_j^{-1}\prod_{i\notin J} K_i
+       -\prod_j U_j^{-1}\prod_{i\notin J}L_i^{-1}\right),
+ \qquad
+ \frac{\chi D\delta}{B\sigma}
+       \prod_j U_j^{-1}\prod_{i\notin J}L_i^{-1}.
+$$
+
+Omit the first weight if $J$ is empty. In valuation coordinates
+$v_j,u_i$ for the resolution and the power axes, set $K_i u_i=r+q_i$
+with $q_i=0$ on $J$. Integrate the common minimum $r$ from zero to
+$(N\cdot v+\sum_i\lambda_i q_i/K_i)/\sigma$ in the first formula,
+and evaluate at this endpoint with Jacobian $1/\sigma$ in the second.
+The cover degrees convert the resulting measures to lattice measures.
+All the tying characters are independent and all their coefficients
+are units on the stratum. Thus a singleton has open Euler number one.
+For $k>1$ minimizing terms the total Euler number on the orbit is
+zero and the smooth zero part has Euler number $(-1)^{k-2}$ times
+the cover degree, by inclusion-exclusion on a torus hyperplane.
+Use the computed order period on the complement, and append $1/(1+s)$
+with period one on the zero part.
+
+The first coefficient at infinity gives a second calculation of
+the A'Campo data. Each nonempty $J$ contributes $(-1)^{|J|-1}D$
+at period $\ell$, using $Z_f(0)=1$. Only the tie with all vertices
+over a single base divisor can add another term at this order.
+It contributes $(-1)^p D\delta$ times the open Euler characteristic
+at period $\ell d/\delta$. This identity also transports nearby
+characters from zeros of the coefficient. For a nonzero coefficient,
+scaling the $y_i$ by local roots $f^{1/(\sigma K_i)}$ makes the
+transverse germ constant up to a unit. The integral uses an empty
+base stratum there and omits the impossible all-vertex face.
+
 ### Zeta functions on a projective pencil
 
 The [pencil integral](zeta_pencil.cpp) checks coordinate partitions for

@@ -18,6 +18,10 @@ def inconclusive_check(reason, resolution=None, topological=None, monodromy=None
 def _nearby_witness(stratum, exponent):
     """Present a certified local factor in the shared session's witness format."""
     model = stratum["model"]
+    if model == "power fibre over a coefficient stratum":
+        return {"witness": "nearby power fibre over a coefficient stratum",
+                "transverse": {"model": model, "variables": tuple(stratum["variables"]),
+                               "stratum": stratum["stratum"], "cyclotomic_exponent": exponent}}
     if model == "product of summand strata":
         return {"witness": "nearby product of summand strata",
                 "transverse": {"model": model, "summands": tuple(stratum["summands"]),

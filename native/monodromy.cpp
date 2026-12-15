@@ -771,7 +771,8 @@ Json::Value compute(const Json::Value& r) {
     const std::string op = r["operation"].asString();
     if (op == "zeta_fibres" || op == "zeta_fibre") return atlas::monodromy::fibre_operation(r);
     if (op == "zeta_pencil") return atlas::monodromy::pencil_operation(r);
-    if (op == "zeta_summands" || op == "zeta_sum" || op == "zeta_principal_part")
+    if (op == "zeta_summands" || op == "zeta_sum" || op == "zeta_principal_part" ||
+        op == "zeta_power_base" || op == "zeta_power_fibre")
         return atlas::monodromy::zeta_operation(r);
     if (op == "acampo") return acampo(r["rows"]);
     if (op == "acampo_strata") return acampo_strata(r);

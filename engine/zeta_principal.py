@@ -18,7 +18,7 @@ def principal_part_record(request):
     """Read the certified strata and send their exact expansion to the native kernel."""
     from .resolution_scope import resolution_scope
     from .resolution_zetas import replay_zetas
-    from . import fibre_zetas, pencil_zetas, separated_zetas
+    from . import fibre_zetas, pencil_zetas, power_zetas, separated_zetas
     if not isinstance(request, dict):
         raise InputError("A principal part needs a saved resolution and a rational centre.")
     at = _centre(request.get("at"))
@@ -31,7 +31,10 @@ def principal_part_record(request):
         raise InputError("A principal part requires a certified complex hypersurface germ.")
     # Do not let stale monodromy fields trigger a second, unrelated witness
     # search. The Laurent coefficients only depend on the verified integral.
-    methods = {m.ENGINE: m for m in (separated_zetas, fibre_zetas, pencil_zetas)}
+    methods = {m.ENGINE: m for m in (separated_zetas, fibre_zetas, pencil_zetas, power_zetas)}
+    if "power_certificate" in record and record.get("engine") != power_zetas.ENGINE:
+        from .strata import InvalidZetaCertificate
+        raise InvalidZetaCertificate("Ambiguous power fibre certificate.")
     if record.get("engine") in methods:
         if "pencil_certificate" in record and record["engine"] != pencil_zetas.ENGINE:
             raise InputError("Ambiguous zeta certificate.")
@@ -47,7 +50,7 @@ def principal_part_record(request):
         data, strata = top["numerical_data"], top["strata"]
         auxiliary = "contact_certificate" in record or any(row.get("auxiliary") for row in data)
         if auxiliary and twist != 1:
-            raise InputError("A divisibility twist needs embedded strata, a separated sum or a binomial fibre.")
+            raise InputError("A divisibility twist needs embedded strata or a certified order lattice.")
         applied = twist
     result = _request("zeta_principal_part", data=numerical_rows(data), strata=stratum_rows(strata),
                       at=at, twist=integer_text(applied))
