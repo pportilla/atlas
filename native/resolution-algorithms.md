@@ -734,6 +734,74 @@ rows, processed pairs and pending queue. Only a completed basis can
 supply an exact positive reduced order. The full polynomial and shift
 calculations always finish the graph basis.
 
+### Isolated critical points
+
+The [Brieskorn lattice kernel](bernstein_lattice.cpp) uses the marked
+point from the query. In local coordinates there, write $f_i=\partial_i f$,
+$J=(f_1,\ldots,f_n)$, $\mathfrak m=(x_1,\ldots,x_n)$ and $u=\partial_t^{-1}$.
+For an isolated critical point the completed Brieskorn lattice $L$ is free
+over $\mathbf C[[u]]$. It has the vector space presentation
+
+$$
+ L = \mathbf C[[x,u]] \bigg/ \sum_i (f_i-u\partial_i)\mathbf C[[x,u]] .
+$$
+
+In particular a monomial basis of the local Jacobian algebra lifts to a
+basis of $L$. This is the formal presentation in [Schulze, A normal form
+algorithm for the Brieskorn lattice](https://arxiv.org/abs/math/0108144).
+Atlas uses the following finite computation over $\mathbf Q$.
+
+1. Form a local standard basis modulo $\mathfrak m^{c+1}$ at successive
+   caps $c=8,16,32,64$. In increasing total degree with lexicographic
+   ties, every leading reduction increases the key, so all reductions
+   terminate. The critical pairs give a basis in the finite jet algebra.
+   Pairs of degree greater than $c$ vanish there. Equivalently, one can
+   include the degree $c+1$ monomials as additional generators. All
+   pairs involving one of those monomials reduce to zero.
+2. Require that every degree $c$ monomial reduces. Then
+   $\mathfrak m^c\subset J+\mathfrak m^{c+1}$, so Nakayama gives
+   $\mathfrak m^c\subset J$ locally. The standard monomials found in
+   this jet form the full Jacobian basis. If the largest standard degree
+   is $D-1$, the same argument gives $\mathfrak m^D\subset J$.
+   Keep the gradient multipliers of each reducer. After the finite
+   calculation restore the actual polynomial $g=\sum_i h_i f_i$ to the
+   required precision. Its local leading term is unchanged.
+3. For each basis monomial $m_j$ reduce $f m_j$ to a column of $A(u)$.
+   Removing a multiple $x^a g$ adds $u\sum_i\partial_i(x^a h_i)$ at
+   the next power of $u$. To retain powers through $u^r$ one can
+   discard all terms of degree at least $D+r(D+1)$ in the current
+   layer. Indeed the ideal of that order lies in
+   $\mathfrak m^{r(D+1)}J$. Each derivative of the multipliers loses
+   at most one degree. Induction on $r$ proves the bound, including
+   the Jacobian quotient at $r=0$. These bounds apply before any
+   conversion of a wide exponent to a finite index.
+4. The operator $T=-\partial_t t$ acts by
+   $-u^{-1}A(u)-u\,d/du$. Write $P$ for projection onto strictly
+   negative Laurent powers. Start with $W=P(TL)$, which only needs
+   the images of constant basis vectors. Replace $W$ by
+   $W+P(TW)$ until its dimension stabilizes, using
+   [exact echelon forms](device_rational.hpp). Each step computes
+   precisely the negative part of the next saturation step since $L$
+   already contains the nonnegative part. At stabilization the full
+   saturation is $L+W$. For depth $d$ of the negative powers the
+   action through the constant term needs only $A$ through $u^{d+1}$.
+5. The quotient $(L+W)/u(L+W)$ has representatives in the constants
+   plus $W$, modulo the shifted rows $uW$. Shifting preserves the
+   reduced echelon form. Remove its pivot columns from those of
+   the constants and $W$, then reduce the images under $T$ in these
+   representatives. Malgrange's theorem identifies the minimal polynomial
+   of this endomorphism with $b_f(s)/(s+1)$, including repeated factors.
+   See [Saito, Remark 1.1g](https://arxiv.org/pdf/2210.01028#page=10).
+   The integer minimal polynomial of $dT$ for a common denominator $d$
+   gives the monic polynomial for $T$ by substituting $ds$ and dividing
+   by the leading coefficient. Restore one factor $s+1$.
+
+The implementation tries up to 256 standard monomials and eight positive
+powers of $u$. It also bounds the work of polynomial reduction and the
+sizes of the linear algebra inputs. If the staircase stays open or a
+limit is reached, the general Weyl calculation takes over. A requested
+subset of roots uses the same saturated residue when available.
+
 ### Powers and quadratic coordinates
 
 For each block of factors take the gcd $m$ of their multiplicities. This leaves an equation $g^m$ up to an invertible factor. If $g$ contains a pair of variables only through $H(x)(a u^2+b v^2)$ with $a,b$ nonzero and both variables zero at the point, Atlas writes this term as $aH(x)uv$. Over $\mathbb C$ the two linear factors of the binary quadratic give invertible coordinates. Their product is rational after normalization, so the subsequent calculation stays over $\mathbb Q$. Comparing the two coefficient polynomials up to scalar also verifies that $H$ is independent of both variables. Disjoint pairs can be changed simultaneously, including when a term contains several of the quadratic blocks.

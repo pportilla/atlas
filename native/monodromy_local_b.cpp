@@ -1,6 +1,7 @@
 // Local Bernstein–Sato polynomials and nearby monodromy witnesses.
 #include "monodromy_local_b.hpp"
 #include "bernstein_factors.hpp"
+#include "bernstein_lattice.hpp"
 #include "monodromy_weyl.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
@@ -182,8 +183,15 @@ struct LocalProduct {
             return *cache;
         }
 
+        void prepare() {
+            if (germ.power == 1 && !ann && !cache)
+                cache = bernstein::isolated_roots(germ.f,germ.point);
+        }
+
         Z order(const Q& root, bool presence_only) {
             if (axes) return monomial_multiplicity(*axes, root);
+            if (presence_only && root == -1) return 1;
+            prepare();
             // The one-step orders bound the power order from below
             // by their maximum and from above by their sum. Only an
             // overlap needs the shift calculation.
@@ -247,6 +255,11 @@ struct LocalProduct {
                 for (const auto& [root, power] : part.power_roots()) result[root] += power;
                 continue;
             }
+            part.prepare();
+            if (part.cache) {
+                for (const auto& [root, power] : *part.cache) result[root] += power;
+                continue;
+            }
             const auto& f = part.germ.f;
             const auto& point = part.germ.point;
             const auto degree0 = local::total_degree(f.begin()->first);
@@ -299,13 +312,14 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
         }
     } else {
         LocalProduct product(f, point);
-        out["method"] = product.method;
         if (complete) {
             orders = product.roots();
             for (const auto& [root, power] : orders) degree += power;
         } else {
             for (auto& [root, power] : orders) power = product.order(root);
         }
+        const bool lattice = std::string(product.method) == "weyl" && product.parts[0].cache.has_value();
+        out["method"] = lattice ? "brieskorn" : product.method;
     }
     if (complete) out["degree"] = degree.get_str();
     out["roots"] = Json::arrayValue;

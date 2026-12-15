@@ -182,6 +182,48 @@ class BernsteinSatoTests(unittest.TestCase):
                     self.assertEqual(session.variables["Q"].multiplicities, {q: answer.get(q, 0) for q in candidates})
                     self.assertEqual(sum(answer.values()), session.variables["B"].degree)
 
+    def test_saturated_lattice_at_a_translated_point(self):
+        # The perturbation moves 31/20 to 11/20 in the reduced polynomial.
+        lines = self.both("""
+            x,y = coordinates("x","y")
+            f = (2*x-3)^5 + (y+2)^4 + (2*x-3)^3*(y+2)^2
+            B = bernstein_sato(f, point=["3/2",-2])
+            Q = bernstein_sato(f, point=["3/2",-2], roots=["-31/20","-11/20",-1])
+            print(B.method, B.degree, Q.method)
+            print_json(orders=B.multiplicities, selected=Q.multiplicities)
+        """)
+        self.assertEqual(lines[0], "brieskorn 13 brieskorn")
+        exponents = (9, 11, 13, 14, 17, 18, 19, 20, 21, 22, 23, 26, 27)
+        self.assertEqual(json.loads(lines[1]), {
+            "orders": {str(Fraction(-i, 20)): 1 for i in exponents},
+            "selected": {"-31/20": 0, "-11/20": 1, "-1": 1}})
+
+    def test_higher_saturation_and_nonisolated_fallback(self):
+        # Compare with the independent Weyl elimination result. The
+        # second gradient has all three pure powers but no finite staircase.
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t")
+            B = bernstein_sato(x^5+y^5+z^5+t^5+x*y*z*t)
+            print(B.method, B.expression)
+            a,b,c = coordinates("a","b","c")
+            C = bernstein_sato(a^3+2*b^3+4*c^3-6*a*b*c)
+            print(C.method, C.expression)
+        """)
+        self.assertEqual(lines, [
+            "brieskorn (s+12/5)*(s+11/5)*(s+2)*(s+9/5)^2*(s+8/5)^2*(s+7/5)^2*(s+6/5)^2*(s+1)^4",
+            "weyl (s+1)^3"])
+
+    def test_finite_jet_checks_wide_exponents_before_conversion(self):
+        exponent = 2**80 + 1
+        lines = self.both(f"""
+            x,y,z,t = coordinates("x","y","z","t")
+            f = (2^160+7)*x^2 + y^3 + z^4 + t^2 + (2^172+105)*x^{exponent}
+            B = bernstein_sato(f)
+            print(B.method, B.expression)
+        """)
+        self.assertEqual(lines, [
+            "brieskorn (s+29/12)*(s+13/6)*(s+25/12)*(s+23/12)*(s+11/6)*(s+19/12)*(s+1)"])
+
     def test_sums_of_two_powers(self):
         # Distinct weighted degrees give the reduced polynomial for a
         # weighted homogeneous isolated singularity. Restore s+1 separately.
