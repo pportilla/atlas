@@ -27,6 +27,7 @@ using namespace sparse_json;
 
 struct Declined {};
 constexpr int max_mu = 128;
+constexpr int max_local_mu = 512;
 constexpr int max_layers = 10;
 
 struct Budget {
@@ -199,21 +200,25 @@ bool divides(const Key& a, const Key& b) {
         if (a[j] > b[j]) return false;
     return true;
 }
-void multiple(Poly& p, const Poly& r, const R& c, const Key& shift, Budget& cost) {
+void multiple(Poly& p, const Poly& r, const R& c, const Key& shift, Budget& cost, int cap = 0) {
     cost.spend(r.size());
-    for (const auto& [k, v] : r)
+    for (const auto& [k, v] : r) {
+        if (cap && k[0] + shift[0] > cap) break;
         add(p, sum(k, shift), v * c);
+    }
 }
 
 struct Relation {
     Poly g;
     std::vector<Poly> h;
-    explicit Relation(size_t n) : h(n) {}
-    const Key& head() const { return g.rbegin()->first; }
+    int cap;
+    Relation(size_t n, int limit) : h(n), cap(limit) {}
+    const Key& head() const { return cap ? g.begin()->first : g.rbegin()->first; }
+    const R& leading() const { return cap ? g.begin()->second : g.rbegin()->second; }
     void include(const Relation& row, const Key& shift, const R& c, Budget& cost) {
-        multiple(g, row.g, c, shift, cost);
+        multiple(g, row.g, c, shift, cost, cap);
         for (size_t i = 0; i < h.size(); ++i)
-            multiple(h[i], row.h[i], c, shift, cost);
+            multiple(h[i], row.h[i], c, shift, cost, cap);
     }
 };
 
@@ -225,7 +230,7 @@ struct Slice {
     std::vector<Relation> rows;
     std::map<Key, int> basis;
     std::vector<Key> monomials;
-    int mu = 0;
+    int mu = 0, cutoff = 0, loss = 0;
     Slice(Budget& budget, Key w, const Terms& input, size_t axis)
         : cost(budget), weights(std::move(w)), n(weights.size() - 1) {
         for (const auto& [m, c] : input) {
@@ -255,18 +260,25 @@ struct Slice {
             }
         return a;
     }
-    void build() {
+    // A positive cap reverses the order in transverse degree.
+    // All leading coefficients must be units at the marked parameter.
+    bool build(int cap = 0) {
+        rows.clear();
+        basis.clear();
+        monomials.clear();
+        mu = loss = cutoff = 0;
         const Key unit(n + 1);
+        std::vector<Poly> gradient(n);
         std::set<std::tuple<Key, size_t, size_t>> pairs;
         auto insert = [&](Relation r) {
             while (!r.g.empty()) {
                 auto p = divisor(r.head());
                 if (!p) break;
-                const R c = -r.g.rbegin()->second;
+                const R c = -r.leading();
                 r.include(*p, difference(r.head(), p->head()), c, cost);
             }
             if (r.g.empty()) return;
-            const auto& lc = r.g.rbegin()->second;
+            const auto& lc = r.leading();
             if (lc.order()) throw Declined{};
             R inverse = R(1) / lc;
             scale(r.g, inverse);
@@ -275,20 +287,22 @@ struct Slice {
             if (rows.size() >= 64) throw Declined{};
             for (size_t j = 0; j < rows.size(); ++j) {
                 auto l = common(r.head(), rows[j].head());
-                if (l[0] < r.head()[0] + rows[j].head()[0]) pairs.emplace(std::move(l), j, rows.size());
+                if ((!cap || l[0] <= cap) && l[0] < r.head()[0] + rows[j].head()[0])
+                    pairs.emplace(std::move(l), j, rows.size());
             }
             rows.push_back(std::move(r));
         };
         for (size_t i = 1; i <= n; ++i) {
-            Relation r(n);
+            Relation r(n, cap);
             for (const auto& [e, c] : f)
                 if (e[i]) {
                     Key k = e;
                     k[0] -= weights[i];
                     --k[i];
-                    r.g.emplace(std::move(k), c * e[i]);
+                    gradient[i - 1].emplace(std::move(k), c * e[i]);
                 }
-            if (r.g.empty()) throw Declined{};
+            if (gradient[i - 1].empty()) throw Declined{};
+            multiple(r.g, gradient[i - 1], 1, unit, cost, cap);
             r.h[i - 1].emplace(unit, 1);
             insert(std::move(r));
         }
@@ -300,7 +314,7 @@ struct Slice {
                            common(t.head(), rows[j].head()) != l;
                 }))
                 continue;
-            Relation r(n);
+            Relation r(n, cap);
             r.include(rows[i], difference(l, rows[i].head()), 1, cost);
             r.include(rows[j], difference(l, rows[j].head()), -1, cost);
             insert(std::move(r));
@@ -310,7 +324,8 @@ struct Slice {
             Key k = *todo.begin();
             todo.erase(todo.begin());
             if (divisor(k)) continue;
-            if (mu >= max_mu) throw Declined{};
+            if (cap && k[0] >= cap) return false;
+            if (mu >= (cap ? max_local_mu : max_mu)) throw Declined{};
             basis.emplace(k, mu++);
             monomials.push_back(k);
             for (size_t j = 1; j <= n; ++j) {
@@ -322,6 +337,26 @@ struct Slice {
             }
         }
         if (!mu) throw Declined{};
+        if (!cap) return true;
+        cutoff = monomials.back()[0] + 1;
+        // The staircase determines the local algebra. Restore the
+        // exact tails of all relations from the original gradients
+        // before any division involving powers of u.
+        for (auto& row : rows) {
+            const auto leading = row.head();
+            row.g.clear();
+            for (size_t i = 0; i < n; ++i) {
+                const auto& h = row.h[i];
+                if (h.empty()) continue;
+                loss = std::max(loss, leading[0] + weights[i + 1] - h.begin()->first[0]);
+                for (const auto& [k, c] : h)
+                    multiple(row.g, gradient[i], c, k, cost);
+            }
+            if (row.g.empty() || row.head() != leading || !fmpz_poly_q_is_one(row.leading().v))
+                throw std::logic_error("Invalid lift of a relative gradient relation.");
+        }
+        if (*std::max_element(weights.begin(), weights.end()) == 1) loss = std::min(loss, cutoff + 1);
+        return true;
     }
 };
 
@@ -332,11 +367,13 @@ struct Connection {
     int mu;
     std::map<std::pair<Key, int>, Vec> table;
     std::vector<std::vector<Vec>> actions[2];
+    Vec zero;
 
     explicit Connection(Slice& slice) : y(slice), mu(y.mu) {}
     const Vec& coefficient(const Key& k, int p, int depth = 0) {
+        if (y.cutoff && k[0] >= y.cutoff + p * y.loss) return zero;
         y.cost.spend();
-        if (depth > 320 || k[0] > 512 || table.size() > 250000) throw Declined{};
+        if (depth > 800 || k[0] > 640 || table.size() > 250000) throw Declined{};
         auto [it, fresh] = table.try_emplace({k, p});
         Vec& v = it->second;
         if (!fresh) return v;
@@ -353,8 +390,8 @@ struct Connection {
             y.cost.spend(w.size());
             combine(v, w, c);
         };
-        for (auto t = row->g.begin(); std::next(t) != row->g.end(); ++t)
-            use(sum(t->first, shift), p, -t->second);
+        for (const auto& [m, c] : row->g)
+            if (m != row->head()) use(sum(m, shift), p, -c);
         if (p > 0)
             for (size_t i = 1; i <= y.n; ++i)
                 for (const auto& [e, c] : row->h[i - 1])
@@ -1165,11 +1202,43 @@ struct Orbit {
         throw std::logic_error("No scalar polynomial on the generic fibre.");
     }
 
+    // A bounded lattice gives a finite R-module carrying a connection
+    // in the parameter. Its torsion must vanish. T is horizontal, so
+    // the matrix on a single fibre has the full minimal polynomial.
+    RootOrders bounded() {
+        const auto g = ids();
+        std::map<int, int> index;
+        for (int i = 0; i < static_cast<int>(g.size()); ++i)
+            index[g[i]] = i;
+        auto at_zero = [&](const Vec& v) {
+            RatVec z;
+            for (const auto& [j, c] : v)
+                enter(z, index.at(j), c.at_zero());
+            return z;
+        };
+        RatSpace rows;
+        for (const auto& [i, r] : relations.rows)
+            rows.push_back(at_zero(r.v));
+        Eliminate quotient(rows, g.size());
+        const int n = quotient.basis.size();
+        if (n != mu) throw std::logic_error("Relative residue rank mismatch.");
+        RatSpace columns(n);
+        for (const auto& [j, k] : quotient.basis) {
+            const auto& s = transform(g[j]);
+            if (!s.higher.empty()) throw std::logic_error("Unbounded image of a finite relative basis.");
+            quotient.reduce(columns[k], at_zero(s.here));
+        }
+        auto orders = residue_orders(columns);
+        if (!orders) throw Declined{};
+        return *orders;
+    }
+
     // Compute a faithful pair of tests on the generic fibre and
     // on a finite quotient. The latter is G modulo H(U_tor) and
     // t^width G, where U consists of elements not raised past G
     // by H. The quotient sees extensions as well as point torsion.
     RootOrders finite() {
+        if (lat.here.same_pivots(lat.next)) return bounded();
         const auto g = ids();
         auto f = fibre(relations, g);
         Piece a(relations, f, cut);
@@ -1327,13 +1396,21 @@ void check_centre(Connection& c) {
     if (rational::rank(mat.data) != rank) throw Declined{};
 }
 
-RootOrders solve(const Terms& f, size_t axis, Key weights, bool point, Budget& cost) {
+RootOrders solve(const Terms& f, size_t axis, Key weights, bool point, Budget& cost, bool formal) {
     Slice y(cost, std::move(weights), f, axis);
-    y.build();
+    if (formal) {
+        int cap = 16;
+        while (!y.build(cap)) {
+            cap *= 2;
+            if (cap > 64) throw Declined{};
+        }
+    } else
+        y.build();
     Connection c(y);
-    check_centre(c);
+    if (!formal) check_centre(c);
     Lattice l(c, point);
     l.close();
+    if (point && l.here.same_pivots(l.next)) return {};
     Terms p;
     if (point)
         p = l.point_polynomial();
@@ -1472,12 +1549,20 @@ std::optional<RootOrders> relative_roots(const sparse_json::Terms& input, const 
         // comparable lengths try the ordinary graded order first.
         if (*std::max_element(w.begin(), w.end()) <= 2) std::swap(one, w);
         Budget cost{10000000};
-        try {
-            return solve(f, *axis, w, point_quotient, cost);
-        } catch (const Declined&) {
-            if (w == one || !cost.left) return {};
-            return solve(f, *axis, one, point_quotient, cost);
+        for (bool formal : {true, false}) {
+            try {
+                return solve(f, *axis, w, point_quotient, cost, formal);
+            } catch (const Declined&) {
+                if (!cost.left) return {};
+                if (w == one) continue;
+            }
+            try {
+                return solve(f, *axis, one, point_quotient, cost, formal);
+            } catch (const Declined&) {
+                if (!cost.left) return {};
+            }
         }
+        return {};
     } catch (const Declined&) {
         return {};
     }

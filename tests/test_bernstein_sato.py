@@ -393,6 +393,33 @@ class BernsteinSatoTests(unittest.TestCase):
         self.assertEqual(lines, ["relative 12 (s+3/4)",
             "(s+9/5)*(s+8/5)*(s+3/2)*(s+7/5)*(s+5/4)*(s+6/5)*(s+1)^3*(s+4/5)*(s+3/4)*(s+3/5)"])
 
+    def test_completed_projection_separates_sections(self):
+        lines = self.both("""
+            x,y,t = coordinates("x","y","t")
+            f = x^2*(x-1)^3+y^3+(1+t)*y^4
+            B = bernstein_sato(f)
+            C = bernstein_sato(f, point=[1,0,0])
+            Q = bernstein_point_quotient(f)
+            print(B.method, B.expression)
+            print(C.method, C.expression)
+            print(Q.method, Q.expression)
+        """)
+        # Local unit changes give x^2+y^3 and x^3+y^3, each with a free parameter.
+        self.assertEqual(lines, [
+            "relative (s+7/6)*(s+1)*(s+5/6)", "relative (s+4/3)*(s+1)^2*(s+2/3)", "relative 1"])
+
+    def test_bounded_relative_residue_of_large_rank(self):
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t")
+            f = (1+t)*x^7+y^7+z^7
+            A = bernstein_sato(f)
+            a,b,c = coordinates("a","b","c")
+            B = bernstein_sato(a^7+b^7+c^7)
+            print(A.method, B.method, A.expression == B.expression)
+            print(bernstein_point_quotient(f).expression)
+        """)
+        self.assertEqual(lines, ["relative brieskorn True", "1"])
+
     def test_relative_projection_with_another_point_on_the_same_fibre(self):
         lines = self.both("""
             x,y,z = coordinates("x","y","z")

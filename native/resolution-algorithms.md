@@ -1052,6 +1052,30 @@ dimension bound. Thus $A/J$, for $J=(f,f_t,f_y)$, is finite over $R$
 with a unique maximal ideal. Localizing further at the marked point
 preserves every module on which $J$ acts locally nilpotently.
 
+There is also a local version of the transverse algebra. Complete the
+local ring in the $y$ variables, giving $R[[y]]$. This is faithfully
+flat over the spatial local ring at the marked point. Formation of
+the cyclic graph module, its defining submodules and its scalar
+relations commutes with this extension, by writing all operators
+with derivatives on the right. Every spatial derivative extends
+to this completion.
+
+Use the local staircase calculation above with coefficients in $R$.
+A leading coefficient has to be a unit of $R$ at every insertion.
+When the entire border closes below the precision bound, division
+in increasing transverse degree proves that the staircase is free
+over $R$ and all sufficiently high transverse degrees lie in the
+Jacobian ideal. Indeed the monic reductions and pair checks in the
+truncated ring give the basis there. Above the border, division
+increases the monomial order, with only finitely many monomials
+in every bounded range. Iteration in the completion reduces every
+higher term to zero. Relations are lifted from their tracked
+expressions in the full gradient before using divergence terms.
+The coefficient of $u^j$ uses the same degree loss bound as in
+the isolated algorithm. Support on the coordinate section is
+automatic in this calculation. A distant critical point over
+the same parameter does not enter the calculation.
+
 #### Passing to a relative module
 
 Use $B=A[[u]][u^{-1}]$, with graph generator $1$ and operators
@@ -1157,6 +1181,18 @@ the point quotient.
 
 #### A finite test for the full polynomial
 
+If $G'=G$, then $V=G/uG$ is already finite over $R$ and carries
+the parameter connection $P$. It is torsion free. Otherwise its
+finite dimensional torsion would be stable under both $P,t$, which
+contradicts the trace of $[P,t]=1$. The rank is $\mu$, by passing
+to the field of fractions and using the finite lattice between $E$
+and $u^{-k}E$. On completion at $t=0$ a horizontal basis is obtained
+recursively by solving the ordinary differential equation for $P$.
+Since $T$ commutes with $P$, its minimal polynomial is already
+determined by the matrix at $t=0$ on this saturated module.
+The point quotient vanishes, as a finite module with connection
+cannot have a nonzero quotient supported on the parameter origin.
+
 Write $W$ for the $t$-power torsion of $V$ and $W_0=W\cap V_0$.
 This is a finite dimensional space over $\mathbf Q$. Take $p$ with
 $t^{p-1}W_0=0$. Atlas splits $V_0$ over $R$ into $W_0$ and a free
@@ -1219,8 +1255,9 @@ Both routes restore the ordinary factor $s+1$ for the full polynomial.
 The current search tries an axis contained in the critical locus
 when there is exactly one such coordinate axis. A second such axis
 would prevent a finite projection to the first. It accepts up to
-eight variables, degree 64, 128 input terms and a transverse rank of
-128. A failed support or leading-map check or an exhausted work
+eight variables, degree 64 and 128 input terms. The local calculation
+allows transverse rank 512 and the global calculation allows 128.
+A failed support or leading-map check or an exhausted work
 budget leaves operator elimination available.
 
 ### Powers and quadratic coordinates

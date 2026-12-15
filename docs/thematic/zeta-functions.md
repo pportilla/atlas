@@ -279,7 +279,7 @@ print(Q.multiplicities["-1/3"])            # 0
 
 For an isolated critical point Atlas can use the Brieskorn lattice. It certifies a finite local Jacobian algebra, computes the action on the saturated lattice and reads the root orders from a minimal polynomial. This method also works when the polynomial has other critical points away from the marked point. [Finite computation and bounds](../../native/resolution-algorithms.md#isolated-critical-points)
 
-For a critical curve Atlas can keep one coordinate as a parameter. It checks that the transverse derivatives give a finite algebra, that the zero fibre over the marked parameter has no other critical point, and that finitely many relations determine every higher derivative. The same method applies to `bernstein_point_quotient`. [Relative calculation and bounds](../../native/resolution-algorithms.md#a-finite-projection-to-a-line)
+For a critical curve Atlas can keep one coordinate as a parameter. It checks that the transverse derivatives give a finite algebra and that finitely many relations determine every higher derivative. A local calculation can separate the marked point from other critical points on the same fibre. When using the entire transverse algebra, Atlas checks that the marked point is the only critical point of the zero fibre over that parameter. The same methods apply to `bernstein_point_quotient`. [Relative calculation and bounds](../../native/resolution-algorithms.md#a-finite-projection-to-a-line)
 
 ```atlas
 t,y1,y2 = coordinates("t","y1","y2",coeffs=QQ)
