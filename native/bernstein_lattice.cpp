@@ -346,49 +346,101 @@ class Coefficients {
     Vector empty;
     std::vector<int> computed;
 
-    // C_r(k) = [u^r] NF(x^k). Tails in the same layer have strictly
-    // later local keys. Derivatives only request a lower layer.
-    // These are shared subproblems for every column and precision.
-    const Vector& coefficient(const Key& k, int r, unsigned depth) {
-        const unsigned limit = st.cutoff+r*loss;
-        if (k[0] >= limit) return empty;
-        cost.spend(1);
-        auto& layer = table[r];
-        auto found = layer.find(k);
-        if (found != layer.end()) return found->second;
-        if (depth > 640 || layer.size() > 580000) throw Declined{};
-        Vector result;
-        auto b = st.basis.find(k);
-        if (b != st.basis.end()) {
-            if (!r) result.emplace(b->second,1);
-        } else {
+    // Keep reduction continuations on an explicit stack. Even a
+    // moderate jet may have thousands of successive same-layer
+    // rewrites. The leading order increases strictly in such a
+    // rewrite and a derivative always moves to a smaller layer.
+    struct Frame {
+        const Relation& row;
+        Key shift;
+        int layer;
+        unsigned limit;
+        Vector* result;
+        Q weight;
+        Poly::const_iterator pos;
+        size_t derivative = 0;
+
+        Frame(const Relation& row, Key shift, int r, unsigned limit, Vector* result, Q weight)
+            : row(row), shift(std::move(shift)), layer(r), limit(limit),
+              result(result), weight(std::move(weight)), pos(std::next(row.g.begin())) {}
+
+        bool next(Key& k, int& r, Q& c, unsigned loss) {
+            if (!derivative) {
+                if (pos != row.g.end() && pos->first[0] + shift[0] < limit) {
+                    k = sum(pos->first,shift);
+                    c = -pos->second;
+                    r = layer;
+                    ++pos;
+                    return true;
+                }
+                if (!layer) return false;
+                derivative = 1;
+                pos = row.h.front().begin();
+            }
+            for (; derivative <= row.h.size();) {
+                const auto& h = row.h[derivative-1];
+                while (pos != h.end()) {
+                    auto& [e,a] = *pos++;
+                    if (e[0] + shift[0] >= limit-loss+1) break;
+                    const unsigned power = e[derivative]+shift[derivative];
+                    if (!power) continue;
+                    k = sum(e,shift);
+                    --k[0];
+                    --k[derivative];
+                    c = a*power;
+                    r = layer-1;
+                    return true;
+                }
+                if (++derivative <= row.h.size()) pos = row.h[derivative-1].begin();
+            }
+            return false;
+        }
+    };
+    std::vector<Frame> stack;
+
+    // C_r(k) = [u^r] NF(x^k). Entries are shared across columns.
+    // A cached result being constructed can never be requested as
+    // a child because the preceding order is acyclic.
+    const Vector& coefficient(const Key& input, int layer) {
+        auto visit = [&](const Key& k, int r, const Q& weight) -> const Vector* {
+            const unsigned limit = st.cutoff+r*loss;
+            if (k[0] >= limit) return &empty;
+            cost.spend(1);
+            auto& cache = table[r];
+            auto [entry,fresh] = cache.try_emplace(k);
+            Vector& result = entry->second;
+            if (!fresh) return &result;
+            if (cache.size() > 580000) throw Declined{};
+            auto b = st.basis.find(k);
+            if (b != st.basis.end()) {
+                if (!r) result.emplace(b->second,1);
+                return &result;
+            }
             const auto* row = st.divisor(k);
             if (!row) throw std::logic_error("Missing gradient reduction.");
-            auto shift = difference(k,row->head());
-            auto accumulate = [&](const Vector& v, const Q& c) {
-                if (v.empty()) return;
-                cost.charge(c,v.size());
-                for (const auto& [j,a] : v) add(result,j,c*a);
-            };
-            for (auto it = std::next(row->g.begin()); it != row->g.end(); ++it) {
-                const auto& [e,c] = *it;
-                if (e[0] + shift[0] >= limit) break;
-                accumulate(coefficient(sum(e,shift),r,depth+1),-c);
+            stack.emplace_back(*row,difference(k,row->head()),r,limit,&result,weight);
+            return nullptr;
+        };
+        auto accumulate = [&](const Vector& v, const Q& c) {
+            if (v.empty()) return;
+            cost.charge(c,v.size());
+            for (const auto& [j,a] : v) add(*stack.back().result,j,c*a);
+        };
+        if (const auto* v = visit(input,layer,1)) return *v;
+        Key k;
+        Q c;
+        int r;
+        for (;;) {
+            if (stack.back().next(k,r,c,loss)) {
+                if (const auto* v = visit(k,r,c)) accumulate(*v,c);
+            } else {
+                const auto* v = stack.back().result;
+                c = std::move(stack.back().weight);
+                stack.pop_back();
+                if (stack.empty()) return *v;
+                accumulate(*v,c);
             }
-            // x^shift g = u sum_i partial_i(x^shift h_i) in the
-            // Brieskorn quotient. Differentiate the shift as well.
-            if (r) for (size_t i = 0; i < row->h.size(); ++i)
-                for (const auto& [e,c] : row->h[i]) {
-                    if (e[0] + shift[0] >= limit-loss+1) break;
-                    const unsigned power = e[i+1]+shift[i+1];
-                    if (!power) continue;
-                    auto m = sum(e,shift);
-                    --m[0];
-                    --m[i+1];
-                    accumulate(coefficient(m,r-1,depth+1),c*power);
-                }
         }
-        return layer.emplace(k,std::move(result)).first->second;
     }
 public:
     Coefficients(const Staircase& st, const Poly& f, Budget& cost)
@@ -426,7 +478,7 @@ public:
                 Q a = c;
                 a *= static_cast<int>(degree)-k[0];
                 a /= degree;
-                const auto& v = coefficient(sum(k,m),r,0);
+                const auto& v = coefficient(sum(k,m),r);
                 cost.charge(a,v.size());
                 for (const auto& [i,b] : v) add(A[j],offset+i,a*b);
             }

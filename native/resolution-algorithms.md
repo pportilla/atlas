@@ -837,6 +837,12 @@ to $D+1$ in the precision bound. The kernel takes the smaller of the two.
 Above this bound all equal-layer rewrites stay above the bound and all
 derivative terms vanish by induction. Local division converges in the
 maximal ideal topology since each degree contains only finitely many keys.
+The evaluation stack stores one pending reduction per dependency with
+its tail position and incoming weight. It resumes the parent after
+the child's coefficient has been cached, so a long chain of ordered
+keys needs no recursive calls. Strict increase within a layer and
+strict decrease of the layer at derivative steps prevent a pending
+coefficient from being reused before it is complete.
 
 For $d=\operatorname{ord}(f)$ the Euler relation gives a further reduction
 

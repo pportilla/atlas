@@ -349,6 +349,20 @@ class BernsteinSatoTests(unittest.TestCase):
             self.assertNotEqual(script.returncode, 0)
             self.assertIn(message, script.stderr)
 
+    def test_long_chain_of_brieskorn_reductions(self):
+        # A dense high jet forces a long dependency chain in a single
+        # homogeneous layer. Check against direct operator elimination.
+        lines = self.both("""
+            x,y = coordinates("x","y")
+            f = x^2*y^2*(x+y^2)+(x+3*y)^19
+            A = bernstein_point_quotient(f)
+            B = bernstein_point_quotient(y^2*x^2*(y+x^2)+(y+3*x)^19)
+            print(A.method, B.method, A.expression == B.expression)
+            print_json(orders=A.multiplicities)
+        """)
+        self.assertEqual(lines[0], "brieskorn brieskorn True")
+        self.assertEqual(json.loads(lines[1])["orders"], {"-9/19": 1, "-17/38": 1, "-3/8": 1})
+
     def test_point_quotient_at_a_cusp(self):
         lines = self.both("""
             x,y = coordinates("x","y", coeffs=QQ)
