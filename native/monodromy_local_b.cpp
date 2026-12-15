@@ -172,6 +172,7 @@ struct LocalProduct {
         std::optional<Powers> axes;
         std::unique_ptr<Annihilator> ann;
         std::optional<Roots> cache;
+        bool relative = false;
 
         const Annihilator& annihilator() {
             if (!ann) ann = std::make_unique<Annihilator>(germ.f, germ.point.size());
@@ -184,8 +185,12 @@ struct LocalProduct {
         }
 
         void prepare() {
-            if (germ.power == 1 && !ann && !cache)
-                cache = bernstein::isolated_roots(germ.f,germ.point);
+            if (germ.power != 1 || ann || cache) return;
+            cache = bernstein::isolated_roots(germ.f,germ.point);
+            if (!cache) {
+                cache = bernstein::relative_roots(germ.f,germ.point);
+                relative = cache.has_value();
+            }
         }
 
         Z order(const Q& root, bool presence_only) {
@@ -304,10 +309,12 @@ Roots point_orders(const Terms& f, const Row& point, std::string& method) {
         if (factor.axes) {
             orders = monomial(*factor.axes,germ.point.size());
         } else {
-            auto isolated = bernstein::isolated_roots(germ.f,germ.point,true);
-            if (isolated) {
-                if (method == "weyl") method = "brieskorn";
-                for (const auto& [root,power] : *isolated) orders[root/germ.power] = power;
+            auto lattice = bernstein::isolated_roots(germ.f,germ.point,true);
+            const bool isolated = lattice.has_value();
+            if (!lattice) lattice = bernstein::relative_roots(germ.f,germ.point,true);
+            if (lattice) {
+                if (method == "weyl") method = isolated ? "brieskorn" : "relative";
+                for (const auto& [root,power] : *lattice) orders[root/germ.power] = power;
             } else {
                 const auto p = factor.annihilator().point_polynomial(germ.point);
                 if (p.rbegin()->first[0] > 0) {
@@ -394,7 +401,7 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
             for (auto& [root, power] : orders) power = product.order(root);
         }
         const bool lattice = std::string(product.method) == "weyl" && product.parts[0].cache.has_value();
-        out["method"] = lattice ? "brieskorn" : product.method;
+        out["method"] = lattice ? (product.parts[0].relative ? "relative" : "brieskorn") : product.method;
     }
     return encode_orders(std::move(out),orders,degree);
 }

@@ -1014,6 +1014,15 @@ std::optional<RootOrders> graded_roots(const Poly& f, const Key& weights, bool p
 
 } // namespace
 
+std::optional<RootOrders> residue_orders(const ResidueColumns& columns) {
+    if (columns.empty() || columns.size() > max_mu) return std::nullopt;
+    try {
+        return polynomial(columns,static_cast<int>(columns.size()));
+    } catch (const Declined&) {
+        return std::nullopt;
+    }
+}
+
 std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point, bool point_quotient) {
     if (point.size() < 2 || point.size() > max_variables || input.size() > 4096) return std::nullopt;
     try {

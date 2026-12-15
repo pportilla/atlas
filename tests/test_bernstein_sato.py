@@ -349,6 +349,60 @@ class BernsteinSatoTests(unittest.TestCase):
             self.assertNotEqual(script.returncode, 0)
             self.assertIn(message, script.stderr)
 
+    def test_relative_bernstein_orders_and_point_quotient(self):
+        # The independent operator elimination gives a triple root at -1.
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = y^3+z^3+x^3*y*z
+            B = bernstein_sato(f)
+            A = bernstein_sato(f, roots=["-1","-7/9","-4/9"])
+            Q = bernstein_point_quotient(f)
+            print(B.method, A.method, Q.method, B.degree, Q.expression)
+            print_json(orders=B.multiplicities, selected=A.multiplicities)
+        """)
+        expected = {str(Fraction(-i, 9)): 1 for i in range(7, 18)}
+        expected["-1"] = 3
+        self.assertEqual(lines[0], "relative relative relative 13 (s+7/9)")
+        self.assertEqual(json.loads(lines[1]), {
+            "orders": expected, "selected": {"-1": 3, "-4/9": 0, "-7/9": 1}})
+
+    def test_relative_nonhomogeneous_translated_germ(self):
+        c = 10**38 + 19
+        lines = self.both(f"""
+            x,y = coordinates("x","y")
+            a = x-2
+            f = {c}*a^2*(a^3+y^4+a*y^3)
+            B = bernstein_sato(f, point=[2,0])
+            Q = bernstein_point_quotient(f, point=[2,0])
+            print(B.method, Q.method, B.degree, B.ambient == x.parent, B.equation == f)
+            print(B.multiplicities["-1/2"], B.multiplicities["-1"], Q.expression)
+            print(bernstein_point_quotient(f^2, point=[2,0]).expression)
+        """)
+        self.assertEqual(lines, [
+            "relative relative 18 True True", "2 2 (s+9/20)*(s+7/20)", "(s+9/40)*(s+7/40)"])
+
+    def test_relative_derivative_words(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = y^4+z^5+x*y^2*z
+            B = bernstein_sato(f)
+            Q = bernstein_point_quotient(f)
+            print(B.method, B.degree, Q.expression)
+            print(B.expression)
+        """)
+        self.assertEqual(lines, ["relative 12 (s+3/4)",
+            "(s+9/5)*(s+8/5)*(s+3/2)*(s+7/5)*(s+5/4)*(s+6/5)*(s+1)^3*(s+4/5)*(s+3/4)*(s+3/5)"])
+
+    def test_relative_projection_with_another_point_on_the_same_fibre(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = (y-1)^2*y^2+z^2+x*y^2*z
+            B = bernstein_sato(f)
+            C = bernstein_sato(f, point=[0,1,0])
+            print(B.expression, C.expression)
+        """)
+        self.assertEqual(lines, ["(s+1)^2 (s+3/2)*(s+1)"])
+
     def test_central_reductions_on_tangent_multiple_branches(self):
         lines = self.both("""
             x,y = coordinates("x","y")

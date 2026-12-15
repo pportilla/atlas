@@ -1032,6 +1032,197 @@ therefore gives the asserted quotient of $V$. In the polynomial
 description of $M_p^0$ its top de Rham cohomology is the cyclic
 module $\mathbf C[s]/(q)$, with the same minimal polynomial.
 
+### A finite projection to a line
+
+The [relative algorithm](bernstein_relative.cpp) can compute both
+Bernstein polynomials above when there is a critical curve. It keeps
+a parameter $t$ along a line and uses a finite algebra in the remaining
+coordinates $y$. Translate the marked point to zero and put
+$R=\mathbf Q[t]_{(t)}$, $A=R[y]$. All computations in $R$ use rational
+functions with denominators nonzero at zero. The procedure can also
+center a monic polynomial in a transverse coordinate to expose a
+diagonal symmetry. This coordinate change fixes zero and is invertible.
+
+A monic Gröbner basis over $R$ for $(f_y)$ must give a finite staircase
+$m_0=1,\ldots,m_{\mu-1}$. These monomials freely generate $A/(f_y)$
+over $R$. On setting $t=0$, the additional equations $f=f_t=0$ must
+leave only the marked point. Atlas checks that the $\mu$-th power of
+each $y_i$ is zero in this further quotient. This suffices by the
+dimension bound. Thus $A/J$, for $J=(f,f_t,f_y)$, is finite over $R$
+with a unique maximal ideal. Localizing further at the marked point
+preserves every module on which $J$ acts locally nilpotently.
+
+#### Passing to a relative module
+
+Use $B=A[[u]][u^{-1}]$, with graph generator $1$ and operators
+$$
+T=-f/u-u\partial_u,\qquad P=\partial_t-f_t/u,\qquad
+Q_i=\partial_{y_i}-f_{y_i}/u.
+$$
+Write $D$ for the spatial operators, with derivatives acting by $P,Q_i$.
+The operators commute with $T$. Inverting $f$ identifies
+$D[T]1$ with $D[s]f^s$, since $T^j 1$ has leading term $(-f)^j u^{-j}$
+and the spatial derivatives of $1$ have the required action.
+Let $L=D[T]1+u A[[u]]$. Commuting $u$ to the right using
+$uT=(T+1)u$ and applying $uT,uP,uQ_i$ to $1$ shows
+$$
+uL=D[T]J1+u A[[u]],\qquad
+L/uL=D[T]1/D[T]J1.
+$$
+Indeed $L$ and $uL$ are stable under $D[T]$, and $D[T]1$ has
+only nonpositive powers of $u$. By the colon calculation above,
+the scalar annihilator on $L/uL$ is the reduced Bernstein polynomial.
+
+Taking top de Rham cohomology in $y$, equivalently quotienting by the
+images of all $Q_i$, is exact and faithful on the modules here supported
+on $V(J)$. Here is an elementary verification. Each element is killed
+by a monic polynomial in each $y_i$ over $R$, since a power of $J$
+kills it. On such a module $Q_i$ is injective. Otherwise applying
+successive derivatives to a monic relation of a horizontal element
+gives a nonzero constant times the element equal to zero. Quotienting
+by $Q_i$ preserves the monic relations in the other variables. Iteration
+gives exactness and vanishing of the lower cohomology. For faithfulness,
+pass to the generic field if that fibre is nonzero. Otherwise take the
+nonzero submodule killed by $t$ and use exactness in the $y$ variables.
+Over an algebraic closure, either calculation splits into simultaneous
+generalized eigenspaces for the $y_i$. Each is a polynomial module in
+the derivatives on its simultaneous eigenvectors, by the Weyl
+commutation relations. Its top quotient recovers those vectors.
+
+This applies to $B/L$, since it is a union of successive extensions
+of shifts of $L/uL$. Consequently the top cohomology of $L$ embeds in
+that of $B$. The operators $uQ_i$ for the lattice $A[[u]]$ reduce at
+$u=0$ to the Koszul complex of the regular sequence $f_y$. Regularity
+follows from the finite free staircase and the height of the ideal.
+The lower Koszul cohomology vanishes, so the top quotient has no
+$u$-torsion. Iterated division gives the unique formal representative
+in $E=R[[u]]^\mu$. More explicitly a relation
+$\sum h_i f_{y_i}$ can be replaced by $u\sum\partial_{y_i}h_i$.
+Existence follows by complete $u$-adic iteration, and uniqueness follows
+by reducing modulo $u$ and using absence of torsion repeatedly.
+
+The image of the top cohomology of $L$ in $E[u^{-1}]$ is
+$N=R[P,T]E$, with the differential operator rule for $P$. Indeed
+moving all $Q_i$ to the left removes them in top degree. The
+relative module for the reduced polynomial is therefore $V=N/uN$.
+The matrices on constant monomials come from the normal forms of
+$-fm_j/u$ and $-f_t m_j/u$. The two derivative terms act on their
+coefficients.
+
+#### Certifying all derivative orders
+
+Depth means pole order in $u$, with $E$ in depth zero. Starting at $E$,
+build $R$-modules $G$ stable under multiplication by $u$, bounded in
+depth by $k$, and contained in $N$. Put $G'=G+P G+T G$. If its part
+of depth at most $k$ enlarges $G$, adjoin that part and repeat.
+Otherwise let $S,S'$ be the leading coefficient modules of $G,G'$
+in depths $k,k+1$. Multiplication by $u$ gives $S'\subset S$.
+Try $H=P+cT$ for $c=0,1,-1$. Its leading matrix $D_1$ must induce
+an isomorphism $S\to S'$. These are free $R$-modules. The test uses
+their ranks and the rank of the map in their own bases modulo $t$.
+If necessary increase $k$ and continue with $G'$.
+
+On success $G'=G+H G$ and $N=\sum_{j\ge0}H^jG$.
+Indeed $P,T$ commute with $H$, and $[H,t]=1$. A generator of $G$
+below depth $k$ stays in $G$ under $H$. Choose lifts of a basis of
+$S$ in $G$. At each higher level $j$ their $H^j$-images have independent
+leading coefficients, since $D_1^j$ is injective on $S$. This proves
+that terms through $H^jG$ give precisely the part through depth $k+j$.
+The test covers the entire tail of the calculation.
+
+Let $V_0=G/uG'\subset V$ and let $U\subset V_0$ be the image from
+depths below $k$. The quotient $V_0/U=S/D_1 S$ is torsion over $R$.
+The successive higher graded pieces are $D_1^j S/D_1^{j+1} S$.
+In particular $H$ identifies these successive quotients starting
+at $V_0/U$, and $\{v\in V\mid Hv\in V_0\}=U$. All reductions use
+triangular bases over $R$ with pivots $t^a$ and Taylor remainders of
+degree less than $a$. Terms in $uE$ can be discarded after each action,
+since $P(uE),T(uE)\subset uG'$.
+
+For the point quotient the image of $m_0$ is the constant generator
+of the point module $\mathbf Q[\eta,s]$ modulo the unknown scalar
+ideal. The other $m_j$ map to zero. This imposes the full maximal
+ideal, since the partial derivatives vanish at the point and the
+constant of a normal form at $u=t=0$ is evaluation there. The actions
+of $P,t,T$ on that module are $\eta,-\partial_\eta,s$. Track these
+images through the construction of $G,G'$. Impose compatibility on
+the inclusion $G\subset G'$, on $P,T$ applied to generators of $G$,
+and require zero on $uG'$. These are necessary relations. They suffice
+because a compatible map extends to every $H^j G$ by the independent
+leading terms just proved. The commutators with $R$ determine its
+action on all coefficients, and $uH=(H+c)u$ propagates the vanishing
+on $uN$. Every coefficient in $\eta$ of a relation is a scalar
+relation by successive differentiation. Their polynomial gcd gives
+the point quotient.
+
+#### A finite test for the full polynomial
+
+Write $W$ for the $t$-power torsion of $V$ and $W_0=W\cap V_0$.
+This is a finite dimensional space over $\mathbf Q$. Take $p$ with
+$t^{p-1}W_0=0$. Atlas splits $V_0$ over $R$ into $W_0$ and a free
+lift of its generic lattice, by selecting columns of least valuation
+in successive projections. It does the same for $U$. Triangular
+relations bound the nilpotence index of $t$ on $W_0$. Consider
+$$
+ C=(V_0+HW)/(t^p V_0+HW)=V_0/(t^pV_0+H(U\cap W)).
+$$
+The second description uses the preimage of $V_0$ under $H$.
+This quotient is taken as a vector space. In general $HW$ is not
+stable under multiplication by $t$.
+
+For free generators and representatives of a basis of
+$W_0/H(U\cap W)$, require a decomposition
+$Tg=a+Hb$ with $a\in V_0$ and $b\in W_0$. Start with $b$ in
+$V_0$ and subtract a lift in $U$ of its generic image, adjusting
+$a$ by $H$ of that lift. The decomposition is accepted only when
+the lift exists. Now $T$ induces an endomorphism of $C$. Indeed
+$T$ preserves $HW$, and on $t^j g$ one uses
+$$
+ T(t^j g)=t^j a-jt^{j-1}b+H(t^j b).
+$$
+For $j\ge p$ the last two terms vanish. This proves stability on
+the denominator and gives the finite matrix on the numerator.
+The same decomposition gives the action on the generic fibre
+$\mathbf Q(t)\otimes_R V=\mathbf Q(t)\otimes_R V_0$.
+
+These two tests together preserve all scalar multiplicities.
+If $h(T)$ vanishes on both spaces then
+$h(T)V_0\subseteq (t^p V_0+HW)\cap W=HW$.
+Here $t^p V_0$ is torsion free. No nonzero $R$-submodule of $W$
+lies in $HW$. For if $Hw\ne0$ and $m$ is least with $t^m w=0$,
+then $t^m Hw=-m t^{m-1}w$ is nonzero and killed by $t$.
+A nonzero element of $HW$ cannot be killed by $t$, by the same
+identity. Hence $h(T)$ kills $V_0$ and all its $H$-derivatives.
+The converse follows from functoriality. This argument retains
+multiplicities arising from extensions at the marked point.
+
+The scalar polynomial over the generic field comes from the first
+dependence of $1,T,T^2,\ldots$ over $\mathbf Q$, clearing polynomial
+denominators in each entry. Its companion matrix and the matrix on
+$C$ pass together to the residue solver above. Its denominator bound
+still holds. Every nontrivial monodromy eigenvalue has all its
+primitive conjugates on the same integral cohomology group. Each
+occurs as the exponential of a local reduced root by the
+[nearby eigenvalue criterion](#deciding-nearby-monodromy-eigenvalues-for-a-pole).
+Thus the totient of each denominator is at most the combined dimension.
+
+If the finite test is unavailable, the implementation can keep
+the $H$-powers explicitly. Reduce each higher coefficient modulo
+$U$ and apply $H$ to the discarded lower part one level down.
+The graded isomorphisms above give unique vector space representatives.
+For each constant $m_j$ find the minimal scalar polynomial on its
+image under the accumulated polynomial, and multiply by that extra
+factor. Vanishing on all $m_j$ suffices since these generate $V$
+under $R,P,T$ and $T$ commutes with the other operators.
+Both routes restore the ordinary factor $s+1$ for the full polynomial.
+
+The current search tries an axis contained in the critical locus
+when there is exactly one such coordinate axis. A second such axis
+would prevent a finite projection to the first. It accepts up to
+eight variables, degree 64, 128 input terms and a transverse rank of
+128. A failed support or leading-map check or an exhausted work
+budget leaves operator elimination available.
+
 ### Powers and quadratic coordinates
 
 For each block of factors take the gcd $m$ of their multiplicities. This leaves an equation $g^m$ up to an invertible factor. If $g$ contains a pair of variables only through $H(x)(a u^2+b v^2)$ with $a,b$ nonzero and both variables zero at the point, Atlas writes this term as $aH(x)uv$. Over $\mathbb C$ the two linear factors of the binary quadratic give invertible coordinates. Their product is rational after normalization, so the subsequent calculation stays over $\mathbb Q$. Comparing the two coefficient polynomials up to scalar also verifies that $H$ is independent of both variables. Disjoint pairs can be changed simultaneously, including when a term contains several of the quadratic blocks.
