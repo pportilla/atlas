@@ -627,6 +627,28 @@ Q = bernstein_point_quotient(f, point=[1,-2,0,0,0])
         self.assertEqual(lines, [
             "(s+3/4) weyl 0 1 weyl", "(s+1)^2 2", "(s+5/6)", "1"])
 
+    def test_point_quotient_with_lower_order_graph_generators(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z", coeffs=QQ)
+            f = (x^2+y^3)*(y^3+z^5)*(x+y+z)
+            Q = bernstein_point_quotient(f)
+            print(Q.method, Q.degree)
+            print(Q.multiplicities["-13/22"], Q.multiplicities["-13/24"])
+            print(Q.multiplicities["-35/66"], Q.multiplicities["-31/66"], Q.multiplicities["-11/24"])
+        """)
+        self.assertEqual(lines, ["symbols 5", "1 1", "1 1 1"])
+
+    def test_symbol_lifts_at_a_translated_point(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = (x-1)*y*z*(x-1+y)*(y+z)*(z+(x-1)^2)
+            Q = bernstein_point_quotient(f, point=[1,0,0])
+            print(Q.method, Q.expression)
+            g = x*y*z*(x+y)*(y+z)*(z+x)
+            print(bernstein_point_quotient(g).expression)
+        """)
+        self.assertEqual(lines, ["symbols (s+1/2)^3", "(s+1/2)"])
+
     def test_point_quotient_wide_and_live_parent(self):
         power = 2**80 + 17
         coefficient = 10**105 + 21

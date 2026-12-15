@@ -394,6 +394,8 @@ The value records the input `.equation`, its `.ambient` ring, the `.point`, the 
 
 The command `./atlas algebra bernstein-point-quotient --vars x,y --poly 'y^2-x^3'` uses the same [native calculation](../../native/resolution-algorithms.md#bernstein-point-quotients).
 
+A value with `.method == "symbols"` uses the leading symbols of differential operators. Atlas checks that the lifted relations generate the local annihilator, including any extra relations needed at the marked point. If that check cannot finish within the work limit, Atlas uses full graph elimination. [How Atlas certifies the relations](../../native/resolution-algorithms.md#lifting-graphs-from-their-leading-symbols)
+
 ## Germs made of polynomial graphs
 
 Some germs have zeta functions that Atlas computes without charts in three dimensions. Suppose that $f$ factors over $\mathbb Q$ into graphs $z=c_i(x,y)$ through the origin. The pairwise differences of the roots define a plane curve. When that curve is reduced at the origin, Atlas resolves it and integrates over the fibre coordinate $z$. The record then has status `zetas_computed`, and its plane resolution is saved in `contact_certificate.base_resolution`. [Derivation of both formulas](../../native/resolution-algorithms.md#integrating-three-polynomial-graphs-over-a-resolved-contact-curve)

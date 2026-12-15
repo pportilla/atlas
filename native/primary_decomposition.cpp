@@ -33,6 +33,7 @@ namespace {
 using Axes = std::vector<size_t>;
 using Factors = std::vector<std::pair<Polynomial, mpz_class>>;
 thread_local size_t* certificate_work = nullptr;
+thread_local size_t certificate_bits = 2048;
 
 void spend(size_t work) {
     if (work > *certificate_work)
@@ -100,7 +101,7 @@ public:
             packed.push_back(parse(R, at, at + line.size(), nullptr));
         }
         spend(1);
-        bit_limit_ = 2048;
+        bit_limit_ = certificate_bits;
         work_limit_ = std::max<size_t>(1, *certificate_work);
         try {
             attempt(packed, 0);
@@ -760,10 +761,15 @@ Components decompose_lex(const Basis& g, size_t n, std::optional<int> unmixed_di
 }
 } // namespace
 
-CertificateBudget::CertificateBudget(size_t work) : remaining_(work), previous_(certificate_work) {
+CertificateBudget::CertificateBudget(size_t work, size_t coefficient_bits)
+    : remaining_(work), previous_(certificate_work), previous_bits_(certificate_bits) {
     certificate_work = &remaining_;
+    certificate_bits = coefficient_bits;
 }
-CertificateBudget::~CertificateBudget() { certificate_work = previous_; }
+CertificateBudget::~CertificateBudget() {
+    certificate_work = previous_;
+    certificate_bits = previous_bits_;
+}
 
 bool member_lex(const Polynomial& f, const Basis& lex_basis) { return member(f,lex_basis); }
 std::optional<bool> member_lex(const Polynomial& f, const Basis& lex_basis, size_t& remaining) {

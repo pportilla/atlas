@@ -439,7 +439,9 @@ Roots point_orders(const Terms& f, const Row& point, std::string& method) {
                 if (method == "weyl") method = isolated ? "brieskorn" : "relative";
                 for (const auto& [root,power] : *lattice) orders[root/germ.power] = power;
             } else {
-                const auto p = factor.annihilator().point_polynomial(germ.point);
+                bool symbols = false;
+                const auto p = factor.annihilator().point_polynomial(germ.point,&symbols);
+                if (symbols && method == "weyl") method = "symbols";
                 if (p.rbegin()->first[0] > 0) {
                     for (const auto& [linear,power] : primary::factors(p,1)) {
                         if (linear.empty() || linear.rbegin()->first != Powers{1} || !linear.count(Powers{0}))

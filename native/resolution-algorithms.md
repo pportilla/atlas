@@ -1326,6 +1326,82 @@ therefore gives the asserted quotient of $V$. In the polynomial
 description of $M_p^0$ its top de Rham cohomology is the cyclic
 module $\mathbf C[s]/(q)$, with the same minimal polynomial.
 
+### Lifting graphs from their leading symbols
+
+The [symbol method](bernstein_symbols.inc) computes local generators of
+the annihilator before applying the same point quotient calculation.
+Translate the point to zero and put $O=\mathbf Q[x]_{(x)}$, $A=D_O[s]$.
+In the graph $O[u]$ the generator is $1$, with actions
+
+$$
+\partial_i(hu^k)=h_i u^k-f_i h u^{k+1},\qquad
+s(hu^k)=khu^k-fhu^{k+1}.
+$$
+
+Here subscripts on functions denote partial derivatives. After inverting
+$f$, the powers $s^k1$ are a triangular basis with leading coefficients
+$(-f)^k$. The relation $\partial_i1=(f_i/f)s1$ then identifies $A1$ with
+$D_O[s]f^s$. The graph embeds into its localization.
+
+Filter by $u$-degree with $s$ and the derivatives of order one. In
+$S=O[\xi_1,\ldots,\xi_n,s]$, the symbols acting on $1$ give the Rees
+algebra of $J=(f_1,\ldots,f_n,f)$ by $\xi_i\mapsto-f_i u$ and
+$s\mapsto-fu$. To compute its kernel $K$, Atlas first traces a
+polynomial Gröbner basis of $J$. Reductions to zero of inputs and
+critical pairs give the linear equations of the symmetric algebra.
+Indeed, for the completed basis each pair has a standard
+representation. Pairs skipped by the chain criterion use the earlier
+representations. In a relation, leading cancellations among multiples
+of the basis reduce by these pair relations until no terms remain.
+Back substitution removes each new basis row using its defining
+relation and retains the syzygies of the original inputs.
+
+To certify saturation by one coordinate $x_i$, take $J$ together with
+minors of size $n-1$ of the syzygy matrix. If saturation of that ideal
+by $x_i$ contains a local unit, then on $D(x_i)$ at most two generators
+of $J$ suffice locally. This test can use any subset of the minors.
+Dividing two generators by their gcd in a local UFD leaves the unit
+ideal or a regular sequence. Thus the linear equations already give
+the Rees algebra there. The Rees kernel is prime and disjoint from
+nonzero elements of $O$, so saturation of the linear equations by
+$x_i$ gives $K$ locally.
+
+For each homogeneous generator of $K$, lift its monomials with
+coefficients on the left. The leading graph term cancels. At each
+lower degree $j$, reduce the coefficient of $u^j$ by a traced basis
+of $J^j$ and subtract the corresponding full operators, including
+their lower graph terms. A zero remainder gives a relation. A
+remainder $h_\ell u$ can instead give an additional generator
+$E_\ell=P_\ell 1=h_\ell u$ of filtration degree one when the original
+degree was at least two. The lifted relation then uses $E_\ell$ as a
+lower term. The signs in the implementation store the operator minus
+its graph image.
+
+Atlas also lifts relations for every $x_i E_\ell$ and $s E_\ell$.
+The first must reduce through $J$. The second may add further
+degree-one generators. To check that these relations suffice,
+fix one $i$ and let $A_\ell$ represent $x_i E_\ell$ in the Rees
+algebra. Atlas verifies for each $\ell$ by intersection and division
+
+$$
+(K,x_i,A_1,\ldots,A_{\ell-1}):A_\ell \ \subseteq\ (x_1,\ldots,x_n,s).
+$$
+
+Changing signs or dropping multiples of $x_i$ in the $A_\ell$ does
+not change this test. Any leading relation reduces by the lifts for
+$x_i E_\ell$ in all coordinates and for $sE_\ell$ to a term on $1$
+and coefficients $C_\ell(\xi)$ on the extra generators. Multiplying
+by the chosen coordinate puts the last coefficient in the displayed
+colon, forcing it to vanish. Descending leaves a relation in $K$ on
+$1$. This proves completeness of the leading relations. Subtraction
+of their lifts lowers the filtered order, so the lifted relations
+generate all relations. Substituting $P_\ell 1$ for every $E_\ell$
+gives the annihilator of the original generator.
+
+The method limits work, symbol degree, and the number of additional
+generators. Any unmet certificate or exhausted budget sends the
+calculation back to full graph elimination.
+
 ### A finite projection to a line
 
 The [relative algorithm](bernstein_relative.cpp) can compute both

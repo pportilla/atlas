@@ -20,8 +20,9 @@ using Components = std::vector<Component>;
 class CertificateBudget {
     size_t remaining_;
     size_t* previous_;
+    size_t previous_bits_;
 public:
-    explicit CertificateBudget(size_t work);
+    explicit CertificateBudget(size_t work, size_t coefficient_bits = 2048);
     ~CertificateBudget();
     CertificateBudget(const CertificateBudget&) = delete;
 };
