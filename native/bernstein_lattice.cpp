@@ -26,12 +26,14 @@ using namespace sparse_json;
 struct Declined {};
 constexpr unsigned max_cap = 64;
 constexpr unsigned max_layers = 8;
-constexpr unsigned max_degree = (max_cap + 1) * (max_layers + 1);
+constexpr unsigned max_weight = 8;
+constexpr unsigned max_degree = (max_cap + max_weight) * (max_layers + 1);
+static_assert(max_weight * max_degree < 65536);
 constexpr int max_mu = 4096;
 constexpr size_t max_variables = 12;
 
 // Increasing degree first, with an additive lexicographic tie break.
-// Coordinate zero caches the total degree throughout. Wide exponents
+// Coordinate zero caches the degree for the current weights. Wide exponents
 // are compared with the precision bound before conversion.
 using Key = std::vector<std::uint16_t>;
 using Poly = std::map<Key, Q>;
@@ -71,10 +73,10 @@ bool divides(const Key& a, const Key& b) {
         if (a[i] > b[i]) return false;
     return true;
 }
-Key common(Key a, const Key& b) {
+Key common(Key a, const Key& b, const Key& weights) {
     for (size_t i = 1; i < a.size(); ++i) {
         if (a[i] >= b[i]) continue;
-        a[0] += b[i] - a[i];
+        a[0] += (b[i] - a[i])*weights[i];
         a[i] = b[i];
     }
     return a;
@@ -172,16 +174,50 @@ void sparsify(Poly& f, size_t n) {
     }
 }
 
-std::vector<Poly> gradient(const Poly& f, size_t n) {
+// A coordinate axis must occur in the initial monomial support of
+// the gradient ideal for the staircase to close. Estimate its length
+// from the first pure power on that axis among the partials. This
+// affects ordering only. Check closure from scratch in either grading.
+std::optional<Key> balance(Poly& f, size_t n) {
+    Key weights(n+1);
+    unsigned longest = 0;
+    for (size_t j = 1; j <= n; ++j) {
+        for (const auto& [e,c] : f) if (e[0] <= e[j]+1) {
+            weights[j] = e[0];
+            break;
+        }
+        if (!weights[j]) return {};
+        longest = std::max<unsigned>(longest,weights[j]);
+    }
+    bool changed = false;
+    for (size_t j = 1; j <= n; ++j) {
+        const unsigned d = weights[j];
+        weights[j] = std::min(max_weight,(longest+d-1)/d);
+        changed |= weights[j] > 1;
+    }
+    if (!changed) return {};
+    Poly reordered;
+    for (const auto& [e,c] : f) {
+        Key m = e;
+        m[0] = 0;
+        for (size_t j = 1; j <= n; ++j) m[0] += weights[j]*m[j];
+        reordered.emplace(std::move(m),c);
+    }
+    f.swap(reordered);
+    return weights;
+}
+
+std::vector<Poly> gradient(const Poly& f, const Key& weights) {
+    const size_t n = weights.size()-1;
     std::vector<Poly> df(n);
     std::vector<bool> axes(n);
     for (const auto& [e,c] : f) for (size_t i = 0; i < n; ++i) if (e[i+1]) {
         Key m = e;
-        --m[0];
+        m[0] -= weights[i+1];
         --m[i+1];
         df[i].emplace(m,c * e[i+1]);
         if (m[0] <= max_cap) for (size_t j = 0; j < n; ++j)
-            if (m[0] == m[j+1]) axes[j] = true;
+            if (m[0] == m[j+1]*weights[j+1]) axes[j] = true;
     }
     // A missing pure monomial leaves an entire axis in the truncated
     // critical locus. The staircase cannot close at this precision.
@@ -212,6 +248,11 @@ struct Relation {
 };
 
 struct Staircase {
+    const Key& weights;
+    unsigned sum_weights = 0;
+    explicit Staircase(const Key& w) : weights(w) {
+        for (size_t i = 1; i < w.size(); ++i) sum_weights += w[i];
+    }
     std::vector<Relation> rows;
     std::map<Key,int> basis;
     unsigned cutoff = 0;
@@ -237,7 +278,7 @@ struct Staircase {
             if (r.g.empty()) return;
             r.monic();
             for (size_t j = 0; j < rows.size(); ++j) {
-                Key l = common(r.head(),rows[j].head());
+                Key l = common(r.head(),rows[j].head(),weights);
                 if (l[0] <= cap && l[0] < r.head()[0]+rows[j].head()[0])
                     pairs.emplace(std::move(l),j,rows.size());
             }
@@ -257,8 +298,8 @@ struct Staircase {
             // multiples gives a standard representation by the two
             // earlier pairs, including those omitted by the product test.
             if (std::any_of(rows.begin(),rows.end(),[&](const Relation& t) {
-                return divides(t.head(),l) && common(t.head(),rows[i].head()) != l
-                    && common(t.head(),rows[j].head()) != l;
+                return divides(t.head(),l) && common(t.head(),rows[i].head(),weights) != l
+                    && common(t.head(),rows[j].head(),weights) != l;
             })) continue;
             Relation r(n);
             r.include(rows[i],difference(l,rows[i].head()),1,cap+1,cost);
@@ -266,24 +307,25 @@ struct Staircase {
             insert(std::move(r));
         }
 
-        // If every monomial of degree cap reduces, Nakayama gives
-        // m^cap inside the full local Jacobian ideal. Thus this
-        // finite standard basis determines the entire local quotient.
+        // Visit the full border, which can jump across cap in a
+        // weighted grading. If every standard monomial has weight
+        // below cap then all higher terms reduce in the completion.
         basis.clear();
         std::set<Key> todo{unit};
         while (!todo.empty()) {
             auto k = *todo.begin();
             todo.erase(todo.begin());
             if (divisor(k)) continue;
-            if (k[0] == cap) return false;
+            if (k[0] >= cap) return false;
             if (basis.size() == max_mu) throw Declined{};
             basis.emplace(k,static_cast<int>(basis.size()));
             cutoff = k[0]+1;
-            ++k[0];
             for (size_t i = 1; i <= n; ++i) {
+                k[0] += weights[i];
                 ++k[i];
                 todo.insert(k);
                 --k[i];
+                k[0] -= weights[i];
             }
         }
         lift(df,cost);
@@ -332,11 +374,10 @@ struct Staircase {
     }
 };
 
-// If m^D is in the gradient ideal, m^(D+r(D+1)) vanishes modulo
-// u^(r+1). Indeed the gradient multipliers can start in degree
-// r(D+1), and the divergence drops that order by at most one.
-// Each relation also bounds how much degree can drop in passing
-// to the next layer. Use the smaller of these two bounds.
+// In a relation with head weight d, each divergence term from h_i
+// lowers the weight by at most d + w_i - ord_w(h_i). At a fixed
+// u layer the other rewrites increase the local monomial order.
+// This bounds all input weights that can reach a standard monomial.
 class Coefficients {
     const Staircase& st;
     const Poly& f;
@@ -364,7 +405,7 @@ class Coefficients {
             : row(row), shift(std::move(shift)), layer(r), limit(limit),
               result(result), weight(std::move(weight)), pos(std::next(row.g.begin())) {}
 
-        bool next(Key& k, int& r, Q& c, unsigned loss) {
+        bool next(Key& k, int& r, Q& c, unsigned loss, const Key& weights) {
             if (!derivative) {
                 if (pos != row.g.end() && pos->first[0] + shift[0] < limit) {
                     k = sum(pos->first,shift);
@@ -381,11 +422,11 @@ class Coefficients {
                 const auto& h = row.h[derivative-1];
                 while (pos != h.end()) {
                     auto& [e,a] = *pos++;
-                    if (e[0] + shift[0] >= limit-loss+1) break;
+                    if (e[0] + shift[0] >= limit-loss+weights[derivative]) break;
                     const unsigned power = e[derivative]+shift[derivative];
                     if (!power) continue;
                     k = sum(e,shift);
-                    --k[0];
+                    k[0] -= weights[derivative];
                     --k[derivative];
                     c = a*power;
                     r = layer-1;
@@ -431,7 +472,7 @@ class Coefficients {
         Q c;
         int r;
         for (;;) {
-            if (stack.back().next(k,r,c,loss)) {
+            if (stack.back().next(k,r,c,loss,st.weights)) {
                 if (const auto* v = visit(k,r,c)) accumulate(*v,c);
             } else {
                 const auto* v = stack.back().result;
@@ -445,12 +486,14 @@ class Coefficients {
 public:
     Coefficients(const Staircase& st, const Poly& f, Budget& cost)
         : st(st), f(f), cost(cost), table(max_layers+1), computed(st.basis.size(),-1) {
-        for (const auto& row : st.rows) for (const auto& h : row.h) if (!h.empty()) {
-            unsigned d = row.head()[0]+1;
-            unsigned a = h.begin()->first[0];
+        for (const auto& row : st.rows) for (size_t i = 0; i < row.h.size(); ++i) {
+            if (row.h[i].empty()) continue;
+            unsigned d = row.head()[0]+st.weights[i+1];
+            unsigned a = row.h[i].begin()->first[0];
             if (d > a) loss = std::max(loss,d-a);
         }
-        loss = std::min(loss,st.cutoff+1);
+        if (st.sum_weights == st.weights.size()-1)
+            loss = std::min(loss,st.cutoff+1);
     }
 
     // Only extend column j for powers of u that occur in the
@@ -471,7 +514,7 @@ public:
         for (const auto& [m,j] : st.basis) while (computed[j] < through[j]) {
             const int r = ++computed[j];
             const int offset = r*mu;
-            if (r == 1) add(A[j],offset+j,Q(m[0]+m.size()-1)/degree);
+            if (r == 1) add(A[j],offset+j,Q(m[0]+st.sum_weights)/degree);
             for (const auto& [k,c] : f) {
                 if (m[0]+k[0] >= st.cutoff+r*loss) break;
                 if (k[0] == degree) continue;
@@ -941,22 +984,19 @@ RootOrders polynomial(const Space& columns, int mu) {
     return orders;
 }
 
-} // namespace
-
-std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point, bool point_quotient) {
-    if (point.size() < 2 || point.size() > max_variables || input.size() > 4096) return std::nullopt;
+std::optional<RootOrders> graded_roots(const Poly& f, const Key& weights, bool point_quotient) {
     try {
-        auto f = centred_jet(input,point);
-        sparsify(f,point.size());
-        const auto df = gradient(f,point.size());
-        Staircase st;
+        const auto df = gradient(f,weights);
+        Staircase st(weights);
         Budget basis_cost{1200000}, series_cost{22000000};
         bool closed = false;
-        try {
-            Budget initial_cost{300000};
-            closed = st.homogeneous_staircase(df,initial_cost);
-        } catch (const Declined&) {
-            // Resume on the full jet when the initial forms do not close.
+        if (*std::max_element(weights.begin(),weights.end()) == 1) {
+            try {
+                Budget initial_cost{300000};
+                closed = st.homogeneous_staircase(df,initial_cost);
+            } catch (const Declined&) {
+                // Resume on the full jet when the initial forms do not close.
+            }
         }
         for (unsigned cap = 8; cap <= max_cap; cap *= 2) {
             if (closed || st.build(df,cap,basis_cost)) {
@@ -966,6 +1006,24 @@ std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point, b
                 return orders;
             }
         }
+    } catch (const Declined&) {
+        // A work limit may change the grading or the solver only.
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point, bool point_quotient) {
+    if (point.size() < 2 || point.size() > max_variables || input.size() > 4096) return std::nullopt;
+    try {
+        auto f = centred_jet(input,point);
+        sparsify(f,point.size());
+        Key weights(point.size()+1,1);
+        weights[0] = 0;
+        if (auto result = graded_roots(f,weights,point_quotient)) return result;
+        if (auto alternative = balance(f,point.size()))
+            return graded_roots(f,*alternative,point_quotient);
     } catch (const Declined&) {
         // The budgets only choose between exact methods.
     }

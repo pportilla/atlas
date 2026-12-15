@@ -895,6 +895,29 @@ Images of old generators already belong to the enlarged subspace.
 Replacing any old basis vector by itself plus a combination of new
 generators therefore requires no extra images.
 
+If ordinary reduction reaches a limit, the kernel can retry with
+positive weights. For each variable take $d_i$ to be one plus the
+least exponent of a pure power of $x_i$ in any gradient component.
+Use $w_i=\min(8,\lceil\max_j d_j/d_i\rceil)$ to balance these lengths.
+This only chooses a monomial order. Certification starts again in the
+jet algebra with all weights above $c$ set to zero.
+Traverse the entire border of the standard monomials, including steps
+that jump above $c$. Accept only if every monomial without a dividing
+head has weight below $c$. Then all higher monomials reduce in the
+completion, since each rewrite without a derivative strictly increases
+the local key and only finitely many monomials have any bounded weight.
+The finite basis is independent in the completion by reduction modulo
+the jet cutoff. The two facts certify the actual Jacobian basis.
+
+Use the maximum of $|b|_w+w_i-\operatorname{ord}_w(h_i)$ over the
+nonzero multipliers as the loss $L$. Truncate at $D+rL$ for
+$D=1+\max_j |m_j|_w$. Here $D\le64$ and $L\le64+8$, so through layer
+eight the required weight is below 648 even before discarding the
+unused top term. The ordinary input jet through degree 648 suffices
+also after taking a gradient. The Euler reduction uses $|m|_w+\sum_i w_i$
+in its numerator and weighted degrees throughout. Neither the grading
+nor the work limits enter the final eigenvalue calculation.
+
 #### Recovering the residue polynomial over a prime field
 
 Let $\mu$ be the number of standard monomials. Each eigenvalue $\lambda$

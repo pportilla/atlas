@@ -364,6 +364,25 @@ class BernsteinSatoTests(unittest.TestCase):
         self.assertEqual(lines[0], "weyl 22")
         self.assertEqual(json.loads(lines[1])["orders"], expected)
 
+    def test_weighted_staircase_preserves_the_residue(self):
+        # A long axis makes ordinary gradient reduction expensive.
+        # The reference orders agree under two distinct gradings.
+        # Repeat after translation and a coordinate permutation.
+        session = new_session(None)
+        list(session.run('x,y,z = coordinates("x","y","z")\n'
+                         'f = y*(y-x*z)*(y+z)*(y-z^2)+z^6+x^18\n'
+                         'Q = bernstein_point_quotient(f)\n'
+                         'B = bernstein_sato(f, roots=["-19/36","-7/9","-1/2"])\n'
+                         'g = x*(x-(z-1)*y)*(x+y)*(x-y^2)+y^6+(z-1)^18\n'
+                         'R = bernstein_point_quotient(g, point=[0,0,1])'))
+        q, b, r = (session.variables[k] for k in ("Q", "B", "R"))
+        self.assertEqual((q.method, b.method, r.method), ("brieskorn",)*3)
+        self.assertEqual(q.multiplicities, r.multiplicities)
+        self.assertEqual(q.multiplicities, {"-19/36": 2, "-23/36": 1, "-25/36": 1,
+                                            "-29/36": 1, "-31/36": 1, "-35/36": 1,
+                                            "-49/72": 1, "-67/72": 1, "-7/9": 1})
+        self.assertEqual(b.multiplicities, {"-19/36": 2, "-7/9": 1, "-1/2": 0})
+
     def test_long_chain_of_brieskorn_reductions(self):
         # A dense high jet forces a long dependency chain in a single
         # homogeneous layer. Check against direct operator elimination.
