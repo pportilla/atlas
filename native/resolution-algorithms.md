@@ -792,15 +792,70 @@ Atlas uses the following finite computation over $\mathbf Q$.
    representatives. Malgrange's theorem identifies the minimal polynomial
    of this endomorphism with $b_f(s)/(s+1)$, including repeated factors.
    See [Saito, Remark 1.1g](https://arxiv.org/pdf/2210.01028#page=10).
-   The integer minimal polynomial of $dT$ for a common denominator $d$
-   gives the monic polynomial for $T$ by substituting $ds$ and dividing
-   by the leading coefficient. Restore one factor $s+1$.
+   Recover its root orders as below and restore one factor $s+1$.
 
 The implementation tries up to 256 standard monomials and eight positive
 powers of $u$. It also bounds the work of polynomial reduction and the
 sizes of the linear algebra inputs. If the staircase stays open or a
 limit is reached, the general Weyl calculation takes over. A requested
 subset of roots uses the same saturated residue when available.
+
+Before constructing the staircase the kernel can try rational linear
+shears $x_i\mapsto x_i+a x_j$. Terms of $x_j$ degree one predict
+candidate cancellations. The kernel expands the whole retained jet
+and keeps a shear only if the total term count falls. This coordinate
+change preserves total degree and the marked local polynomial.
+
+Normal forms are shared across columns. Write $C_r(k)$ for the
+coefficient of $u^r$ in the reduction of $x^k$. For a monic reducer
+$g=\sum_i h_i f_i$ with head $x^b$ and for $k=b+l$,
+
+$$
+ C_r(k) = -\sum_{e\ne b} g_e C_r(e+l)
+          +\sum_{i,e} (e_i+l_i) h_{i,e}\, C_{r-1}(e+l-e_i^{\rm unit}).
+$$
+
+Here $e_i^{\rm unit}$ is the $i$th coordinate vector, and terms with
+zero derivative or a negative layer are omitted. Every term in the first
+sum comes later in the same local order. The second sum can lose at
+most $|b|+1-\operatorname{ord}(h_i)$ degrees as it passes down a layer.
+Taking the maximum loss over all nonzero multipliers gives an alternative
+to $D+1$ in the precision bound. The kernel takes the smaller of the two.
+Above this bound all equal-layer rewrites stay above the bound and all
+derivative terms vanish by induction. Local division converges in the
+maximal ideal topology since each degree contains only finitely many keys.
+
+#### Recovering the residue polynomial over a prime field
+
+Let $\mu$ be the number of standard monomials. Each eigenvalue $\lambda$
+of the saturated residue is rational in $(-n,0)$ and its exponential is
+an eigenvalue on the reduced Milnor cohomology. See [Saito, On microlocal
+b-function, Theorem 0.4 and the following discussion](https://www.numdam.org/item/10.24033/bsmf.2227.pdf#page=3).
+That cohomology has dimension $\mu$ and a rational structure. If $h$ is
+the reduced denominator of $\lambda$, the whole cyclotomic polynomial
+of order $h$ divides the monodromy characteristic polynomial. Thus
+$\varphi(h)\le\mu$. For $\mu\le256$, $h$ has at most four distinct prime
+divisors because $(2-1)(3-1)(5-1)(7-1)(11-1)=480$. Hence
+$h/\varphi(h)\le35/8$. With $n\le12$, both the absolute numerator and
+denominator are bounded by $53\mu$.
+
+Choose a prime $p>2(53\mu)^2$ avoiding all denominators of the residue
+matrix. Different reduced fractions within these bounds stay different
+modulo $p$, by cross multiplication. Interpolate $\det(T-XI)$ using
+$\mu+1$ [modular determinants](device_matrix.hpp). Since the original
+polynomial splits completely over $\mathbf Q$, rational reconstruction
+of each modular root is unique and recovers its algebraic multiplicity.
+
+For a root of algebraic multiplicity $m$ the desired exponent is the
+largest Jordan block size. A modular nullity of one for $T-\lambda I$
+proves a single block over $\mathbf Q$ because reduction can only
+increase nullity. When the modular nullity is larger, start with
+$K_0=0$ and compute $K_{j+1}=(T-\lambda I)^{-1}K_j$ using the
+[rational nullspace](device_rational.hpp) of the matrix formed by
+adjoining a basis of $K_j$ to $T-\lambda I$. Projection to the first
+$\mu$ coordinates is injective on the kernel. Stop at the first
+$j$ with $\dim K_j=m$. This last calculation handles primes at which
+the Jordan blocks split on reduction.
 
 ### Powers and quadratic coordinates
 

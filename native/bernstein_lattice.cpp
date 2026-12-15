@@ -4,9 +4,15 @@
 #include "device_rational.hpp"
 #include "local_monomial.hpp"
 #include "local_point_basis.hpp"
-#include "primary_decomposition.hpp"
-#include <flint/fmpz_poly.h>
+#include "device_matrix.hpp"
+#include <flint/fmpq.h>
+#include <flint/nmod.h>
+#include <flint/nmod_poly.h>
+#include <flint/nmod_poly_factor.h>
+#include <flint/ulong_extras.h>
+#include <memory>
 #include <algorithm>
+#include <iterator>
 #include <cstdint>
 #include <set>
 #include <tuple>
@@ -20,6 +26,7 @@ constexpr unsigned max_cap = 64;
 constexpr unsigned max_layers = 8;
 constexpr unsigned max_degree = (max_cap + 1) * (max_layers + 1);
 constexpr int max_mu = 256;
+constexpr size_t max_variables = 12;
 
 // Increasing degree first, with an additive lexicographic tie break.
 // Coordinate zero caches the total degree throughout. Wide exponents
@@ -112,6 +119,57 @@ Poly centred_jet(const Terms& input, const Row& point) {
     return out;
 }
 
+// Seek a sparse linear coordinate frame for a dense Taylor jet.
+// In the substitution x_i -> x_i + a*x_j, the terms with x_j degree
+// one have affine coefficients in a. Vote for rational cancellations
+// there, but accept a shear only after expanding the entire jet.
+void sparsify(Poly& f, size_t n) {
+    Budget cost{40000};
+    try {
+        while (f.size() > 2*n+2 && f.rbegin()->first[0] <= 64) {
+            using Shear = std::tuple<size_t,size_t,Q>;
+            std::map<Shear,unsigned> votes;
+            for (const auto& [e,c] : f) for (size_t i = 1; i <= n; ++i) if (e[i])
+                for (size_t j = 1; j <= n; ++j) if (!e[j]) {
+                    cost.spend(1);
+                    Key m = e;
+                    --m[i];
+                    ++m[j];
+                    auto it = f.find(m);
+                    if (it != f.end()) ++votes[{i,j,-it->second/(c*e[i])}];
+                }
+            std::vector<std::pair<unsigned,Shear>> order;
+            for (auto& [s,count] : votes) order.emplace_back(count,s);
+            std::sort(order.rbegin(),order.rend());
+            bool improved = false;
+            for (const auto& candidate : order) {
+                const auto& [i,j,a] = candidate.second;
+                Poly transformed;
+                for (const auto& [e,c] : f) {
+                    Key m = e;
+                    Q q = c;
+                    for (;;) {
+                        cost.charge(q,1);
+                        add(transformed,m,q);
+                        if (!m[i]) break;
+                        q *= a*m[i];
+                        --m[i];
+                        ++m[j];
+                        q /= e[i]-m[i];
+                    }
+                }
+                if (transformed.size() >= f.size()) continue;
+                f.swap(transformed);
+                improved = true;
+                break;
+            }
+            if (!improved) break;
+        }
+    } catch (const Declined&) {
+        // Only completed invertible shears were applied.
+    }
+}
+
 std::vector<Poly> gradient(const Poly& f, size_t n) {
     std::vector<Poly> df(n);
     std::vector<bool> axes(n);
@@ -193,6 +251,13 @@ struct Staircase {
         while (!pairs.empty()) {
             auto [l,i,j] = *pairs.begin();
             pairs.erase(pairs.begin());
+            // A dividing intermediate head with both smaller common
+            // multiples gives a standard representation by the two
+            // earlier pairs, including those omitted by the product test.
+            if (std::any_of(rows.begin(),rows.end(),[&](const Relation& t) {
+                return divides(t.head(),l) && common(t.head(),rows[i].head()) != l
+                    && common(t.head(),rows[j].head()) != l;
+            })) continue;
             Relation r(n);
             r.include(rows[i],difference(l,rows[i].head()),1,cap+1,cost);
             r.include(rows[j],difference(l,rows[j].head()),-1,cap+1,cost);
@@ -235,50 +300,82 @@ struct Staircase {
 // If m^D is in the gradient ideal, m^(D+r(D+1)) vanishes modulo
 // u^(r+1). Indeed the gradient multipliers can start in degree
 // r(D+1), and the divergence drops that order by at most one.
-// The returned keys encode (u power, basis index) in blocks of mu.
-Vector normal_form(const Staircase& st, const Poly& f, const Key& factor, int layers, Budget& cost) {
-    Vector out;
-    const int mu = static_cast<int>(st.basis.size());
-    const unsigned step = st.cutoff+1;
-    unsigned limit = (layers+1)*step-1;
-    Poly p;
-    multiple(p,f,factor,1,limit,cost);
-    for (int j = 0; j <= layers && !p.empty(); ++j) {
-        limit = (layers+1-j)*step-1;
-        Poly next;
-        while (!p.empty()) {
-            auto k = p.begin()->first;
-            Q c = p.begin()->second;
-            auto basis = st.basis.find(k);
-            if (basis != st.basis.end()) {
-                out.emplace(j*mu+basis->second,std::move(c));
-                p.erase(p.begin());
-                continue;
+// Each relation also bounds how much degree can drop in passing
+// to the next layer. Use the smaller of these two bounds.
+class Coefficients {
+    const Staircase& st;
+    const Poly& f;
+    Budget& cost;
+    unsigned loss = 0;
+    std::vector<std::map<Key,Vector>> table;
+    Vector empty;
+
+    // C_r(k) = [u^r] NF(x^k). Tails in the same layer have strictly
+    // later local keys. Derivatives only request a lower layer.
+    // These are shared subproblems for every column and precision.
+    const Vector& coefficient(const Key& k, int r, unsigned depth) {
+        const unsigned limit = st.cutoff+r*loss;
+        if (k[0] >= limit) return empty;
+        cost.spend(1);
+        auto& layer = table[r];
+        auto found = layer.find(k);
+        if (found != layer.end()) return found->second;
+        if (depth > 384 || layer.size() > 90000) throw Declined{};
+        Vector result;
+        auto b = st.basis.find(k);
+        if (b != st.basis.end()) {
+            if (!r) result.emplace(b->second,1);
+        } else {
+            const auto* row = st.divisor(k);
+            if (!row) throw std::logic_error("Missing gradient reduction.");
+            auto shift = difference(k,row->head());
+            auto accumulate = [&](const Vector& v, const Q& c) {
+                if (v.empty()) return;
+                cost.charge(c,v.size());
+                for (const auto& [j,a] : v) add(result,j,c*a);
+            };
+            for (auto it = std::next(row->g.begin()); it != row->g.end(); ++it) {
+                const auto& [e,c] = *it;
+                if (e[0] + shift[0] >= limit) break;
+                accumulate(coefficient(sum(e,shift),r,depth+1),-c);
             }
-            const auto* r = st.divisor(k);
-            if (!r) throw std::logic_error("Missing gradient reduction.");
-            auto shift = difference(k,r->head());
-            multiple(p,r->g,shift,-c,limit,cost);
-            if (j == layers) continue;
             // x^shift g = u sum_i partial_i(x^shift h_i) in the
             // Brieskorn quotient. Differentiate the shift as well.
-            for (size_t i = 0; i < r->h.size(); ++i) {
-                cost.charge(c,r->h[i].size());
-                for (const auto& [e,a] : r->h[i]) {
-                    if (e[0] + shift[0] >= limit-step+1) break;
+            if (r) for (size_t i = 0; i < row->h.size(); ++i)
+                for (const auto& [e,c] : row->h[i]) {
+                    if (e[0] + shift[0] >= limit-loss+1) break;
                     const unsigned power = e[i+1]+shift[i+1];
                     if (!power) continue;
-                    auto b = sum(e,shift);
-                    --b[0];
-                    --b[i+1];
-                    add(next,b,c*a*power);
+                    auto m = sum(e,shift);
+                    --m[0];
+                    --m[i+1];
+                    accumulate(coefficient(m,r-1,depth+1),c*power);
                 }
-            }
         }
-        p.swap(next);
+        return layer.emplace(k,std::move(result)).first->second;
     }
-    return out;
-}
+public:
+    Coefficients(const Staircase& st, const Poly& f, Budget& cost)
+        : st(st), f(f), cost(cost), table(max_layers+1) {
+        for (const auto& row : st.rows) for (const auto& h : row.h) if (!h.empty()) {
+            unsigned d = row.head()[0]+1;
+            unsigned a = h.begin()->first[0];
+            if (d > a) loss = std::max(loss,d-a);
+        }
+        loss = std::min(loss,st.cutoff+1);
+    }
+
+    // Keys encode (u power, basis index) in blocks of mu.
+    void extend(Space& A, int r) {
+        const int offset = r*static_cast<int>(st.basis.size());
+        for (const auto& [m,j] : st.basis) for (const auto& [k,c] : f) {
+            if (m[0]+k[0] >= st.cutoff+r*loss) break;
+            const auto& v = coefficient(sum(k,m),r,0);
+            cost.charge(c,v.size());
+            for (const auto& [i,a] : v) add(A[j],offset+i,c*a);
+        }
+    }
+};
 
 struct IntegerMatrix {
     fmpz_mat_t data;
@@ -386,16 +483,14 @@ Space residue(const Space& W, const Space& A, Budget& cost) {
 Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
     const int mu = static_cast<int>(st.basis.size());
     Space A(mu), W;
-    int precision = 0;
+    Coefficients columns(st,f,cost);
+    int precision = -1;
     for (;;) {
         int depth = 0;
         for (const auto& row : W)
             depth = std::max(depth,(-row.begin()->first+mu-1)/mu);
         if (depth >= static_cast<int>(max_layers)) throw Declined{};
-        if (depth+1 > precision) {
-            precision = depth+1;
-            for (const auto& [k,i] : st.basis) A[i] = normal_form(st,f,k,precision,cost);
-        }
+        while (depth+1 > precision) columns.extend(A,++precision);
         // Positive powers from L have no negative image. Once the
         // images of the constants were included, only W is needed.
         Space next = W;
@@ -417,37 +512,141 @@ Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
     return residue(W,A,cost);
 }
 
-// Malgrange's reduced polynomial is the minimal polynomial of this
-// residue. Clear one scalar denominator before using integer minpoly.
-// Scale the polynomial back to QQ before factoring. Individual entries
-// of the residue can have far larger denominators than its eigenvalues.
+// The reduced roots are rational in (-n,0). A denominator h is
+// the order of an eigenvalue on the integral Milnor cohomology,
+// so phi(h) <= mu. For mu <= 256, h has at most four distinct prime
+// divisors (phi(2*3*5*7*11) = 480) and h/phi(h) <= 35/8.
+// Thus both numerator and denominator have size <= 53*mu for n <= 12.
+// One prime greater than twice the square of this bound separates all
+// roots, provided the entries of the residue are integral at that prime.
+struct ModularMatrix {
+    nmod_mat_t data;
+    ModularMatrix(int size, ulong p) { nmod_mat_init(data,size,size,p); }
+    ~ModularMatrix() { nmod_mat_clear(data); }
+    ModularMatrix(const ModularMatrix&) = delete;
+    ModularMatrix& operator=(const ModularMatrix&) = delete;
+};
+
+Q lift(ulong a, ulong p) {
+    fmpz_t b, m;
+    fmpz_init_set_ui(b,a);
+    fmpz_init_set_ui(m,p);
+    fmpq_t r;
+    fmpq_init(r);
+    const bool ok = fmpq_reconstruct_fmpz(r,b,m);
+    Q q;
+    if (ok) fmpq_get_mpq(q.get_mpq_t(),r);
+    fmpq_clear(r);
+    fmpz_clear(m);
+    fmpz_clear(b);
+    if (!ok || q >= 0) throw std::logic_error("Failed to reconstruct a negative Brieskorn eigenvalue.");
+    return q;
+}
+
+// Given the algebraic multiplicity, the largest Jordan block size
+// is the first j with dim ker((T-a)^j) equal to that number.
+// Compute inverse images by adjoining columns for the previous space
+// K. Each kernel of [T-a | K] projects injectively to the first block.
+int block_length(const Space& columns, const Q& a, int multiplicity) {
+    const int n = static_cast<int>(columns.size());
+    Space N = columns;
+    for (int j = 0; j < n; ++j) add(N[j],j,-a);
+    std::vector<Z> d(n,1);
+    for (int j = 0; j < n; ++j) for (const auto& [i,c] : N[j]) d[i] = lcm(d[i],c.get_den());
+    Space K;
+    for (int order = 1; order <= multiplicity; ++order) {
+        const int width = n+static_cast<int>(K.size());
+        IntegerMatrix matrix(n,width), kernel(width,width);
+        for (int j = 0; j < n; ++j) for (const auto& [i,c] : N[j])
+            matrix.put(i,j,c.get_num()*(d[i]/c.get_den()));
+        for (int j = n; j < width; ++j) for (const auto& [i,c] : K[j-n])
+            matrix.put(i,j,c.get_num()*d[i]);
+        int r = rational::nullspace(kernel.data,matrix.data);
+        if (r == multiplicity) return order;
+        if (r <= static_cast<int>(K.size()) || r > multiplicity) break;
+        K.assign(r,{});
+        for (int j = 0; j < r; ++j) for (int i = 0; i < n; ++i) {
+            Z c;
+            fmpz_get_mpz(c.get_mpz_t(),fmpz_mat_entry(kernel.data,i,j));
+            if (c) K[j].emplace(i,std::move(c));
+        }
+    }
+    throw std::logic_error("The Brieskorn blocks disagree with the characteristic polynomial.");
+}
+
+// Interpolate the characteristic polynomial over the prime field.
+// All entries in the batch share the same residue and only their
+// diagonals vary.
+std::map<ulong,int> eigenvalues(const ModularMatrix& matrix, int n, ulong p) {
+    std::vector<ulong> xs, ys;
+    std::vector<std::unique_ptr<ModularMatrix>> store;
+    for (int start = 0; start <= n; start += 32) {
+        std::vector<const nmod_mat_struct*> batch;
+        for (int i = start; i <= n && i < start+32; ++i) {
+            if (batch.size() == store.size()) store.push_back(std::make_unique<ModularMatrix>(n,p));
+            auto& m = store[batch.size()]->data;
+            nmod_mat_set(m,matrix.data);
+            for (int j = 0; j < n; ++j) {
+                auto& v = nmod_mat_entry(m,j,j);
+                v = nmod_sub(v,i,m->mod);
+            }
+            xs.push_back(i);
+            batch.push_back(m);
+        }
+        auto values = modular::dets(batch);
+        ys.insert(ys.end(),values.begin(),values.end());
+    }
+    nmod_poly_t poly;
+    nmod_poly_init(poly,p);
+    nmod_poly_interpolate_nmod_vec(poly,xs.data(),ys.data(),n+1);
+    nmod_poly_factor_t factors;
+    nmod_poly_factor_init(factors);
+    nmod_poly_roots(factors,poly,1);
+    std::map<ulong,int> out;
+    int count = 0;
+    for (slong i = 0; i < factors->num; ++i) {
+        const auto* linear = factors->p + i;
+        ulong a = nmod_div(nmod_neg(nmod_poly_get_coeff_ui(linear,0),poly->mod),
+                           nmod_poly_get_coeff_ui(linear,1),poly->mod);
+        out[a] = factors->exp[i];
+        count += factors->exp[i];
+    }
+    nmod_poly_factor_clear(factors);
+    nmod_poly_clear(poly);
+    if (count != n) throw std::logic_error("Expected a split Brieskorn characteristic polynomial.");
+    return out;
+}
+
 RootOrders polynomial(const Space& columns) {
+    static_assert(max_mu <= 256 && max_variables <= 12);
+    int n = static_cast<int>(columns.size());
     Z d = 1;
     for (const auto& v : columns) for (const auto& [i,c] : v) d = lcm(d,c.get_den());
-    if (mpz_sizeinbase(d.get_mpz_t(),2)*columns.size() > 150000) throw Declined{};
-    IntegerMatrix matrix(columns.size(),columns.size());
-    for (size_t j = 0; j < columns.size(); ++j)
-        for (const auto& [i,c] : columns[j])
-            matrix.put(i,j,c.get_num()*(d/c.get_den()));
-    fmpz_poly_t p;
-    fmpz_poly_init(p);
-    fmpz_mat_minpoly(p,matrix.data);
-    Terms minimal;
-    Z scale = 1;
-    for (slong i = fmpz_poly_degree(p); i >= 0; --i) {
-        Z c;
-        fmpz_get_mpz(c.get_mpz_t(),fmpz_poly_get_coeff_ptr(p,i));
-        if (c) minimal.emplace(Powers{i},Q(c)/scale);
-        scale *= d;
-    }
-    fmpz_poly_clear(p);
+    ulong p = 2UL*53*53*n*n;
+    do {
+        p = n_nextprime(p,1);
+    } while (mpz_divisible_ui_p(d.get_mpz_t(),p));
+
+    ModularMatrix matrix(n,p);
+    for (int j = 0; j < n; ++j) for (const auto& [i,c] : columns[j])
+        nmod_mat_entry(matrix.data,i,j) = nmod_div(mpz_fdiv_ui(c.get_num_mpz_t(),p),
+            mpz_fdiv_ui(c.get_den_mpz_t(),p),matrix.data->mod);
     RootOrders orders;
-    for (const auto& [factor,power] : primary::factors(minimal,1)) {
-        if (factor.empty() || factor.rbegin()->first != Powers{1} || !factor.count(Powers{0}))
-            throw std::logic_error("Expected nonzero rational roots of the saturated residue.");
-        const Q root = -factor.at(Powers{0}) / factor.rbegin()->second;
-        if (root >= 0) throw std::logic_error("Expected negative roots of the saturated residue.");
-        orders.emplace(root,power);
+    for (const auto& [a,m] : eigenvalues(matrix,n,p)) {
+        auto q = lift(a,p);
+        int e = m;
+        if (m > 1) {
+            // Reduction can increase nullity. Nullity one therefore
+            // certifies a single Jordan block already over QQ.
+            ModularMatrix shifted(n,p);
+            nmod_mat_set(shifted.data,matrix.data);
+            for (int j = 0; j < n; ++j) {
+                auto& v = nmod_mat_entry(shifted.data,j,j);
+                v = nmod_sub(v,a,shifted.data->mod);
+            }
+            if (modular::rank(shifted.data) != n-1) e = block_length(columns,q,m);
+        }
+        orders.emplace(q,e);
     }
     ++orders[-1];
     return orders;
@@ -455,9 +654,10 @@ RootOrders polynomial(const Space& columns) {
 } // namespace
 
 std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point) {
-    if (point.size() < 2 || point.size() > 12 || input.size() > 4096) return std::nullopt;
+    if (point.size() < 2 || point.size() > max_variables || input.size() > 4096) return std::nullopt;
     try {
-        const auto f = centred_jet(input,point);
+        auto f = centred_jet(input,point);
+        sparsify(f,point.size());
         const auto df = gradient(f,point.size());
         Staircase st;
         Budget basis_cost{240000}, series_cost{3500000};

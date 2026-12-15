@@ -213,6 +213,31 @@ class BernsteinSatoTests(unittest.TestCase):
             "brieskorn (s+12/5)*(s+11/5)*(s+2)*(s+9/5)^2*(s+8/5)^2*(s+7/5)^2*(s+6/5)^2*(s+1)^4",
             "weyl (s+1)^3"])
 
+    def test_saturated_residue_in_dense_coordinates(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            B = bernstein_sato(x^5+y^6+z^7+x*y*z^2)
+            a = 2*x-y+3*z
+            b = y+z
+            C = bernstein_sato(a^5+b^6+z^7+a*b*z^2)
+            print(B.method, C.method, B.degree, B.expression == C.expression)
+        """)
+        self.assertEqual(lines, ["brieskorn brieskorn 48 True"])
+
+    def test_characteristic_polynomial_multiplicity_is_not_block_length(self):
+        # The 4^3 monomials in the Jacobian basis have only 10 different
+        # weights. Every block of the reduced residue has size one.
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            B = bernstein_sato(x^5+y^5+z^5)
+            print(B.method, B.degree)
+            print_json(orders=B.multiplicities)
+        """)
+        expected = {str(Fraction(-i, 5)): 1 for i in range(3, 13)}
+        expected["-1"] += 1
+        self.assertEqual(lines[0], "brieskorn 11")
+        self.assertEqual(json.loads(lines[1])["orders"], expected)
+
     def test_finite_jet_checks_wide_exponents_before_conversion(self):
         exponent = 2**80 + 1
         lines = self.both(f"""

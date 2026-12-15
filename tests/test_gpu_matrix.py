@@ -199,6 +199,23 @@ class DeviceLayers(unittest.TestCase):
                 if len(rows) == len(rows[0]):
                     self.assertIn("rational_determinant", operations)
 
+    def test_brieskorn_residue_uses_shifted_determinants(self):
+        from engine.monodromy import _request
+        from engine.point_geometry import encode_terms
+        from engine.polynomial import parse
+        terms = encode_terms(parse("x^4+y^4+z^4", ["x", "y", "z"]))
+        request = dict(terms=terms, width=3, roots=None)
+        with replay_scope("cpu"):
+            host = _request("bernstein_sato", **request)
+        with replay_scope("gpu") as scope:
+            device = _request("bernstein_sato", **request)
+            report = scope.report() or {}
+        self.assertDevice(report)
+        self.assertEqual(device, host)
+        expected = {str(Fraction(-i, 4)): "1" for i in range(3, 10)}
+        expected["-1"] = "2"
+        self.assertEqual(device["multiplicities"], expected)
+
     def test_resultants_from_batched_sylvester_determinants(self):
         from engine.session_algebra import resultant
         from engine.session_polynomial import coordinates
