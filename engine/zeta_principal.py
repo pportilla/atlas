@@ -18,7 +18,7 @@ def principal_part_record(request):
     """Read the certified strata and send their exact expansion to the native kernel."""
     from .resolution_scope import resolution_scope
     from .resolution_zetas import replay_zetas
-    from . import fibre_zetas, separated_zetas
+    from . import fibre_zetas, pencil_zetas, separated_zetas
     if not isinstance(request, dict):
         raise InputError("A principal part needs a saved resolution and a rational centre.")
     at = _centre(request.get("at"))
@@ -31,8 +31,11 @@ def principal_part_record(request):
         raise InputError("A principal part requires a certified complex hypersurface germ.")
     # Do not let stale monodromy fields trigger a second, unrelated witness
     # search. The Laurent coefficients only depend on the verified integral.
-    if record.get("engine") in (separated_zetas.ENGINE, fibre_zetas.ENGINE):
-        module = fibre_zetas if record.get("engine") == fibre_zetas.ENGINE else separated_zetas
+    methods = {m.ENGINE: m for m in (separated_zetas, fibre_zetas, pencil_zetas)}
+    if record.get("engine") in methods:
+        if "pencil_certificate" in record and record["engine"] != pencil_zetas.ENGINE:
+            raise InputError("Ambiguous zeta certificate.")
+        module = methods[record["engine"]]
         poly = parse(record.get("polynomial"), record.get("variables"), bounded=False)
         data, strata = module.twisted_terms(record, poly, twist)
         applied, auxiliary = 1, True

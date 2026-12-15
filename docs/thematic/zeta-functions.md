@@ -139,6 +139,26 @@ the original coordinates. Signed integration terms carry auxiliary labels.
 Use `resolve(f)` for charts of the full equation.
 [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-in-a-binomial-coordinate)
 
+### Projective pencils
+
+Atlas can integrate over the projective directions of a block of
+variables when two homogeneous forms on the block occur with
+different monomial coefficients. This includes tangencies where the
+angular equation has isolated ordinary double points.
+
+```atlas
+x, y, z = coordinates("x", "y", "z")
+f = x^3 + x*(y+z) + y^3 + z^3
+C = monodromy_check(f)
+P = zeta_principal_part(C.resolution, "-7/6", twist=6)
+print(C.resolution.engine, P.order, P.leading_coefficient)  # projective-pencil 1 1/6
+```
+
+The `pencil_certificate` records the coordinate partition, the
+two degrees and the number of angular critical zeros. Replay
+checks the projective equations again. Use `resolve(f)` for a
+resolution with charts. [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-on-a-projective-pencil)
+
 ## The monodromy zeta function
 
 Let $F_0$ be the Milnor fibre of $f$ at the origin and $h$ its monodromy. Atlas uses the convention

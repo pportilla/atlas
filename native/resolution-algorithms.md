@@ -674,6 +674,116 @@ still transverse in the remaining torus directions because some entry
 of $D$ is nonzero at every point of the base fibre. This computes the
 transverse Milnor character along the punctured axis.
 
+### Zeta functions on a projective pencil
+
+The [pencil integral](zeta_pencil.cpp) checks coordinate partitions for
+
+$$
+F=\sum_{i=1}^{n-1} c_i x_i^{m_i}+x^\lambda P(z)+Q(z).
+$$
+
+The block $z$ has $b\ge2$ entries. $P,Q$ are homogeneous of degrees
+$d,e$ with $0<d<e$. Write $m_n=e$, $a=(\lambda,d)$,
+$\alpha_i=a_i/m_i$ and $\sigma=1-\sum_i\alpha_i$. The kernel requires
+all $c_i\ne0$, all $a_i>0$ and $\sigma>0$. Blow up the origin of the
+$z$ block. Its radial coordinate is the last of the $n$ toric
+coordinates and $\nu=(1,\ldots,1,b)$.
+
+On each affine chart of $\mathbf P^{b-1}$ the kernel checks smoothness
+of $P,Q$ separately and verifies that the scheme
+
+$$
+P=Q=0,\qquad dQ+u\,dP=0
+$$
+
+is finite and reduced. Here $u$ is a scalar variable and both
+differentials use the projective coordinates. The two smoothness
+tests imply $u\ne0$. At a critical zero of $Q+uP$ its differential
+is zero. Reducedness and dimension zero therefore imply that the
+derivatives of this function have independent differentials. These
+are precisely the ordinary double points of the angular equation.
+They are counted on disjoint first-nonzero charts after the full
+chart tests. Let $M$ be their number. The Euler characteristics of
+the two smooth projective hypersurfaces are the integrals of
+$(1+H)^b$ times $kH/(1+kH)$ for $k=d,e$. For their intersection
+multiply by both factors and add $(-1)^{b-2} M$ to the integral.
+Indeed eliminating one smooth equation leaves an ordinary double
+point of dimension $b-3$, with Milnor number one. For $b=2$ the
+intersection consists of $M$ common roots.
+
+A face is a nonempty selection of the outer vertices $m_i e_i$
+and the mixed vertex $a$ omitting at least one outer vertex.
+Let $\Delta$ be the index of the vertex differences from one
+selected vertex in their saturation. The order group is the
+image of that vertex on the common kernel of the differences.
+The kernel uses integer Bézout operations to find both indices.
+The monomial ratios in the orbit form a torus covering of degree
+$\Delta$. For a singleton the uncut orbit has Euler number $b$,
+and its zero part has the Euler number of the corresponding
+coefficient divisor. For $k>1$ terms the uncut Euler number is
+zero. Over the complement of the coefficient divisors, the Euler
+number of the zero part of the torus fibre is
+$(-1)^{k-2}\Delta$ by inclusion-exclusion. If a coefficient
+vanishes this number is zero since any nonempty zero part then
+has a free torus direction. On the two-term face $a,m_n e_n$
+subtract $M\Delta$ singular points from the smooth zero part.
+The open part uses the given order group and the smooth zero
+part has an additional factor $1/(1+s)$ and order group $\mathbf Z$.
+
+Use lattice measure on the normal cones. Write
+$C=s+\sum_i \nu_i/m_i$, $D_i=\nu_i/m_i$,
+$L_i=D_i+\alpha_i C/\sigma$ and $B=\prod_i m_i$.
+For the set $J$ of selected outer vertices the cone integrals are
+
+$$
+\frac{\Delta}{BC}\left(\prod_{i\notin J} D_i^{-1}
+                  -\prod_{i\notin J} L_i^{-1}\right)
+\quad\text{without the mixed vertex},\qquad
+\frac{\Delta}{B\sigma}\prod_{i\notin J} L_i^{-1}
+\quad\text{with it}.
+$$
+
+In fact write $m_i v_i=r+p_i$ with $p_i=0$ on $J$, where $r$
+is the minimum order. Without a mixed tie integrate $r$ from
+zero to $\sum_i\alpha_i p_i/\sigma$. With the tie solve for $r$
+at the upper endpoint. The Jacobian of the original scaling
+is $1/B$. On a tie the index $\Delta$ converts the measure
+obtained by setting the differences to zero into lattice measure,
+as is seen in integral primitive coordinates.
+
+For each of the $M\Delta$ singular points keep
+$p_1,\ldots,p_{n-1}$ on that tie. These coordinates are independent
+on the normal cone and range over the positive orthant. The omitted
+pure powers have orders $p_i$ after division by the common monomial.
+Their coefficients are units. They can all be set to one locally
+by scaling the normal torus, since the $p_i$ are independent
+characters. This scaling extends over a toric subdivision and has
+a local analytic inverse, by taking local roots of units. The
+angular equation is unchanged since the scaling is inside the
+kernel of the tie character. In coordinates at the torus point it
+becomes a sum of $b$ squares by the analytic Morse lemma. The
+remaining integral is therefore a second simplex calculation with
+coordinates the $p_i$ and the $b$ doubled orders of the squares.
+
+Put $\gamma=(L_1,\ldots,L_{n-1},1/2,\ldots,1/2)$. For any nonempty
+minimum set $S$ in this list, take $\Delta'$ to be the index of
+the new differences on the kernel of the first primitive tie.
+Per singular point the integral is
+
+$$
+\frac{\Delta\Delta'}{B\sigma\,2^b}
+\frac{1}{s+\sum_i\gamma_i}\prod_{i\notin S}\gamma_i^{-1}.
+$$
+
+This follows by integrating the common minimum and then each
+positive excess separately. The torus weights are now the
+singleton and hyperplane weights over a point with degree
+$\Delta'$. For twists use the order of the original monomial
+plus that minimum on the joint kernel. All these terms enter
+the same [signed integral accumulator](zeta_integrals.hpp) as
+the binomial calculation. Replay repeats the geometric tests
+and reconstructs the order groups before applying a twist.
+
 ### Deciding nearby monodromy eigenvalues for a pole
 
 Let $f\in\mathbf Q[x_1,\ldots,x_n]$ define a complex hypersurface germ at the origin and let $s_0$ be a pole of its reduced local topological zeta function. The exponentials of the roots of the local Bernstein–Sato polynomial $b_{f,0}$ are exactly the union of the monodromy eigenvalues on Milnor cohomology at points of the hypersurface arbitrarily close to the origin, including the origin. This accounts for eigenvalues in cohomological degrees whose contributions cancel in an alternating zeta function. Saito’s bound for the reduced $b$-function and the ordinary factor $s+1$ put every root in $[-n,0)$. These statements apply to nonisolated and nonreduced germs. Consequently checking the $n$ numbers in $(s_0+\mathbf Z)\cap[-n,0)$ decides the eigenvalue question for that pole. A single root certifies presence. Absence requires every one of these tests to finish. [Budur, §4.3, the single-function case of Malgrange–Kashiwara](https://www.numdam.org/article/AIF_2015__65_2_549_0.pdf) · [Saito, Proposition 0.3 and Theorem 0.4](https://www.numdam.org/item/10.24033/bsmf.2227.pdf)

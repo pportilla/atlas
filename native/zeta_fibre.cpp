@@ -2,6 +2,7 @@
 // coefficient divisor. The linear forms on the two sides can have
 // common factors, and the smooth torus zero may have multiplicity m.
 #include "zeta_fibre.hpp"
+#include "zeta_integrals.hpp"
 #include "local_monomial.hpp"
 #include "polynomial_pullback.hpp"
 #include "rational_sparse_json.hpp"
@@ -260,70 +261,9 @@ Directions orders(const Fibre& f, const Json::Value& request, size_t n, bool& tr
     return result;
 }
 
-using Factors = std::vector<std::pair<Z,Z>>; // (multiplicity, discrepancy)
+using integration::Factors;
+using integration::Integrals;
 using Cone = std::vector<Direction>;
-struct Integrals {
-    std::map<Factors,Q> terms;
-    std::map<Z,Q> euler;
-    Q mass = 0;
-    Z twist;
-    size_t steps = 0;
-
-    // A twist selects exactly the contributions whose lattice of
-    // orders is contained in twist*Z. For an exact lattice g*Z,
-    // g times the 1/s coefficient at infinity gives the total Euler
-    // characteristic of the open divisors of multiplicity g.
-    void add(const Z& g, Factors factors, Q weight) {
-        if (g <= 0 || factors.empty()) throw std::invalid_argument("Empty order cone over the origin.");
-        Q at_zero = weight;
-        for (auto& [n,nu] : factors) {
-            at_zero /= nu;
-            Z d = gcd(n,nu);
-            weight /= d;
-            n /= d;
-            nu /= d;
-        }
-        mass += at_zero;
-        if (factors.size() == 1) euler[g] += weight*g/factors.front().first;
-        if (g % twist != 0) return;
-        std::sort(factors.begin(),factors.end());
-        terms[factors] += weight;
-    }
-
-    Json::Value output() const {
-        if (mass != 1) throw std::invalid_argument("The binomial integral fails Z(0) = 1.");
-        Json::Value result;
-        result["monodromy"] = result["data"] = result["strata"] = Json::arrayValue;
-        for (const auto& [g,c] : euler) if (c) {
-            if (c.get_den() != 1) throw std::invalid_argument("Nonintegral binomial Milnor character.");
-            Json::Value pair;
-            pair.append(g.get_str());
-            pair.append(c.get_num().get_str());
-            result["monodromy"].append(std::move(pair));
-        }
-        size_t id = 0;
-        for (const auto& [factors,c] : terms) if (c) {
-            Json::Value labels(Json::arrayValue);
-            Z scale = c.get_den();
-            for (const auto& [n,nu] : factors) {
-                Json::Value row;
-                std::string label = "A" + std::to_string(++id);
-                row["component"] = label;
-                row["n"] = Z(scale*n).get_str();
-                row["nu"] = Z(scale*nu).get_str();
-                row["auxiliary"] = true;
-                result["data"].append(std::move(row));
-                labels.append(label);
-                scale = 1;
-            }
-            Json::Value stratum;
-            stratum.append(std::move(labels));
-            stratum.append(c.get_num().get_str());
-            result["strata"].append(std::move(stratum));
-        }
-        return result;
-    }
-};
 
 // The primitive wall functional is (b-a)/(m*content). Its kernel
 // lattice is saturated, and the order on this kernel has content
