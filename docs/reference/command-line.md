@@ -68,8 +68,11 @@ These commands compute from a record saved with `--json` without resolving again
 ```sh
 ./atlas monodromy cusp.json
 ./atlas monodromy --json cusp.json
+./atlas zeta-principal-part cusp.json --at=-5/6 --json
 ./atlas recompute-dual-complex cusp.json
 ```
+
+`./atlas zeta-principal-part` expands the topological zeta function of a saved germ at an exact rational point. Use `--twist 2` to select the divisibility twist of order two. With `--json` the [Laurent coefficients](../thematic/zeta-functions.md#laurent-coefficients) include the contributions of the individual summands.
 
 `./atlas monodromy` replays the certificate of the record and prints the monodromy zeta function and the Euler characteristic of the Milnor fibre. With `--json` it prints the complete zeta function record, including A’Campo's contribution of each divisor. `./atlas recompute-dual-complex` prints the dual complex rebuilt from the charts as JSON, and also reads compressed `.json.gz` records. Both exit with status 0 on success and 3 when the result is incomplete. [Resolution records](../thematic/resolution-records.md#save-and-replay-the-cusp)
 

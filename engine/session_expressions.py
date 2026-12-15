@@ -18,7 +18,7 @@ from .session_localization import LocalFraction
 from .session_polynomial import Polynomial, _CoordinateSpace
 from .session_quotient import QuotientElement
 from .session_rings import RING_PRESERVING_CALLS, SessionRings
-from .session_values import Divisor, DualComplex, Resolution
+from .session_values import Divisor, DualComplex, Resolution, ZetaPrincipalPart
 
 
 _EVALUATION_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError,
@@ -418,7 +418,7 @@ class Evaluator:
             source, _, _, known = self._assignment_value(node.value)
             # These documented properties return detached JSON. A field called
             # "record" on an arbitrary dictionary may still contain Atlas values.
-            detached = (node.attr == "record" and isinstance(source, (Resolution, DualComplex, _Result))
+            detached = (node.attr == "record" and isinstance(source, (Resolution, DualComplex, ZetaPrincipalPart, _Result))
                         or node.attr == "result" and isinstance(source, _Result))
             return _field(source, node.attr), None, False, detached or (known and isinstance(source, dict))
         return self._value(node), None, False, isinstance(node, ast.Name) and node.id in self.variables
@@ -555,7 +555,7 @@ class Evaluator:
     @staticmethod
     def _index(value, index):
         # Scripts can keep indexing the original complex and vertex records.
-        if isinstance(value, (DualComplex, Divisor)):
+        if isinstance(value, (DualComplex, Divisor, ZetaPrincipalPart)):
             value = value._record
         if isinstance(value, dict):
             if index not in value:

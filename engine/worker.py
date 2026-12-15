@@ -7,7 +7,7 @@ from .polynomial import InputError
 from .resolution_errors import computation_limits
 
 
-def _response(read_request, *, replay=False, verify=False):
+def _response(read_request, *, replay=False, verify=False, principal=False):
     """Use the same resolution and exception mapping on the API and CLI."""
     started = perf_counter()
     request = None
@@ -16,7 +16,10 @@ def _response(read_request, *, replay=False, verify=False):
         if isinstance(request,dict) and request.get("search","exhaustive")=="exhaustive" and hasattr(sys,"set_int_max_str_digits"):
             # Generated number-field certificates may need larger exact integers.
             sys.set_int_max_str_digits(0)
-        if verify:
+        if principal:
+            from .zeta_principal import principal_part_record
+            data = principal_part_record(request)
+        elif verify:
             from .prime_resolution import verify_resolution
             data = verify_resolution(request)
         elif replay:
@@ -29,7 +32,7 @@ def _response(read_request, *, replay=False, verify=False):
         data, status = {'error':str(exc)}, 400
     except computation_limits() as exc:
         reason = str(exc) or 'Computation budget exceeded.'
-        if not verify and not replay and isinstance(request, dict) and request.get("search") == "quick":
+        if not verify and not replay and not principal and isinstance(request, dict) and request.get("search") == "quick":
             from .resolve import inconclusive
             data, status = inconclusive(request, {"description": reason}, 1000*(perf_counter()-started)), 200
         else:
@@ -52,7 +55,8 @@ def evaluate(request):
 def main():
     from .polynomial import integer_from_decimal
     print(json.dumps(_response(lambda: json.load(sys.stdin, parse_int=integer_from_decimal),
-                               replay=sys.argv[1:] == ['--zetas'], verify=sys.argv[1:] == ['--verify']), separators=(',',':')))
+                               replay=sys.argv[1:] == ['--zetas'], verify=sys.argv[1:] == ['--verify'],
+                               principal=sys.argv[1:] == ['--principal-part']), separators=(',',':')))
 
 
 if __name__=='__main__':

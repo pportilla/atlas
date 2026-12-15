@@ -2,13 +2,14 @@
 import json
 
 from .help_card import usage_card
-from .session_values import Branch, Chart, Divisor, DualComplex, Resolution
+from .session_values import Branch, Chart, Divisor, DualComplex, Resolution, ZetaPrincipalPart
 
 
 _CHART_DOC = "docs/tutorial/resolving-a-cusp.md#look-inside-a-chart"
 _CUSP_DOC = "docs/tutorial/resolving-a-cusp.md#follow-the-branch-to-the-exceptional-divisor"
 _COMPLEX_DOC = "docs/thematic/resolution-records.md#chart-and-complex-conventions"
 _MODE_DOC = "docs/thematic/resolution-records.md#resolution-modes"
+_LAURENT_DOC = "docs/thematic/zeta-functions.md#laurent-coefficients"
 
 _LOCAL_DOC = "docs/thematic/prime-resolution.md#resolve-at-a-prime"
 _LOCAL_FIELDS = {
@@ -26,6 +27,28 @@ _LOCAL_FIELDS = {
 # Examples use the requested binding. The saved record selects IDs and supplies
 # alternatives for empty lists and partial charts without computing equations.
 _PAGES = {
+    ZetaPrincipalPart: {
+        "": ("{n} is the principal part at {at} for {origin} over {ring}, with twist {twist}.",
+             "{n}.order\n{n}.coefficients\n{n}.groups", _LAURENT_DOC),
+        "resolution": ("{n}.resolution owns the integral used for {n}.", "{n}.resolution", _LAURENT_DOC),
+        "at": ("{n}.at is the exact centre of the Laurent expansion.", "{n}.at", _LAURENT_DOC),
+        "twist": ("{n}.twist is the divisibility order applied before expansion.", "{n}.twist", _LAURENT_DOC),
+        "order": ("{n}.order is the pole order after cancellation, or zero at a regular point.",
+                  "{n}.order\n{n}.maximum_order", _LAURENT_DOC),
+        "maximum_order": ("{n}.maximum_order is the largest order in a nonzero summand before cancellation.",
+                          "{n}.maximum_order\n{n}.order", _LAURENT_DOC),
+        "leading_coefficient": ("{n}.leading_coefficient is the highest surviving pole coefficient, or zero.",
+                                "{n}.leading_coefficient", _LAURENT_DOC),
+        "coefficients": ("{n}.coefficients lists coefficients from the simple pole to the highest summand order.",
+                         "{n}.coefficients", _LAURENT_DOC),
+        "groups": ("{n}.groups collects contributions with the same vanishing denominator labels.",
+                   "{n}.groups", _LAURENT_DOC),
+        "auxiliary": ("{n}.auxiliary says whether the labels refer to signed integration terms.",
+                      "{n}.auxiliary", _LAURENT_DOC),
+        "status": ("{n}.status records completion of the expansion.", "{n}.status", _LAURENT_DOC),
+        "record": ("{n}.record is a detached copy of the coefficients and contribution lists.",
+                   "{n}.record", _LAURENT_DOC),
+    },
     Resolution: {
         "": ("A resolution records the charts and exceptional divisors above the origin.",
              "{n}.polynomial\n{n}.charts\n{n}.dual_complex", _MODE_DOC),
@@ -294,7 +317,13 @@ def resolution_help(topic, variables):
                    chart_id='"B3.u"', divisor_id='"E3"')
     if resolution is not None and owner and "generators" in resolution._record:
         context["source"] = f"{owner}.ideal"
-    if kind is DualComplex:
+    if kind is ZetaPrincipalPart:
+        from .polynomial import integer_text, rational_text
+        context.update(at=rational_text(value._record["at"]), twist=integer_text(value._record["twist"]),
+                       origin=owner or f"the resolution of {_source_label(resolution, variables)}")
+        if field == "groups" and value._record["groups"]:
+            example = "{n}.groups[0].components\n{n}.groups[0].coefficients\n{n}.groups[0].strata"
+    elif kind is DualComplex:
         summary, example = _complex_card(value, field, summary, example, context, resolution, owner)
     elif value is not None and kind is Resolution:
         summary, example = _resolution_card(value, field, summary, example, context, variables)

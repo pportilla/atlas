@@ -201,6 +201,12 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
         if contact is not None:
             contact["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
             return contact
+    if request.get("zetas_only"):
+        from .separated_zetas import separated_record
+        separated = separated_record(p, variables, kinds, request)
+        if separated is not None:
+            separated["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
+            return separated
     from .strata import annotate_complex, proposal_chart_outputs, resolution_strata
     verified = []
 

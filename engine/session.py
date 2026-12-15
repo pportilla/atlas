@@ -22,12 +22,13 @@ from .session_monodromy import check_resolution, inconclusive_check
 from .session_polynomial import QQ, Polynomial, _CoordinateSpace, coordinates as coordinates, session_declarations
 from .session_quotient import QuotientElement, QuotientIdeal, QuotientRing, quotient_ring
 from .session_rings import ring_bindings
-from .session_values import Divisor, DualComplex, Resolution
+from .session_values import Divisor, DualComplex, Resolution, ZetaPrincipalPart
+from .zeta_principal import zeta_principal_part
 from .zoo_search import zoo_search
 
 
 def json_value(value):
-    if isinstance(value, (DualComplex, Divisor)):
+    if isinstance(value, (DualComplex, Divisor, ZetaPrincipalPart)):
         return json_value(value._record)
     if isinstance(value, (QuotientElement, QuotientIdeal, QuotientRing)):
         return value.result
@@ -263,6 +264,7 @@ def new_session(calculate):
                              "matrix_analysis": matrix_analysis, "modular_arithmetic": modular_arithmetic,
                              "recompute_dual_complex": recompute_dual_complex, "dual_complex": dual_complex,
                              "monodromy_check": monodromy_check, "zoo_search": zoo_search,
+                             "zeta_principal_part": zeta_principal_part,
                              "jung_resolution": jung_resolution,
                              "len": len, "print": print, "print_json": print_json,
                              "quotient_ring": quotient_ring, "hom": hom, **algebra, **ring_bindings(rings),

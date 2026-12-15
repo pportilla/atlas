@@ -22,6 +22,29 @@ class _RecordView:
         raise ValueError(f"{type(self).__name__} has no recorded field {name!r}.")
 
 
+class ZetaPrincipalPart(_RecordView):
+    """Laurent data linked to the resolution that supplied the Euler summands."""
+    _members = ("resolution", "record")
+
+    def __init__(self, resolution, record):
+        super().__init__(record)
+        self._resolution = resolution
+
+    @property
+    def resolution(self):
+        return self._resolution
+
+    @property
+    def record(self):
+        return deepcopy(self._record)
+
+    def __repr__(self):
+        from .polynomial import integer_text, rational_text
+        data = self._record
+        return (f"ZetaPrincipalPart(at={rational_text(data['at'])}, twist={integer_text(data['twist'])}, "
+                f"order={data['order']}, leading_coefficient={rational_text(data['leading_coefficient'])})")
+
+
 class _Component(_RecordView):
     def __init__(self, resolution, record):
         super().__init__(record)

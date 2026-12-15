@@ -63,6 +63,51 @@ $$\frac{1}{2s+2}+\frac{1}{3s+3}-\frac{1}{6s+5}+\frac{1}{(2s+2)(6s+5)}+\frac{1}{(
 
 Every pole lies among the candidates $-\nu_i/N_i$. Here they are $-1$ (from `E1`, `E2` and the strict transform) and $-5/6$ (from `E3`). In general a candidate can cancel. `T.poles` keeps only the poles that survive, with their orders.
 
+## Laurent coefficients
+
+Use `zeta_principal_part(R, at, twist=1)` to inspect the cancellations at a rational point. `R` can also be the `.resolution` of a pole check. Give the centre as an integer, an exact rational, or a string such as `"-5/6"`.
+
+```atlas
+x, y, z = coordinates("x", "y", "z", coeffs=QQ)
+R = resolve(x^2*y^2*z^3)
+P = zeta_principal_part(R, "-1/2")
+print(P.order, P.leading_coefficient)   # 2 -1/2
+print(P.coefficients[0])                # -3
+print(P.resolution == R)                # True
+```
+
+`P.coefficients` lists the coefficients of $(s-a)^{-1},(s-a)^{-2},\ldots$ in that order, with $a$ given by `P.at`. Here $Z(s)=1/((2s+1)^2(3s+1))$. The derivative of $1/(3s+1)$ contributes the simple pole coefficient $-3$.
+
+- `P.maximum_order` is the largest order in a summand with nonzero Euler weight. The coefficient list extends to that order, including zeros after cancellation.
+- `P.order` is the surviving order. At a regular point it and `P.leading_coefficient` are zero. When no summand has a pole the coefficient list is empty.
+- `P.groups` collects terms with the same set of vanishing denominators. Each group has `components`, `coefficients`, `order`, `leading_coefficient` and `strata`. Each entry of `strata` includes all its components, its Euler weight and its expansion.
+- `P.resolution` gives the original resolution. `P.record` gives a detached copy of the expansion. `P.auxiliary` marks labels of signed integration terms, as in a sum or contact calculation.
+
+With `twist=d` for a positive integer $d$, the integral keeps a stratum only when $d$ divides every $N_i$ on it. Atlas applies this condition to the geometric strata. Separated sums use the corresponding twisted integral on the summands. Plane contact certificates supply only the ordinary integral.
+
+```atlas
+u, v = coordinates("u", "v")
+R = resolve(v^2-u^5)
+Q = zeta_principal_part(R, "-4/5")
+print(Q.maximum_order, Q.order)         # 1 0
+```
+
+From the [command line](../reference/command-line.md#read-a-saved-record), run `./atlas zeta-principal-part cusp.json --at=-5/6 --json`. The [HTTP endpoint](../reference/http-and-compute.md#request-a-resolution) takes the same saved record, centre and twist.
+
+## Sums in disjoint coordinates
+
+For zeta functions alone, Atlas can split an equation into summands in independent sets of variables. It groups coordinates appearing in a common monomial, resolves each block and computes the two functions by exact arithmetic. The split also works with a nonreduced summand.
+
+```atlas
+x, y, z = coordinates("x", "y", "z")
+C = monodromy_check((x^2+y^3)^2 + z^2)
+print(C.resolution.engine)                          # separated-sum
+print(C.topological_zeta.expression)                # (2*s^2 + 12*s + 11)/((s + 1)^2*(12*s + 11))
+print(zeta_principal_part(C.resolution, -1).order)  # 2
+```
+
+A `separated-sum` record has status `zetas_computed`. Its `sum_certificate.summands` stores the ordered coordinate blocks and their equations. Each block that needs charts carries its embedded resolution. Replay checks these against the input and recomputes the integral. The denominator labels in `topological_zeta` refer to signed terms in the formula. Use `resolve(f)` for geometric divisors of the full equation. [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-of-separated-sums)
+
 ## The monodromy zeta function
 
 Let $F_0$ be the Milnor fibre of $f$ at the origin and $h$ its monodromy. Atlas uses the convention
@@ -159,7 +204,7 @@ When no zeta function at or near the origin contains the predicted eigenvalue, a
 
 ```atlas
 R = ring("x", "y", "z")
-P = monodromy_check(z^3 + x^4*y + x^5)
+P = monodromy_check(resolve(z^3 + x^4*y + x^5))
 print(P.status)                                # verified
 print(P.monodromy_zeta.expression)             # 1/(1-T^3)
 p = P.poles[1]

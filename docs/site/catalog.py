@@ -329,6 +329,13 @@ _GROUPS = {
              example("Resolve a quadric in characteristic two", "prime_resolution", "wild_quadrics_and_higher_dimension"),
              example("Blow up a double conic along its curve with method weighted", "weighted_resolution",
                      "a_double_conic_is_blown_up_along_its_curve"))),
+        "zeta_principal_part": Entry(
+            (native("Expand a product of linear denominators", "zeta_sum", "Expansion expand("),
+             native("Group the Laurent coefficients", "zeta_sum", "Json::Value principal_part("),
+             native("Compose the summand integrals", "zeta_sum", "Profile join(")),
+            (example("Expand the regular factors and check cancellation", "separated_zetas",
+                     "expansion_includes_derivatives_and_cancellation"),
+             example("Check divisibility twists", "separated_zetas", "published_suspension_twists"))),
         "monodromy_check": Entry(
             (native("Pole orders and monodromy witnesses", "monodromy", "Json::Value pole_data("),
              native("Transverse compositions on critical components", "monodromy",

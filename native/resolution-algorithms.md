@@ -488,6 +488,69 @@ The dual complex counts geometric irreducible components of intersections. The z
 
 For each nonzero Euler characteristic $c_I$, the kernel forms the fraction $c_I/\prod_{i\in I}(N_i s+\nu_i)$ in $\mathbf Q(s)$. Each denominator uses only the components of its stratum. An occupied level $j$ holds a sum of $2^j$ such terms. Adding two occupied sums of equal size yields the sum at the next level. FLINT reduces each sum to coprime integer polynomials with positive denominator leading coefficient. Summing the occupied levels gives the Denef–Loeser function exactly. Zero-Euler rows contribute nothing and their component indices are still validated. Every $\nu_i$ is positive, so the denominator is nonzero at the origin. Comparing constant coefficients checks $Z(0)=1$. Factoring the final reduced numerator and denominator gives the displayed rational function and the true pole orders. Every denominator factor divides a product of the original linear factors. Each surviving pole is associated with all components having that slope in input order. [Native reduction](zeta.cpp) · [Denef and Loeser (1992)](https://webusers.imj-prg.fr/~francois.loeser/jams92.pdf)
 
+### Zeta functions of separated sums
+
+The [native kernel](zeta_sum.cpp) separates the variables by the connected
+components of the hypergraph of monomial supports. It uses exact partial
+fractions to combine the embedded strata supplied by the [block
+resolutions](../engine/separated_zetas.py).
+
+For a single block group the nonempty strata by $d=\gcd_{i\in I}N_i$.
+Let $A_d(t)$ be the inverse Laplace transform of their contribution to
+$Z(s)$, so a term $c/(s+a)^k$ becomes $c\,e^{-at}t^{k-1}/(k-1)!$.
+Write $A=\sum A_d$ and $S(t)=\int_t^\infty A(r)\,dr$. Then $S(0)=1$.
+The kernel stores the finite table $W_d=[d=1]S-A_d$.
+To add blocks $f(x)$ and $g(y)$ it performs the product
+
+$$
+ W_{f+g,m}(t)=
+ \sum_{\operatorname{lcm}(d,e)=m}
+ \gcd(d,e)^2 W_{f,d}(t) W_{g,e}(t).
+$$
+
+To see the weight, apply change of variables to the product of the
+resolutions. Keep the whole boundary, including axes of order zero for
+the sum. In a pair of strata let $u=N\cdot a$, $v=M\cdot b$ be the two
+orders on their positive valuation orthants. The density of $u$ for
+the measure $e^{-\nu\cdot a}da$ is the inverse Laplace transform of
+$\prod_i(\nu_i+N_i s)^{-1}$. The regions $u<v$ and $v<u$ therefore give
+$A_f S_g+S_f A_g$ before Laplace transformation. In the first region a
+divisibility twist of order $l$ keeps the full cones precisely for $l\mid d$.
+In the second it requires $l\mid e$.
+
+In a regular subdivision respecting $u=v$, only maximal cones and facets
+in the equality wall can contribute. Other orbits have a free torus
+factor. On the wall put $h=\gcd(d,e)$. Its primitive equation is
+$(u-v)/h=0$, so its lattice measure is $h$ times the density for $u-v=0$.
+On each one-dimensional orbit the binomial has $h$ distinct roots.
+The complement has Euler characteristic $-h$, and the roots themselves
+contribute $h/(1+s)$ in the ordinary integral. The wall thus subtracts
+$s/(1+s)$ times the Laplace transform of $h^2 A_{f,d}A_{g,e}$.
+For $l>1$ the strict transform drops out. The common orders on the wall
+form $\operatorname{lcm}(d,e)\mathbb Z$, giving the divisibility test
+$l\mid\operatorname{lcm}(d,e)$. Summing these contributions gives the
+product above, with ordinary and twisted outputs
+
+$$
+ Z(s)=\frac{1-s\sum_d\mathcal L(W_d)(s)}{1+s},
+ \qquad Z^{(l)}(s)=-\sum_{l\mid d}\mathcal L(W_d)(s)\quad(l>1).
+$$
+
+The single power specialization agrees with [Artal Bartolo, González
+Pérez, González Villa and León Cardenal, Theorem 5.11](https://arxiv.org/abs/2604.24523).
+The implementation clears coefficient denominators into auxiliary linear
+factors before ordinary rational reduction. It checks $dW_d(0)$ against
+the coefficient of the regular cyclic character of order $d$ in one
+minus the alternating Milnor character. This second computation tensors
+the reduced characters by Thom–Sebastiani with a single gcd weight.
+
+For an individual Laurent expansion, factor out the powers of $s-a$
+from all matched labels. With $k$ matched labels, successive divisions by
+the remaining factors need only $k$ Taylor coefficients. The kernel adds
+the resulting vectors within each set of matched labels and again over
+all sets. For a separated sum it applies the twist before converting to
+auxiliary factors.
+
 ### Deciding nearby monodromy eigenvalues for a pole
 
 Let $f\in\mathbf Q[x_1,\ldots,x_n]$ define a complex hypersurface germ at the origin and let $s_0$ be a pole of its reduced local topological zeta function. The exponentials of the roots of the local Bernstein–Sato polynomial $b_{f,0}$ are exactly the union of the monodromy eigenvalues on Milnor cohomology at points of the hypersurface arbitrarily close to the origin, including the origin. This accounts for eigenvalues in cohomological degrees whose contributions cancel in an alternating zeta function. Saito’s bound for the reduced $b$-function and the ordinary factor $s+1$ put every root in $[-n,0)$. These statements apply to nonisolated and nonreduced germs. Consequently checking the $n$ numbers in $(s_0+\mathbf Z)\cap[-n,0)$ decides the eigenvalue question for that pole. A single root certifies presence. Absence requires every one of these tests to finish. [Budur, §4.3, the single-function case of Malgrange–Kashiwara](https://www.numdam.org/article/AIF_2015__65_2_549_0.pdf) · [Saito, Proposition 0.3 and Theorem 0.4](https://www.numdam.org/item/10.24033/bsmf.2227.pdf)

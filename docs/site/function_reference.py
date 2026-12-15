@@ -326,6 +326,11 @@ FUNCTIONS = {
     'dual_complex': entry('The same complex as `recompute_dual_complex`, as a plain dictionary with `vertices`, '
                           '`cells` and `status`. Use `recompute_dual_complex` for vertices linked to the divisors.',
                           resolution='A resolution returned by `resolve`.'),
+    'zeta_principal_part': entry('Exact pole order and coefficients grouped by vanishing denominator labels, '
+                                 'linked to the supplied resolution by `.resolution`.',
+                                 resolution='A resolution or the `.resolution` of a pole check.',
+                                 at='An integer or exact rational centre, such as `"-5/6"`.',
+                                 twist='A positive divisibility order. The default 1 gives the ordinary integral.'),
     'monodromy_check': entry('A pole check `P`. `P.status` is `"verified"` when every pole of the topological '
                              'zeta function has a monodromy eigenvalue witness at or near the origin, `"refuted"` '
                              'when an exhaustive check finds a pole whose eigenvalue is absent, and `"unresolved"` or '

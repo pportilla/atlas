@@ -91,7 +91,9 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         parts = path.split('/')
         zeta_job = parts[3] if len(parts) == 5 and parts[1:3] == ['api', 'searches'] and parts[4] == 'zetas' else None
-        verify = path == "/api/verify-resolution"
+        verification = {"/api/verify-resolution": "--verify",
+                        "/api/zeta-principal-part": "--principal-part"}.get(path)
+        verify = verification is not None
         replay = zeta_job is not None or path == '/api/zetas'
         algebra = path in ('/api/algebra', '/api/algebra/exhaustive')
         exhaustive = path in ('/api/searches', '/api/algebra/exhaustive')
@@ -143,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 from subprocess import TimeoutExpired
                 from .worker_process import run_worker
                 try:
-                    return self.obj(*run_worker(["engine.worker", "--verify"], data, MAX_SECONDS, owner=self.server.workers))
+                    return self.obj(*run_worker(["engine.worker", verification], data, MAX_SECONDS, owner=self.server.workers))
                 except TimeoutExpired:
                     return reject(422, "Verification exceeded the request time budget.")
                 except RuntimeError as error:
@@ -234,6 +236,11 @@ def make_parser():
     script=sub.add_parser('run',help='run an Atlas script')
     script.add_argument('file',help='UTF-8 Atlas script or - for standard input')
     zeta=sub.add_parser('monodromy',help='compute the local monodromy zeta function from a saved resolution')
+    principal = sub.add_parser('zeta-principal-part', help='expand a saved topological zeta integral at a rational point')
+    principal.add_argument('record', help='Atlas resolution JSON or JSON.gz file, or - for standard input')
+    principal.add_argument('--at', required=True, help="exact rational centre, for example --at=-5/6")
+    principal.add_argument('--twist', default='1', help="positive divisibility order")
+    principal.add_argument('--json', action='store_true', help="print coefficients and groups as JSON")
     zeta.add_argument('record',help='Atlas resolution JSON file, or - for standard input')
     zeta.add_argument('--json',action='store_true',help="print factors and A'Campo contributions")
     incidence=sub.add_parser('recompute-dual-complex', aliases=['dual-complex'],
@@ -265,27 +272,37 @@ def run_command(parser, argv):
     if args.command=='run':
         from .session import run_script
         return run_script(args.file, calculate_resolution)
-    if args.command in ('recompute-dual-complex', 'verify-resolution'):
+    if args.command in ('recompute-dual-complex', 'verify-resolution', 'zeta-principal-part'):
         import gzip
+        from .polynomial import integer_from_decimal
         from .resolution_complex import dual_complex
+        action = {"verify-resolution": "verify the resolution", "recompute-dual-complex": "compute the dual complex",
+                  "zeta-principal-part": "expand the topological zeta function"}[args.command]
         try:
             if args.record=='-':
-                record=json.load(sys.stdin)
+                record=json.load(sys.stdin, parse_int=integer_from_decimal)
             else:
                 opener=gzip.open if args.record.endswith('.gz') else open
                 with opener(args.record, 'rt', encoding='utf-8') as stream:
-                    record=json.load(stream)
-            if args.command == 'verify-resolution':
+                    record=json.load(stream, parse_int=integer_from_decimal)
+            if args.command == 'zeta-principal-part':
+                from .zeta_principal import principal_part_record
+                result = principal_part_record(dict(record=record, at=args.at, twist=integer_from_decimal(args.twist)))
+                if not args.json:
+                    print("Pole order =", result["order"])
+                    for k, coefficient in enumerate(result["coefficients"], 1):
+                        print(f"Coefficient of (s - ({result['at']}))^(-{k}) =", coefficient)
+                    return 0
+            elif args.command == 'verify-resolution':
                 from .prime_resolution import verify_resolution
                 result=verify_resolution(record)
             else:
                 result=dual_complex(record)
         except (OSError, ValueError, ArithmeticError, KeyError, TypeError, RuntimeError) as error:
-            action = "verify the resolution" if args.command == "verify-resolution" else "compute the dual complex"
             print(f"Cannot {action}: {error}",file=sys.stderr)
             return 2
         print(json.dumps(result,indent=2,ensure_ascii=False))
-        return 0 if result['status'] in ('verified', 'complete') else 3
+        return 0 if result['status'] in ('verified', 'complete', 'computed') else 3
     if args.command=='monodromy':
         from .resolution_zetas import replay_zetas
         try:

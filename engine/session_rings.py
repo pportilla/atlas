@@ -17,7 +17,7 @@ from .session_localization import LocalRing, LocalFraction, LocalIdeal, Localiza
 from .session_polynomial import QQ, Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .jung import JungResolution
-from .session_values import Branch, Chart, Divisor, DualComplex, Resolution
+from .session_values import Branch, Chart, Divisor, DualComplex, Resolution, ZetaPrincipalPart
 
 
 # Named calls with two positional arguments whose results always lie in a ring
@@ -53,6 +53,8 @@ def owner(value):
         return value._space
     if isinstance(value, Resolution):
         return value._source_space
+    if isinstance(value, ZetaPrincipalPart):
+        return value.resolution._source_space
     if isinstance(value, JungResolution):
         return value._source_space
     if isinstance(value, Chart):

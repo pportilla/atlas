@@ -130,6 +130,9 @@ def _replay_zetas(request):
     # pair alongside the newly requested one on the very same saved strata.
     kinds = tuple(kind for kind in KINDS if kind in kinds or
                   (isinstance(saved := record.get(kind + "_zeta"), dict) and saved.get("status") == "computed"))
+    if "sum_certificate" in record or record.get("engine") == "separated-sum":
+        from .separated_zetas import replay_sum
+        return replay_sum(record, poly, kinds)
     embedded = record.get("embedded_companion")
     if embedded is not None:
         if record["mode"] != "intrinsic" and record.get("engine") != "weighted":

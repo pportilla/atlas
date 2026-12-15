@@ -30,6 +30,10 @@ For the cusp the response is HTTP 200 and `status` is `"resolved"`. In the recor
 
 For zeta functions alone, send `"zetas_only": true` in embedded mode. Atlas can then return `"status": "zetas_computed"` with a replayable plane contact certificate. The default selection includes both functions. An explicit `zetas` list selects individual functions. [Three-graph example](../thematic/zeta-functions.md#germs-made-of-polynomial-graphs) · [Four-graph example](../thematic/zeta-functions.md#four-graphs) · [Three quadratic translates](../thematic/zeta-functions.md#three-quadratic-translates)
 
+For a [sum in disjoint coordinates](../thematic/zeta-functions.md#sums-in-disjoint-coordinates), a zeta-only request can return a `sum_certificate` with the equations and resolutions of its summands.
+
+To expand a saved integral, send `POST /api/zeta-principal-part` with the saved object as `record`, the centre as `at` (for example `"-5/6"`) and an optional positive integer `twist` (default 1). The response contains the surviving `order` and rational strings for the [Laurent coefficients](../thematic/zeta-functions.md#laurent-coefficients), beginning with the simple pole.
+
 Choose `search` according to how your client will receive the result.
 
 | Request to `/api/resolve` | How to read the response |

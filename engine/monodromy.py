@@ -76,7 +76,7 @@ def _quotient(factors):
     return f"{top}/{bottom}" if len(denominator) == 1 else f"{top}/({bottom})"
 
 
-def _nearby_strata(polynomial, variables, data, strata, origin_factors):
+def _nearby_strata(polynomial, variables, data, strata, origin_factors, *, compositions=True):
     rows = _request("nearby_strata", width=len(variables), terms=encode_terms(polynomial),
                     data=numerical_rows(data), strata=stratum_rows(strata), origin_factors=factor_rows(origin_factors))
     equations = {row["component"]: row["equation"] for row in data if "equation" in row}
@@ -108,6 +108,8 @@ def _nearby_strata(polynomial, variables, data, strata, origin_factors):
                 transverse_germ=format_poly(decode_terms(row["germ"]), names), multiplicity=row["multiplicity"],
             )
         result.append(stratum)
+    if not compositions:
+        return result, False
     compositions, stopped = _transverse_search(polynomial, variables)
     return result + compositions, stopped
 

@@ -2,6 +2,7 @@
 #include "rational_sparse_json.hpp"
 #include "monodromy_local_b.hpp"
 #include "monodromy_transverse.hpp"
+#include "zeta_sum.hpp"
 #include "primary_decomposition.hpp"
 #include "groebner.hpp"
 #include <flint/fmpq.h>
@@ -780,6 +781,8 @@ Json::Value pole_data(const Json::Value& r) {
 }
 Json::Value compute(const Json::Value& r) {
     const std::string op = r["operation"].asString();
+    if (op == "zeta_summands" || op == "zeta_sum" || op == "zeta_principal_part")
+        return atlas::monodromy::zeta_operation(r);
     if (op == "acampo") return acampo(r["rows"]);
     if (op == "acampo_strata") return acampo_strata(r);
     if (op == "cyclotomic") return cyclotomic(r["factors"], integer(r["order"])).get_str();

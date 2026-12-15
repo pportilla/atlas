@@ -20,7 +20,7 @@ from .session_localization import LocalRing, LocalFraction, LocalIdeal, Localiza
 from .session_polynomial import Polynomial, _Coordinates, _CoordinateSpace
 from .session_quotient import QuotientElement, QuotientRing
 from .session_rings import RingDeletion, owner
-from .session_values import Branch, Chart, Divisor, DualComplex, Resolution
+from .session_values import Branch, Chart, Divisor, DualComplex, Resolution, ZetaPrincipalPart
 
 
 # Follows the heading of the ring that new polynomials and ideals use by default.
@@ -101,6 +101,8 @@ def _describe(value):
         return "Charts", value.id
     if isinstance(value, Resolution):
         return "Resolutions", "resolution"
+    if isinstance(value, ZetaPrincipalPart):
+        return "Values", "zeta principal part"
     if isinstance(value, (RingHomomorphism, LocalizationMap)):
         return "Maps", "ring map"
     if isinstance(value, _Coordinates):
@@ -131,6 +133,8 @@ def _parent_reference(name, value):
         return f"{name}.parent"
     if isinstance(value, Resolution):
         return f"{name}.ideal.parent" if "generators" in value._record else f"{name}.polynomial.parent"
+    if isinstance(value, ZetaPrincipalPart):
+        return f"{name}.resolution.polynomial.parent"
     if isinstance(value, (list, tuple)):
         return f"{name}[0].parent"
     return f"{name}.ambient"

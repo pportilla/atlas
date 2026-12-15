@@ -80,9 +80,18 @@ class ExhaustiveHTTPTests(unittest.TestCase):
         self.assertEqual(check["status"], "verified")
         self.assertEqual(check["local_bernstein_sato"]["by_pole"]["-7/12"]["root"], "-7/12")
         command = [str(ROOT / "atlas"), "resolve", request["polynomial"], "--vars", "x,y,z",
-                   "--exhaustive", "--zetas-only", "--json"]
-        cli = subprocess.run(command, capture_output=True, text=True, timeout=15, check=True)
+                   "--exhaustive", "--json"]
+        cli = subprocess.run([*command, "--monodromy"], capture_output=True, text=True, timeout=15, check=True)
         self.assertEqual(json.loads(cli.stdout)["monodromy_check"], check)
+        # A separated sum also supplies witnesses by taking Milnor fibres
+        # at products of points on the individual summands.
+        pair = subprocess.run([*command, "--zetas-only"], capture_output=True, text=True, timeout=15, check=True)
+        result = json.loads(pair.stdout)
+        for key in ("topological_zeta", "monodromy_zeta"):
+            self.assertEqual(result[key]["expression"], job["result"][key]["expression"])
+        self.assertEqual(result["monodromy_check"]["status"], "verified")
+        pole = next(p for p in result["monodromy_check"]["poles"] if p["value"] == "-7/12")
+        self.assertEqual(pole["witness"], "nearby product of summand strata")
 
     def test_server_close_reaps_long_running_algebra(self):
         started = threading.Event()
