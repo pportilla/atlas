@@ -48,6 +48,16 @@ class BinomialFibre(unittest.TestCase):
         self.assertEqual(record["monodromy_check"]["status"], "verified")
         self.assertEqual(record["monodromy_zeta"]["factors"], [])
 
+    def test_branch_multiplicity_shown_alongside_transverse_evidence(self):
+        record = calculate("(x+y^2)^6*(z+t^2)^4", "xyzt")
+        self.assertEqual(record["engine"], "binomial-fibre")
+        pole = next(p for p in record["monodromy_check"]["poles"] if p["value"] == "-1/4")
+        self.assertEqual(pole["witness"], "nearby smooth component")
+        self.assertEqual(pole["witness_multiplicity"], 4)
+        strata = record["monodromy_zeta"]["nearby_strata"]
+        models = {strata[m["stratum_index"]]["model"] for m in pole["nearby_matches"]}
+        self.assertEqual(models, {"constant transverse type", "smooth component"})
+
     def test_replay_recomputes_orders_and_rejects_damaged_evidence(self):
         record = calculate("(x^2+y^3+z^2*(x+y))^2")
         before = record["topological_zeta"]["expression"]

@@ -68,7 +68,11 @@ def check_zetas(topological, monodromy):
                 "witness": row["witness"], "witness_component": branch.get("component"),
                 "witness_multiplicity": branch.get("multiplicity"), "transverse": None}
         if item["witness"] is None and matches:
-            first = matches[0]
+            # The kernel has certified every match. Display a branch
+            # with its name and multiplicity when available, preserving
+            # all transverse evidence and original stratum indices.
+            first = next((m for m in matches if nearby[m["stratum_index"]]["model"] == "smooth component"),
+                         matches[0])
             item.update(_nearby_witness(nearby[first["stratum_index"]], first["cyclotomic_exponent"]))
         poles.append(item)
     for candidate in evidence["candidates"]:
