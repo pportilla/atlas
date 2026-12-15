@@ -295,6 +295,13 @@ _GROUPS = {
                     "Z Annihilator::local_reduced_multiplicity(")),
             (example("Compute at two singular points", "bernstein_sato",
                      "local_multiplicities_at_two_points"),)),
+        "bernstein_point_quotient": Entry(
+            (native("Compute the point quotient polynomial", "monodromy_local_b",
+                    "Json::Value bernstein_point_quotient("),
+             native("Take the invariant quotient of the residue", "bernstein_lattice",
+                    "Space point_residue(")),
+            (example("Compute the point quotient on a cusp", "bernstein_sato",
+                     "point_quotient_at_a_cusp"),)),
         "milnor_number": Entry(
             (quotient_at_point,),
             (example("Check the Milnor number at a translated cusp", "session_point_invariants",

@@ -792,6 +792,8 @@ Json::Value compute(const Json::Value& r) {
     const auto terms = read_terms(r["terms"], width);
     if (op == "bernstein_sato")
         return atlas::monodromy::bernstein_sato(terms, width, r["roots"], r["point"]);
+    if (op == "bernstein_point_quotient")
+        return atlas::monodromy::bernstein_point_quotient(terms, width, r["point"]);
     if (op == "local_eigenvalues") {
         Json::Value result;
         const auto tests = atlas::monodromy::local_eigenvalues(terms, width, r["values"]);

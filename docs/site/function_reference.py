@@ -263,6 +263,10 @@ FUNCTIONS = {
                             polynomial='Nonzero polynomial over `QQ`. A local unit gives the polynomial 1.',
                             roots='Optional list of rational values of s. An absent root has multiplicity zero.',
                             point=POINT, **POLYNOMIAL_OPTIONS),
+    'bernstein_point_quotient': entry('The polynomial of the point quotient in `.expression`, with root '
+                                      'orders in `.multiplicities` and its degree in `.degree`.',
+                                      polynomial='Nonzero polynomial over `QQ` in a positive dimensional space.',
+                                      point=POINT, **POLYNOMIAL_OPTIONS),
     'milnor_number': entry('A local length with `.finite` and `.value`, computed modulo the partial '
                            'derivatives. An infinite length has value `None`.', **HYPERSURFACE),
     'tjurina_number': entry('A local length with `.finite` and `.value`, computed modulo the equation '

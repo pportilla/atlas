@@ -36,7 +36,8 @@ LOCAL_DIMENSION_OPERANDS = {
 }
 POINT_OPERATIONS = (LOCAL_QUOTIENT_OPERANDS.keys() | LOCAL_STANDARD_OPERANDS.keys()
                     | HILBERT_SAMUEL_OPERANDS.keys() | TANGENT_CONE_OPERANDS.keys()
-                    | TANGENT_SPACE_OPERANDS.keys() | LOCAL_DIMENSION_OPERANDS.keys() | {"bernstein-sato"})
+                    | TANGENT_SPACE_OPERANDS.keys() | LOCAL_DIMENSION_OPERANDS.keys()
+                    | {"bernstein-sato", "bernstein-point-quotient"})
 QUOTIENT_ACTION_OPERANDS = {
     "declare": (),
     **dict.fromkeys(("reduce", "negate", "unit", "inverse"), ("polynomial",)),
@@ -58,6 +59,7 @@ OPERATION_OPERANDS = {
     "polynomial-arithmetic": ("action", "polynomial"),
     "ae-codimension": ("components",),
     "bernstein-sato": ("polynomial",),
+    "bernstein-point-quotient": ("polynomial",),
     "gcd": ("polynomial", "other_polynomial"),
     "hensel-factors": ("polynomial", "factors", "modulus"),
     "extended-gcd": ("polynomial", "other_polynomial"),
@@ -441,7 +443,7 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
                 result_operands = dict(operands, ideal=basis)
         elif operation in ("gcd", "hensel-factors", "cancel-fraction", "extended-gcd", "polynomial-division", "factor", "squarefree-factor", "absolute-factor", "resultant", "polynomial-arithmetic"):
             from . import algebra_polynomial as handler
-        elif operation == "bernstein-sato":
+        elif operation in ("bernstein-sato", "bernstein-point-quotient"):
             from . import bernstein_sato as handler
         elif operation in ("ae-codimension", "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
             from . import local_algebra as handler

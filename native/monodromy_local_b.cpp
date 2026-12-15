@@ -274,6 +274,81 @@ struct LocalProduct {
         return result;
     }
 };
+
+// A product in independent coordinate spaces gives a tensor product
+// over Q[s] before and after quotienting by the point ideals. Thus
+// the scalar ideal of the quotient is the sum of the factor ideals.
+// An unused coordinate annihilates the entire quotient.
+Roots point_orders(const Terms& f, const Row& point, std::string& method) {
+    auto monomial = [](const Powers& powers, size_t width) -> Roots {
+        if (powers.size() != width || powers.empty() || !powers[0]) return {};
+        for (const Z& e : powers) if (e != powers[0]) return {};
+        return {{-Q(1)/powers[0],1}};
+    };
+    if (auto model = coordinate_model(f,point)) {
+        method = "coordinate";
+        return monomial(*model,point.size());
+    }
+
+    LocalProduct product(f,point);
+    method = product.method;
+    size_t variables = 0;
+    for (const auto& factor : product.parts) variables += factor.germ.point.size();
+    if (variables < point.size()) return {};
+
+    Roots result;
+    bool first = true;
+    for (auto& factor : product.parts) {
+        const auto& germ = factor.germ;
+        Roots orders;
+        if (factor.axes) {
+            orders = monomial(*factor.axes,germ.point.size());
+        } else {
+            auto isolated = bernstein::isolated_roots(germ.f,germ.point,true);
+            if (isolated) {
+                if (method == "weyl") method = "brieskorn";
+                for (const auto& [root,power] : *isolated) orders[root/germ.power] = power;
+            } else {
+                const auto p = factor.annihilator().point_polynomial(germ.point);
+                if (p.rbegin()->first[0] > 0) {
+                    for (const auto& [linear,power] : primary::factors(p,1)) {
+                        if (linear.empty() || linear.rbegin()->first != Powers{1} || !linear.count(Powers{0}))
+                            throw std::logic_error("Expected rational linear point quotient factors.");
+                        const Q root = -linear.at(Powers{0}) / linear.rbegin()->second;
+                        orders[root/germ.power] = power;
+                    }
+                }
+            }
+        }
+        if (first) {
+            result = std::move(orders);
+            first = false;
+        } else {
+            for (auto it = result.begin(); it != result.end();) {
+                auto p = orders.find(it->first);
+                if (p == orders.end()) it = result.erase(it);
+                else {
+                    it->second = std::min(it->second,p->second);
+                    ++it;
+                }
+            }
+        }
+        if (result.empty()) break;
+    }
+    return result;
+}
+
+Json::Value encode_orders(Json::Value out, const Roots& orders, const Z& degree) {
+    if (out["complete"].asBool()) out["degree"] = degree.get_str();
+    out["roots"] = Json::arrayValue;
+    out["multiplicities"] = Json::objectValue;
+    for (const auto& [root, power] : orders) {
+        if (power) out["roots"].append(root.get_str());
+        out["multiplicities"][root.get_str()] = power.get_str();
+    }
+    return out;
+}
+
 }  // namespace
 
 Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& roots,
@@ -321,14 +396,23 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
         const bool lattice = std::string(product.method) == "weyl" && product.parts[0].cache.has_value();
         out["method"] = lattice ? "brieskorn" : product.method;
     }
-    if (complete) out["degree"] = degree.get_str();
-    out["roots"] = Json::arrayValue;
-    out["multiplicities"] = Json::objectValue;
-    for (const auto& [root, power] : orders) {
-        if (power) out["roots"].append(root.get_str());
-        out["multiplicities"][root.get_str()] = power.get_str();
-    }
-    return out;
+    return encode_orders(std::move(out),orders,degree);
+}
+
+Json::Value bernstein_point_quotient(const Terms& terms, size_t width,
+                                     const Json::Value& coordinates) {
+    const auto point = coordinates.isNull() ? Row(width) : read_row(coordinates);
+    if (!width || point.size() != width)
+        throw std::invalid_argument("The point quotient requires a positive ambient dimension.");
+    std::string method;
+    const auto orders = point_orders(nonzero_input(terms,width),point,method);
+    Json::Value out(Json::objectValue);
+    out["complete"] = true;
+    out["method"] = method;
+    out["progressions"] = Json::arrayValue;
+    Z degree = 0;
+    for (const auto& [root,power] : orders) degree += power;
+    return encode_orders(std::move(out),orders,degree);
 }
 
 Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width,

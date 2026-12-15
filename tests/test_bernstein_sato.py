@@ -349,6 +349,98 @@ class BernsteinSatoTests(unittest.TestCase):
             self.assertNotEqual(script.returncode, 0)
             self.assertIn(message, script.stderr)
 
+    def test_point_quotient_at_a_cusp(self):
+        lines = self.both("""
+            x,y = coordinates("x","y", coeffs=QQ)
+            f = y^2 - x^3
+            Q = bernstein_point_quotient(f)
+            B = bernstein_sato(f)
+            print(Q.expression, Q.degree, B.degree, Q.complete)
+            print(Q.ambient == x.parent, Q.equation == f, Q.method)
+            print(bernstein_point_quotient(f, point=[1,1]).expression)
+            print(bernstein_point_quotient(f^3).expression)
+            print(bernstein_point_quotient(x^2*y^3).expression)
+            print(bernstein_point_quotient(1+x+y).expression)
+            print(bernstein_point_quotient((x^2+y^3)^2+x*y^5).expression)
+        """)
+        self.assertEqual(lines, [
+            "(s+5/6) 1 3 True", "True True brieskorn", "1", "(s+5/18)", "1", "1",
+            "(s+11/26)*(s+5/12)"])
+
+    def test_point_quotient_with_operators_and_independent_variables(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            A = bernstein_point_quotient(x*y*z*(x+y+z))
+            B = bernstein_point_quotient(x^2+y^3)
+            C = bernstein_point_quotient(x^2*y+z^2)
+            D = bernstein_point_quotient(x^5+y^5+z^5+x*y*z)
+            print(A.expression, A.method, B.degree, C.expression, C.method)
+            print(D.expression, D.multiplicities["-1"])
+            u,v,w,t = coordinates("u","v","w","t")
+            F = (u+v)^2+(w+t)^3
+            G = (u-v)^2+(w-t)^3
+            print(bernstein_point_quotient(F*G).expression)
+            print(bernstein_point_quotient(F*G^2).expression)
+        """)
+        self.assertEqual(lines, [
+            "(s+3/4) weyl 0 1 weyl", "(s+1)^2 2", "(s+5/6)", "1"])
+
+    def test_point_quotient_wide_and_live_parent(self):
+        power = 2**80 + 17
+        coefficient = 10**105 + 21
+        lines = self.both(f"""
+            x,y = coordinates("x","y")
+            Q = bernstein_point_quotient({coefficient}*(x*y)^{power})
+            L = Q
+            x,y = coordinates("x","y", fresh=True)
+            print(L.expression, L.ambient == x.parent, L.equation.parent == Q.ambient)
+            print(bernstein_point_quotient({coefficient}*x*y).expression)
+        """)
+        self.assertEqual(lines, [f"(s+1/{power}) False True", "(s+1)"])
+        setup = 'x,y=coordinates("x","y")\nQ=bernstein_point_quotient(x*y)\n'
+        bad = "Q=bernstein_point_quotient(x*y, point=[1])\n"
+        status, out, error = run_prompt(setup+bad+"print(Q.expression)\nquit\n")
+        self.assertEqual(status, 0)
+        self.assertIn("coordinate", error)
+        self.assertIn("(s+1)", out)
+        self.assertNotEqual(run_script(setup+bad).returncode, 0)
+
+    def test_point_quotient_help_and_replay(self):
+        setup = ('x,y=coordinates("x","y")\nQ=bernstein_point_quotient(x^2+y^3)\n'
+                 'L=Q\nfun=bernstein_point_quotient\n')
+        session = new_session(None)
+        list(session.run(setup))
+        saved = session.variables.copy()
+        before = vars(saved["Q"]).copy()
+        with patch("engine.bernstein_sato.kernel_json", side_effect=AssertionError("help computed q")):
+            values = algebra_help_values(session)
+            for name in ("Q", "L"):
+                card = algebra_value_help(name, values[name], session.variables)
+                self.assertIn(name + ".expression", card)
+                self.assertIn("R1 (QQ[x, y])", card)
+        self.assertEqual(session.variables, saved)
+        self.assertEqual(vars(saved["Q"]), before)
+        guide = "docs/thematic/zeta-functions.md"
+        self.assertIn("## Compute the Bernstein point quotient", (ROOT / guide).read_text())
+        for name in ("L", "fun"):
+            status, out, err = run_prompt(setup + f"help {name}\nquit\n")
+            self.assertEqual((status, err), (0, ""))
+            self.assertIn(guide + "#compute-the-bernstein-point-quotient", out)
+            example = out.split("\n\nExample\n")[1].split("\n\nDocs")[0]
+            status, _, error = run_prompt(setup + dedent(example) + "\nquit\n")
+            self.assertEqual((status, error), (0, ""))
+        with endpoint() as url:
+            inputs = dict(polynomial="(y-2)^2-(x+1/2)^3", point=["-3/6", 2])
+            status, record = post(url, "bernstein-point-quotient", inputs, compute="cpu")
+            self.assertEqual(status, 200, record)
+            self.assertEqual(record["result"]["point"], ["-1/2", "2"])
+            self.assertEqual(record["result"]["multiplicities"], {"-5/6": 1})
+            replay = record["replay"]
+            for run in (shell(shlex.split(replay["command"])), run_script(replay["script"])):
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout)["result"], record["result"])
+            self.assertEqual(record["execution"]["stages"][-1]["operation"], "bernstein_point_quotient")
+
     def test_metadata_only_help_and_examples(self):
         setup = ('x,y=coordinates("x","y")\nB=bernstein_sato(x*y)\nC=B\n'
                  'Q=bernstein_sato(x*y, roots=[-1])\nfun=bernstein_sato\n')

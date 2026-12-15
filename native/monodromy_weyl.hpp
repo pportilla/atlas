@@ -13,6 +13,8 @@ public:
     // Both operations use the reduced ideal Ann(f^s) + (f, partial f).
     // The caller restores the universal factor at a zero of f.
     const sparse_json::Terms& global_reduced_polynomial() const;
+    // Scalar annihilator after killing the maximal ideal at the point.
+    sparse_json::Terms point_polynomial(const sparse_json::Row& point) const;
     // The presence-only test may stop at the first positive order.
     mpz_class local_reduced_multiplicity(const mpq_class& alpha, const sparse_json::Row& point,
                                          bool presence_only = false) const;

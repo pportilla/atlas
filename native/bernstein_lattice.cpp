@@ -501,7 +501,7 @@ Vector action(const Space& A, const Vector& v, Budget& cost) {
 // L^sat = L + W with W the negative powers. If W is in reduced
 // echelon form, so is uW. Remove the pivots of uW from the pivots
 // of W and the constant basis to obtain representatives modulo uL^sat.
-Space residue(const Space& W, const Space& A, Budget& cost) {
+Space residue(const Space& W, const Space& A, Budget& cost, int& keep) {
     const int mu = static_cast<int>(A.size());
     std::map<int,Vector> pivots;
     for (int i = 0; i < mu; ++i) pivots[i] = {{i,1}};
@@ -511,7 +511,9 @@ Space residue(const Space& W, const Space& A, Budget& cost) {
             throw std::logic_error("Brieskorn saturation failed the lattice inclusion.");
     }
     Space out;
+    keep = 0;
     for (const auto& [i,v] : pivots) {
+        if (i <= 0) ++keep;
         Vector w = action(A,v,cost);
         for (const auto& row : W) {
             const auto j = w.find(row.begin()->first+mu);
@@ -564,7 +566,46 @@ size_t enlarge(Space& known, Space& images, Budget& cost) {
     return count;
 }
 
-Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
+// Pass to the quotient by the stable span of residue classes of
+// functions vanishing at the point. Nonconstant standard monomials
+// with removed pivots already reduce to later nonconstant monomials
+// by the uW relations. The remaining nonconstant representatives
+// therefore generate exactly this span under the action.
+Space point_residue(Space T, int keep, Budget& cost) {
+    const int mu = static_cast<int>(T.size());
+    if (keep == mu) return T;
+    Space relations, images;
+    for (int j = 0; j < mu; ++j) {
+        T[j].erase(T[j].lower_bound(keep),T[j].end());
+        if (j >= keep && !T[j].empty()) images.push_back(std::move(T[j]));
+    }
+    T.resize(keep);
+    for (;;) {
+        const auto first = relations.size();
+        if (!enlarge(relations,images,cost)) break;
+        images.clear();
+        for (size_t j = first; j < relations.size(); ++j) {
+            Vector image;
+            for (const auto& [i,c] : relations[j]) {
+                cost.charge(c,T[i].size());
+                for (const auto& [k,a] : T[i]) add(image,k,c*a);
+            }
+            if (!image.empty()) images.push_back(std::move(image));
+        }
+    }
+    std::vector<int> index(keep);
+    for (const auto& v : relations) index[v.begin()->first] = -1;
+    int count = 0;
+    for (int& i : index) if (i >= 0) i = count++;
+    Space out(count);
+    for (int j = 0; j < keep; ++j) if (index[j] >= 0) {
+        project(T[j],relations,cost);
+        for (const auto& [i,c] : T[j]) out[index[j]].emplace(index.at(i),c);
+    }
+    return out;
+}
+
+Space saturate(const Staircase& st, const Poly& f, Budget& cost, bool point_quotient = false) {
     const int mu = static_cast<int>(st.basis.size());
     Space A(mu), W;
     Coefficients columns(st,f,cost);
@@ -585,7 +626,10 @@ Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
         first = W.size();
         if (!enlarge(W,next,cost)) break;
     }
-    return residue(W,A,cost);
+    int keep;
+    Space T = residue(W,A,cost,keep);
+    if (point_quotient) return point_residue(std::move(T),keep,cost);
+    return T;
 }
 
 // The reduced roots are rational in (-n,0). A denominator h is
@@ -847,7 +891,7 @@ RootOrders polynomial(const Space& columns, int mu) {
 
 } // namespace
 
-std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point) {
+std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point, bool point_quotient) {
     if (point.size() < 2 || point.size() > max_variables || input.size() > 4096) return std::nullopt;
     try {
         auto f = centred_jet(input,point);
@@ -864,8 +908,9 @@ std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point) {
         }
         for (unsigned cap = 8; cap <= max_cap; cap *= 2) {
             if (closed || st.build(df,cap,basis_cost)) {
-                auto orders = polynomial(saturate(st,f,series_cost),static_cast<int>(st.basis.size()));
-                ++orders[-1];
+                auto T = saturate(st,f,series_cost,point_quotient);
+                auto orders = polynomial(T,static_cast<int>(st.basis.size()));
+                if (!point_quotient) ++orders[-1];
                 return orders;
             }
         }

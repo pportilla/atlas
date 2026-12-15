@@ -551,6 +551,8 @@ class _BernsteinSato(_PointResult):
         return expression(self._record["result"])
 
     def __repr__(self):
+        if self.operation == "bernstein-point-quotient":
+            return f"q(s) = {self.expression}"
         if self.complete:
             return f"b(s) = {self.expression}"
         return f"Bernstein–Sato multiplicities {self.multiplicities}"
@@ -1385,7 +1387,7 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
         return _HilbertSeries(space, order, record)
     if kind == "hilbert-samuel-function":
         return _HilbertSamuelFunction(space, order, record)
-    if kind == "bernstein-sato":
+    if kind in ("bernstein-sato", "bernstein-point-quotient"):
         return _BernsteinSato(space, order, record, Polynomial(space, decode(result["equation"])))
     if kind in ("quotient-basis", "local-jacobian-algebra"):
         basis = None if result["basis"] is None else polynomials(result["basis"])
@@ -1644,7 +1646,7 @@ def _calculate_polynomials(operation, order, variables, compute, *, point=None, 
     request = {"operation": operation, "ring": _polynomial_ring(space, order),
                "operands": inputs, "compute": compute}
     if operation in {"absolute-factor", "squarefree-factor", "polynomial-division", "extended-gcd", "cancel-fraction",
-                     "gcd", "factor", "bernstein-sato"}:
+                     "gcd", "factor", "bernstein-sato", "bernstein-point-quotient"}:
         from .algebra import dispatch
         from .polynomial import saved_polynomial_input
         # These expanded strings came from live polynomials after ownership
@@ -1836,6 +1838,19 @@ def bernstein_sato(polynomial, *, roots=None, point=None, order=None, variables=
     """
     return _calculate_polynomials("bernstein-sato", order, variables, compute,
                                   polynomial=polynomial, point=point, roots=roots)
+
+
+def bernstein_point_quotient(polynomial, *, point=None, order=None, variables=None, compute="auto"):
+    """Return the minimal polynomial of s on the point quotient of the Bernstein module.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> Q = bernstein_point_quotient(y^2 - x^3)
+    >>> Q.expression  # (s+5/6)
+
+    Docs: docs/thematic/zeta-functions.md#compute-the-bernstein-point-quotient
+    """
+    return _calculate_polynomials("bernstein-point-quotient", order, variables, compute,
+                                  polynomial=polynomial, point=point)
 
 
 def milnor_number(polynomial, *, point=None, order=None, variables=None, compute="auto"):
@@ -2081,4 +2096,5 @@ def algebra_bindings():
             "local_dimension": local_dimension, "local_smoothness": local_smoothness,
             "local_jacobian_algebra": local_jacobian_algebra, "milnor_number": milnor_number,
             "bernstein_sato": bernstein_sato, "ae_codimension": ae_codimension,
+            "bernstein_point_quotient": bernstein_point_quotient,
             "tjurina_number": tjurina_number, "algebra_request": algebra_request}

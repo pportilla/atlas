@@ -22,8 +22,9 @@ def handle(operation, ring, operands):
     polynomial = operands["polynomial"]
     terms = native.terms(tuple(map(native.Symbol, names)), polynomial)
     point = operands.get("point")
-    with cpu_stage("bernstein_sato", variables=len(names)):
-        reply = kernel_json("atlas_monodromy", "bernstein_sato", terms=encode_terms(terms),
+    kernel = operation.replace("-", "_")
+    with cpu_stage(kernel, variables=len(names)):
+        reply = kernel_json("atlas_monodromy", kernel, terms=encode_terms(terms),
                             width=len(names), point=point, roots=operands.get("roots"))
     result = dict(type=operation, ring=ring, equation=str(polynomial),
                   scope="origin" if point is None else "point",

@@ -282,6 +282,24 @@ print(B.method, B.degree)                  # power 11
 print(B.multiplicities["-3/4"])            # 1
 ```
 
+## Compute the Bernstein point quotient
+
+Use `bernstein_point_quotient(f, point=None)` to compute the minimal polynomial $q(s)$ of $s$ on
+$D[s]f^s / D[s] \mathfrak m_p f^s$. Here $D$ denotes local differential operators and $\mathfrak m_p$ consists of functions vanishing at the chosen point. The default point is the origin. Pass a list of rational coordinates in ring order to change it.
+
+```atlas
+x,y = coordinates("x","y", coeffs=QQ)
+Q = bernstein_point_quotient(y^2-x^3)
+print(Q.expression, Q.degree)             # (s+5/6) 1
+print(Q.multiplicities["-5/6"])           # 1
+U = bernstein_point_quotient(y^2-x^3, point=[1,1])
+print(U.expression)                       # 1
+```
+
+The value records the input `.equation`, its `.ambient` ring, the `.point`, the computational `.method`, and the complete factorization in `.roots` and `.multiplicities`. Use `bernstein_sato(f, point=p)` for the local Bernstein–Sato polynomial. At a critical point of the zero fibre, $q(s)$ divides $b_{f,p}(s)/(s+1)$. The point quotient depends on the ambient space. An unused variable makes this quotient zero with polynomial 1.
+
+The command `./atlas algebra bernstein-point-quotient --vars x,y --poly 'y^2-x^3'` uses the same [native calculation](../../native/resolution-algorithms.md#bernstein-point-quotients).
+
 ## Germs made of polynomial graphs
 
 Some germs have zeta functions that Atlas computes without charts in three dimensions. Suppose that $f$ factors over $\mathbb Q$ into graphs $z=c_i(x,y)$ through the origin. The pairwise differences of the roots define a plane curve. When that curve is reduced at the origin, Atlas resolves it and integrates over the fibre coordinate $z$. The record then has status `zetas_computed`, and its plane resolution is saved in `contact_certificate.base_resolution`. [Derivation of both formulas](../../native/resolution-algorithms.md#integrating-three-polynomial-graphs-over-a-resolved-contact-curve)

@@ -248,7 +248,7 @@ def new_session(calculate):
     # The ring functions replace polynomial and ideal with readers that use the active ring.
     algebra = algebra_bindings()
     for name in ("factor", "absolute_factor", "squarefree_factor", "milnor_number", "tjurina_number",
-                 "local_jacobian_algebra", "bernstein_sato"):
+                 "local_jacobian_algebra", "bernstein_sato", "bernstein_point_quotient"):
         algebra[name] = with_scalar_default(algebra[name], ("polynomial",))
     for name, inputs in {
         "gcd": ("left", "right"),

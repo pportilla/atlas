@@ -62,6 +62,7 @@ OPERATION_DESCRIPTIONS = {
     "local-jacobian-algebra": "compute the Jacobian generators and quotient basis at a rational point",
     "milnor-number": "compute the dimension over QQ of the Jacobian algebra at a rational point",
     "bernstein-sato": "compute the local Bernstein–Sato polynomial or orders at selected rational roots",
+    "bernstein-point-quotient": "compute the polynomial of the Bernstein module quotient at a point",
     "tjurina-number": "compute the quotient dimension over QQ by f and its partial derivatives at a rational point",
 }
 
@@ -402,10 +403,10 @@ def _show(record):
               result["dimension"] if result["finite"] else "infinite")
         if result["finite"]:
             print("Basis:", ", ".join(result["basis"]) or "(empty)")
-    elif result["type"] == "bernstein-sato":
+    elif result["type"] in ("bernstein-sato", "bernstein-point-quotient"):
         from .bernstein_sato import expression
         if result["complete"]:
-            print("b(s) =", expression(result))
+            print("b(s) =" if result["type"] == "bernstein-sato" else "q(s) =", expression(result))
         else:
             print("s\tmultiplicity")
             for root, power in result["multiplicities"].items():

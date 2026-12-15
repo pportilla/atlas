@@ -297,6 +297,10 @@ def algebra_value_help(name, value, variables=None, active=None):
         source, target = value.inclusion.domain, value.ambient
         return usage_card(f"{name} holds the absolute factors from {ring_name(source)} in {ring_name(target)}.",
                           f"{name}.factors\n{name}.inclusion\n{name}.ring", function_documentation("absolute_factor"))
+    if isinstance(value, _Result) and value.operation == "bernstein-point-quotient":
+        return usage_card(f"{name} holds the point quotient polynomial for an equation in {ring_name(value.ambient)}.",
+                          f"{name}.equation\n{name}.point\n{name}.expression\n{name}.multiplicities",
+                          function_documentation("bernstein_point_quotient"))
     if isinstance(value, _Result) and value.operation == "bernstein-sato":
         kind = "polynomial" if value.complete else "root multiplicities"
         field = "expression" if value.complete else "multiplicities"
