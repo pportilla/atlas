@@ -479,6 +479,7 @@ struct Annihilator::Data {
     size_t n;
     Poly f;
     std::vector<Poly> partials, operators, graph;
+    std::optional<std::vector<Poly>> ideal;
     std::unique_ptr<BasisState> pending;
     void generate(bool pause);
     std::vector<Poly> global_basis, columns;
@@ -518,7 +519,7 @@ struct Annihilator::Data {
             Ring ring(n, Ring::Mode::Taylor, k);
             ring.point = point;
             ring.remaining = &remaining;
-            const auto gs = ring.basis(reduced_generators(ring, alpha));
+            const auto gs = ring.basis(quotient_generators(ring, alpha));
             Z order = k;
             for (const auto& p : gs)
                 if (p.rbegin()->first.e[1] < order && ring.taylor_unit(p))
@@ -528,7 +529,7 @@ struct Annihilator::Data {
     }
 
     // Change the ordering and, in Taylor mode, translate s to alpha + s.
-    std::vector<Poly> reduced_generators(const Ring& ring, const Q& alpha = 0) const {
+    std::vector<Poly> quotient_generators(const Ring& ring, const Q& alpha = 0) const {
         std::vector<Poly> rows;
         auto convert = [&](const Poly& p) {
             Poly q;
@@ -548,7 +549,7 @@ struct Annihilator::Data {
             }
             if (!q.empty()) rows.push_back(std::move(q));
         };
-        for (const auto& p : partials) convert(p);
+        for (const auto& p : ideal ? *ideal : partials) convert(p);
         convert(f);
         for (const auto& p : operators) convert(p);
         return rows;
@@ -587,6 +588,22 @@ Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_uni
         }
     }
     if (data->f.empty()) throw std::invalid_argument("Expected a nonzero polynomial for a local b-function.");
+}
+
+Annihilator::Annihilator(const Terms& f, size_t width, const std::vector<Terms>& ideal)
+    : Annihilator(f,width) {
+    Ring ring(width, Ring::Mode::Graph);
+    auto& rows = data->ideal.emplace();
+    for (const auto& g : ideal) {
+        Poly row;
+        for (const auto& [e,c] : g) {
+            if (e.size() != width) throw std::invalid_argument("Invalid Bernstein ideal dimension.");
+            auto a = ring.one();
+            std::copy(e.begin(),e.end(),a.begin()+2);
+            add(row,ring.monomial(std::move(a)),c);
+        }
+        if (!row.empty()) rows.push_back(std::move(row));
+    }
 }
 
 void Annihilator::Data::generate(bool pause) {
@@ -740,11 +757,11 @@ Terms Annihilator::point_polynomial(const Row& point, bool* symbols) const {
     return point_scalar(data->operators,point);
 }
 
-const Terms& Annihilator::global_reduced_polynomial() const {
+const Terms& Annihilator::global_polynomial() const {
     if (!data->global.empty()) return data->global;
     data->generate(false);
     Ring ring(data->n, Ring::Mode::Central);
-    data->global_basis = ring.basis(data->reduced_generators(ring));
+    data->global_basis = ring.basis(data->quotient_generators(ring));
     Poly p;
     add(p, ring.monomial(ring.one()), 1);
     return data->relation(std::move(p));
@@ -784,7 +801,7 @@ const Terms& Annihilator::Data::relation(Poly p) {
     }
 }
 
-Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, bool presence_only) const {
+Z Annihilator::local_multiplicity(const Q& alpha, const Row& point, bool presence_only) const {
     if (point.size() != data->n) throw std::invalid_argument("Invalid Bernstein point dimension.");
     if (data->global.empty()) {
         data->generate(true);
@@ -799,7 +816,7 @@ Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, bool
         try {
             return data->order_from_jets(alpha, point, presence_only);
         } catch (const Ring::UseGlobal&) {
-            global_reduced_polynomial();
+            global_polynomial();
         }
     }
     return data->order_from_global(alpha, point);

@@ -115,17 +115,17 @@ Terms nonzero_input(const Terms& terms, size_t width) {
     return f;
 }
 
-Roots reduced_roots(const Annihilator& ann, bool homogeneous, const Row& point) {
+Roots scalar_roots(const Annihilator& ann, bool homogeneous, const Row& point) {
     // At a homogeneous input every local equation at 0 holds on a
     // neighbourhood meeting every scaling orbit. Otherwise a global
     // root need not occur at 0, even with its multiplicity reduced.
     Roots result;
-    for (const auto& [factor, power] : primary::factors(ann.global_reduced_polynomial(), 1)) {
+    for (const auto& [factor, power] : primary::factors(ann.global_polynomial(), 1)) {
         if (factor.empty() || factor.rbegin()->first != Powers{1})
             throw std::logic_error("Expected rational linear Bernstein factors.");
         auto it = factor.find(Powers{0});
         const Q root = it == factor.end() ? Q(0) : Q(-it->second / factor.rbegin()->second);
-        const Z local = homogeneous ? power : ann.local_reduced_multiplicity(root, point);
+        const Z local = homogeneous ? power : ann.local_multiplicity(root, point);
         if (local) result[root] = local;
     }
     return result;
@@ -135,7 +135,7 @@ Roots reduced_roots(const Annihilator& ann, bool homogeneous, const Row& point) 
 // same coordinate permutation. In the PBW order, early coordinates
 // win reverse-lex ties. Prefer sparse partial derivatives there and
 // leave variables with a common factor across many terms until later.
-void order_coordinates(bernstein::Germ& germ) {
+void order_coordinates(bernstein::Germ& germ, std::vector<Terms>* ideal = nullptr) {
     const size_t n = germ.point.size();
     if (n < 2) return;
     std::vector<size_t> count(n), axes(n);
@@ -152,16 +152,20 @@ void order_coordinates(bernstein::Germ& germ) {
         return degree[a] > degree[b];
     });
     if (std::is_sorted(axes.begin(),axes.end())) return;
-    Terms f;
-    for (const auto& [e,c] : germ.f) {
-        Powers reordered;
-        reordered.reserve(n);
-        for (size_t i : axes) reordered.push_back(e[i]);
-        f.emplace(std::move(reordered),c);
-    }
+    auto reorder = [&](Terms& g) {
+        Terms result;
+        for (const auto& [e,c] : g) {
+            Powers reordered;
+            reordered.reserve(n);
+            for (size_t i : axes) reordered.push_back(e[i]);
+            result.emplace(std::move(reordered),c);
+        }
+        g.swap(result);
+    };
+    reorder(germ.f);
+    if (ideal) for (auto& g : *ideal) reorder(g);
     Row point;
     for (size_t i : axes) point.push_back(germ.point[i]);
-    germ.f.swap(f);
     germ.point.swap(point);
 }
 
@@ -210,7 +214,7 @@ struct LocalProduct {
                     Z next = a == -1 ? 1 : 0;
                     if (presence_only && next) return 1;
                     if (hit && next) return power_roots().at(root);
-                    next += annihilator().local_reduced_multiplicity(a, germ.point, presence_only || hit != 0);
+                    next += annihilator().local_multiplicity(a, germ.point, presence_only || hit != 0);
                     if (!next) continue;
                     if (presence_only) return 1;
                     if (hit) return power_roots().at(root);
@@ -274,7 +278,7 @@ struct LocalProduct {
                 && std::all_of(f.begin(), f.end(), [&](const auto& term) {
                     return local::total_degree(term.first) == degree0;
                 });
-            for (const auto& [root, power] : reduced_roots(part.annihilator(), homogeneous, point))
+            for (const auto& [root, power] : scalar_roots(part.annihilator(), homogeneous, point))
                 result[root] += power;
             ++result[-1];
         }
@@ -470,6 +474,120 @@ Roots point_orders(const Terms& f, const Row& point, std::string& method) {
     return result;
 }
 
+// On x^a the Euler fields isolate each term x^b of every generator.
+// The scalar for that term has factors s+j/a_i, 1 <= j <= b_i,
+// for the positive a_i. Take their gcd, including the row b=a.
+class CoordinateQuotient {
+    using Keys = std::set<Z,std::greater<Z>>;
+    const Powers& axes;
+    std::set<Powers> rows;
+
+    Z order(const Z& denominator, const Q& bound) const {
+        Z result = axes.size();
+        for (const auto& b : rows) {
+            Z count = 0;
+            for (size_t i = 0; i < axes.size(); ++i)
+                if (axes[i] && mpz_divisible_p(axes[i].get_mpz_t(),denominator.get_mpz_t()) &&
+                    bound*axes[i] <= b[i]) ++count;
+            result = std::min(result,count);
+            if (!result) break;
+        }
+        return result;
+    }
+
+    // The active grids have denominators a_i. Closing under gcd gives
+    // all intersections, without enumerating their rational points.
+    Keys grids() const {
+        Keys result;
+        for (const auto& a : axes) if (a && !result.count(a)) {
+            Keys more{a};
+            for (const auto& d : result) {
+                Z g;
+                mpz_gcd(g.get_mpz_t(),d.get_mpz_t(),a.get_mpz_t());
+                more.insert(g);
+            }
+            result.insert(more.begin(),more.end());
+        }
+        return result;
+    }
+
+    static Z floor_product(const Q& value, const Z& d) {
+        return value.get_num()*d/value.get_den();
+    }
+
+public:
+    CoordinateQuotient(const Powers& powers, const std::vector<Terms>& generators)
+        : axes(powers), rows{powers} {
+        for (const auto& g : generators)
+            for (const auto& [e,c] : g) if (c) {
+                Powers b(e);
+                for (size_t i = 0; i < axes.size(); ++i) b[i] = std::min(b[i],axes[i]);
+                rows.insert(std::move(b));
+            }
+    }
+
+    Z compute(Roots& orders, Json::Value& out, bool complete) const {
+        if (!complete) {
+            for (auto& [root,e] : orders)
+                if (root < 0 && root >= -1) e = order(root.get_den(),-root);
+            return 0;
+        }
+        const auto denominators = grids();
+        std::set<Q> cuts;
+        for (const auto& b : rows)
+            for (size_t i = 0; i < axes.size(); ++i)
+                if (b[i]) cuts.insert(Q(b[i])/axes[i]);
+
+        // On each interval the multiplicity only depends on the set
+        // of grids containing the point. Invert the containment sums
+        // in descending order and count each signed range exactly.
+        struct Range { Z first, last, denominator, power; };
+        std::vector<Range> ranges;
+        Q left = 0;
+        Z degree = 0;
+        for (const auto& right : cuts) {
+            std::map<Z,Z> weights;
+            for (const auto& d : denominators) {
+                Z weight = order(d,right);
+                for (const auto& [larger,c] : weights)
+                    if (mpz_divisible_p(larger.get_mpz_t(),d.get_mpz_t())) weight -= c;
+                if (!weight) continue;
+                weights.emplace(d,weight);
+                Z first = floor_product(left,d)+1, last = floor_product(right,d);
+                if (first > last) continue;
+                degree += (last-first+1)*weight;
+                ranges.push_back({std::move(first),std::move(last),d,std::move(weight)});
+            }
+            left = right;
+        }
+        if (degree > 10000) {
+            out["ranges"] = Json::arrayValue;
+            for (const auto& r : ranges)
+                out["ranges"].append(strings(Powers{r.first,r.last,r.denominator,r.power}));
+        } else {
+            // A nonzero weight requires positive multiplicity on the
+            // entire range. Thus each loop is bounded by the degree.
+            for (const auto& r : ranges)
+                for (Z j = r.first; j <= r.last; ++j)
+                    orders[-Q(j)/r.denominator] += r.power;
+        }
+        return degree;
+    }
+};
+
+Roots requested_orders(const Json::Value& roots) {
+    if (!roots.isNull() && !roots.isArray())
+        throw std::invalid_argument("Expected a list of rational root values.");
+    Roots orders;
+    for (const auto& item : roots) {
+        Q x(item.asString(), 10);
+        if (!x.get_den()) throw std::invalid_argument("Zero denominator in Bernstein root.");
+        x.canonicalize();
+        orders.emplace(x, 0);
+    }
+    return orders;
+}
+
 Json::Value encode_orders(Json::Value out, const Roots& orders, const Z& degree) {
     if (out["complete"].asBool()) out["degree"] = degree.get_str();
     out["roots"] = Json::arrayValue;
@@ -489,15 +607,7 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
     if (point.size() != width) throw std::invalid_argument("Invalid Bernstein point dimension.");
     const Terms f = nonzero_input(terms, width);
     const bool complete = roots.isNull();
-    if (!complete && !roots.isArray())
-        throw std::invalid_argument("Expected a list of rational root values.");
-    Roots orders;
-    for (const auto& item : roots) {
-        Q x(item.asString(), 10);
-        if (!x.get_den()) throw std::invalid_argument("Zero denominator in Bernstein root.");
-        x.canonicalize();
-        orders.emplace(x, 0);
-    }
+    auto orders = requested_orders(roots);
     Json::Value out(Json::objectValue);
     out["complete"] = complete;
     out["progressions"] = Json::arrayValue;
@@ -531,6 +641,61 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
         }
         const bool lattice = std::string(product.method) == "weyl" && product.parts[0].cache.has_value();
         out["method"] = lattice ? (product.parts[0].relative ? "relative" : "brieskorn") : product.method;
+    }
+    return encode_orders(std::move(out),orders,degree);
+}
+
+Json::Value bernstein_quotient(const Terms& terms, size_t width, const Json::Value& generators,
+                               const Json::Value& roots, const Json::Value& coordinates) {
+    auto point = coordinates.isNull() ? Row(width) : read_row(coordinates);
+    if (point.size() != width) throw std::invalid_argument("Invalid Bernstein point dimension.");
+    if (!generators.isArray()) throw std::invalid_argument("Expected a list of ideal generators.");
+    auto f = nonzero_input(terms,width);
+    auto orders = requested_orders(roots);
+    const bool complete = roots.isNull();
+    Json::Value out(Json::objectValue);
+    out["complete"] = complete;
+    out["progressions"] = Json::arrayValue;
+    out["method"] = "unit";
+    std::vector<Terms> ideal;
+    for (const auto& g : generators) {
+        auto row = read_terms(g,width);
+        if (!row.empty() && row != f) ideal.push_back(std::move(row));
+    }
+    if (ideal.empty()) return bernstein_sato(f,width,roots,coordinates);
+    if (bernstein::is_unit(f,point) || std::any_of(ideal.begin(),ideal.end(),
+        [&](const Terms& g) { return bernstein::is_unit(g,point); }))
+        return encode_orders(std::move(out),orders,0);
+
+    if (const auto powers = coordinate_model(f,point); powers && powers->size() == width) {
+        out["method"] = "coordinate";
+        const Z degree = CoordinateQuotient(*powers,ideal).compute(orders,out,complete);
+        return encode_orders(std::move(out),orders,degree);
+    }
+    if (bernstein::spans_point_ideal(f,ideal,point)) {
+        std::string method;
+        const auto all = point_orders(f,point,method);
+        out["method"] = method;
+        if (complete) orders = all;
+        else for (auto& [root,e] : orders) {
+            auto pos = all.find(root);
+            if (pos != all.end()) e = pos->second;
+        }
+        Z degree = 0;
+        for (const auto& [root,e] : orders) degree += e;
+        return encode_orders(std::move(out),orders,degree);
+    }
+
+    bernstein::Germ germ{std::move(f),std::move(point)};
+    order_coordinates(germ,&ideal);
+    Annihilator ann(germ.f,width,ideal);
+    out["method"] = "weyl";
+    Z degree = 0;
+    if (complete) {
+        orders = scalar_roots(ann,false,germ.point);
+        for (const auto& [root,e] : orders) degree += e;
+    } else {
+        for (auto& [root,e] : orders) e = ann.local_multiplicity(root,germ.point);
     }
     return encode_orders(std::move(out),orders,degree);
 }

@@ -19,7 +19,7 @@ Q rational_power(Q base, Z exponent) {
     return result;
 }
 
-bool is_unit(const Terms& f, const Row& point) {
+static Q evaluate(const Terms& f, const Row& point) {
     Q value = 0;
     for (const auto& [e, c] : f) {
         Q term = c;
@@ -27,7 +27,11 @@ bool is_unit(const Terms& f, const Row& point) {
             if (e[j]) term *= rational_power(point[j], e[j]);
         value += term;
     }
-    return value != 0;
+    return value;
+}
+
+bool is_unit(const Terms& f, const Row& point) {
+    return evaluate(f,point) != 0;
 }
 
 namespace {
@@ -96,6 +100,28 @@ Terms restrict_to_axes(const Terms& g, const Indices& axes, const Row& point) {
     return result;
 }
 } // namespace
+
+bool spans_point_ideal(const Terms& f, const std::vector<Terms>& generators, const Row& point) {
+    // By Nakayama it suffices to span the cotangent space.
+    const size_t n = point.size();
+    if (!n || generators.size()+1 < n) return false;
+    Matrix rows;
+    auto append = [&](const Terms& g) {
+        auto& row = rows.emplace_back(n);
+        for (size_t j = 0; j < n; ++j) {
+            Terms derivative;
+            for (const auto& [e,c] : g) if (e[j]) {
+                Powers a(e);
+                --a[j];
+                derivative.emplace(std::move(a),c*e[j]);
+            }
+            row[j] = evaluate(derivative,point);
+        }
+    };
+    append(f);
+    for (const auto& g : generators) append(g);
+    return pivots(rows,false).size() == n;
+}
 
 // If two coordinates u,v occur only through H(x)(a u^2+b v^2)
 // with a,b nonzero and both coordinates vanish at the point, an

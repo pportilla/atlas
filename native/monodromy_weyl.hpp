@@ -9,15 +9,17 @@ namespace atlas::monodromy_weyl {
 class Annihilator {
 public:
     Annihilator(const sparse_json::Terms& f, std::size_t width);
+    // By default take the reduced quotient by f and its partials.
+    // The second constructor replaces the partials by the given ideal.
+    Annihilator(const sparse_json::Terms& f, std::size_t width,
+                const std::vector<sparse_json::Terms>& ideal);
     ~Annihilator();
-    // Both operations use the reduced ideal Ann(f^s) + (f, partial f).
-    // The caller restores the universal factor at a zero of f.
-    const sparse_json::Terms& global_reduced_polynomial() const;
+    const sparse_json::Terms& global_polynomial() const;
     // Scalar annihilator after killing the maximal ideal at the point.
     sparse_json::Terms point_polynomial(const sparse_json::Row& point, bool* symbols = nullptr) const;
     // The presence-only test may stop at the first positive order.
-    mpz_class local_reduced_multiplicity(const mpq_class& alpha, const sparse_json::Row& point,
-                                         bool presence_only = false) const;
+    mpz_class local_multiplicity(const mpq_class& alpha, const sparse_json::Row& point,
+                                 bool presence_only = false) const;
 
     // Exact local orders for (f^power)^s from the unit-shift filtration.
     std::map<mpq_class, mpz_class> local_power_multiplicities(

@@ -558,6 +558,21 @@ class _BernsteinSato(_PointResult):
         return f"Bernstein–Sato multiplicities {self.multiplicities}"
 
 
+@dataclass(frozen=True, eq=False, repr=False)
+class _BernsteinQuotient(_BernsteinSato):
+    generators: tuple[Polynomial, ...]
+    _fields = _BernsteinSato._fields | {"generators", "ranges"}
+
+    @property
+    def ranges(self):
+        return tuple(map(tuple, self._record["result"]["ranges"]))
+
+    def __repr__(self):
+        if self.complete:
+            return f"q(s) = {self.expression}"
+        return f"Bernstein quotient multiplicities {self.multiplicities}"
+
+
 def _generator_list(generators):
     # Python's tuple text adds a trailing comma to one generator, as in (y^2,).
     return ", ".join(map(str, generators)) or "0"
@@ -1387,6 +1402,9 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
         return _HilbertSeries(space, order, record)
     if kind == "hilbert-samuel-function":
         return _HilbertSamuelFunction(space, order, record)
+    if kind == "bernstein-quotient":
+        return _BernsteinQuotient(space, order, record, Polynomial(space, decode(result["equation"])),
+                                  polynomials(result["generators"]))
     if kind in ("bernstein-sato", "bernstein-point-quotient"):
         return _BernsteinSato(space, order, record, Polynomial(space, decode(result["equation"])))
     if kind in ("quotient-basis", "local-jacobian-algebra"):
@@ -1631,10 +1649,13 @@ def _elimination_name(variable, space):
 
 
 def _calculate_polynomials(operation, order, variables, compute, *, point=None, roots=None, eliminate_variable=None,
-                           **operands):
+                           generators=None, **operands):
     default_space = eliminate_variable._space if isinstance(eliminate_variable, Polynomial) else QQ
-    space, values, order = _polynomial_inputs(operands.values(), order, variables, default_space)
+    items = operands.values() if generators is None else (*operands.values(), *generators)
+    space, values, order = _polynomial_inputs(items, order, variables, default_space)
     inputs = {key: str(f) for key, f in zip(operands, values)}
+    if generators is not None:
+        inputs["ideal"] = [str(g) for g in values[len(operands):]]
     if roots is not None:
         if not isinstance(roots, (list, tuple)):
             raise TypeError("Pass roots as a list or tuple of rational numbers.")
@@ -1646,7 +1667,7 @@ def _calculate_polynomials(operation, order, variables, compute, *, point=None, 
     request = {"operation": operation, "ring": _polynomial_ring(space, order),
                "operands": inputs, "compute": compute}
     if operation in {"absolute-factor", "squarefree-factor", "polynomial-division", "extended-gcd", "cancel-fraction",
-                     "gcd", "factor", "bernstein-sato", "bernstein-point-quotient"}:
+                     "gcd", "factor", "bernstein-sato", "bernstein-point-quotient", "bernstein-quotient"}:
         from .algebra import dispatch
         from .polynomial import saved_polynomial_input
         # These expanded strings came from live polynomials after ownership
@@ -1838,6 +1859,27 @@ def bernstein_sato(polynomial, *, roots=None, point=None, order=None, variables=
     """
     return _calculate_polynomials("bernstein-sato", order, variables, compute,
                                   polynomial=polynomial, point=point, roots=roots)
+
+
+def bernstein_quotient(polynomial, generators, *, roots=None, point=None, order=None, variables=None, compute="auto"):
+    """Return the local polynomial of s on a Bernstein module modulo an ideal, or selected root orders.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> Q = bernstein_quotient(y^2 - x^3, [x, y^2])
+    >>> Q.multiplicities["-5/6"]  # 1
+
+    Docs: docs/thematic/zeta-functions.md#compute-a-bernstein-quotient-by-an-ideal
+    """
+    if isinstance(generators, Ideal):
+        supplied = _require_ideal(generators)
+        if variables is not None and _declared_space(None, variables) is not supplied.parent:
+            raise ValueError("These operands belong to different coordinate spaces.")
+        variables = supplied.parent.coordinates
+        generators = supplied.generators
+    elif not isinstance(generators, (tuple, list)):
+        raise TypeError("Pass an ideal or a list or tuple of ideal generators.")
+    return _calculate_polynomials("bernstein-quotient", order, variables, compute,
+                                  polynomial=polynomial, generators=generators, roots=roots, point=point)
 
 
 def bernstein_point_quotient(polynomial, *, point=None, order=None, variables=None, compute="auto"):
@@ -2097,4 +2139,5 @@ def algebra_bindings():
             "local_jacobian_algebra": local_jacobian_algebra, "milnor_number": milnor_number,
             "bernstein_sato": bernstein_sato, "ae_codimension": ae_codimension,
             "bernstein_point_quotient": bernstein_point_quotient,
+            "bernstein_quotient": bernstein_quotient,
             "tjurina_number": tjurina_number, "algebra_request": algebra_request}

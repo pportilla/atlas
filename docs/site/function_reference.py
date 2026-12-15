@@ -263,6 +263,12 @@ FUNCTIONS = {
                             polynomial='Nonzero polynomial over `QQ`. A local unit gives the polynomial 1.',
                             roots='Optional list of rational values of s. An absent root has multiplicity zero.',
                             point=POINT, **POLYNOMIAL_OPTIONS),
+    'bernstein_quotient': entry('The polynomial in `.expression` or selected root orders in `.multiplicities`. '
+                                'Read the equation in `.equation` and the supplied generators in `.generators`.',
+                                polynomial='Nonzero polynomial over `QQ`. The equation is included in the ideal.',
+                                generators='An ideal, a list or a tuple of polynomials in the same ring.',
+                                roots='Optional list of rational values of s. Absent roots have order zero.',
+                                point=POINT, **POLYNOMIAL_OPTIONS),
     'bernstein_point_quotient': entry('The polynomial of the point quotient in `.expression`, with root '
                                       'orders in `.multiplicities` and its degree in `.degree`.',
                                       polynomial='Nonzero polynomial over `QQ` in a positive dimensional space.',

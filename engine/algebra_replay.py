@@ -147,7 +147,7 @@ def _script(request, prepared, generator_text):
         if op == "resultant":
             args.extend(prepared["variables"])
         args.extend([f"variables=[{variables}]", f"order={request['ring']['order']!r}"])
-    elif op in ("normal-form", "membership", "local-normal-form"):
+    elif op in ("normal-form", "membership", "local-normal-form", "bernstein-quotient"):
         args.insert(0, str(prepared["polynomial"]))
     elif op in ("ideal-power", "symbolic-power"):
         args.append(prepared["exponent"])

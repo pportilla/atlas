@@ -63,6 +63,7 @@ OPERATION_DESCRIPTIONS = {
     "milnor-number": "compute the dimension over QQ of the Jacobian algebra at a rational point",
     "bernstein-sato": "compute the local Bernstein–Sato polynomial or orders at selected rational roots",
     "bernstein-point-quotient": "compute the polynomial of the Bernstein module quotient at a point",
+    "bernstein-quotient": "compute the local Bernstein module quotient polynomial for an ideal",
     "tjurina-number": "compute the quotient dimension over QQ by f and its partial derivatives at a rational point",
 }
 
@@ -209,7 +210,7 @@ def register_parser(subparsers):
         if name in POINT_OPERATIONS:
             parser.add_argument("--point", type=_comma_list, metavar="q1,q2,...",
                                 help="rational coordinates in --vars order (default: origin)")
-        if name == "bernstein-sato":
+        if name in ("bernstein-sato", "bernstein-quotient"):
             parser.add_argument("--roots", type=_comma_list, metavar="q1,q2,...",
                                 help="query multiplicities only at these rational values of s")
         if name == "jacobian-ring":
@@ -403,7 +404,7 @@ def _show(record):
               result["dimension"] if result["finite"] else "infinite")
         if result["finite"]:
             print("Basis:", ", ".join(result["basis"]) or "(empty)")
-    elif result["type"] in ("bernstein-sato", "bernstein-point-quotient"):
+    elif result["type"] in ("bernstein-sato", "bernstein-point-quotient", "bernstein-quotient"):
         from .bernstein_sato import expression
         if result["complete"]:
             print("b(s) =" if result["type"] == "bernstein-sato" else "q(s) =", expression(result))

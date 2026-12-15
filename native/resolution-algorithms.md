@@ -1258,6 +1258,56 @@ $l$ coordinates is injective on the kernel. Stop at the first
 $j$ with $\dim K_j=m$. This last calculation handles primes at which
 the Jordan blocks split on reduction.
 
+### Bernstein quotients by ideals
+
+Write $D$ for differential operators localized at the marked point
+and $I$ for the input ideal. The cyclic module is
+$D[s]f^s / D[s](f,I)f^s$. The [general calculation](monodromy_local_b.cpp)
+reuses the graph elimination and localization above with generators of
+$I$ in place of the partial derivatives. Including $f$ ensures that
+$b_f$ annihilates the quotient. The first scalar relation therefore
+exists. Its local polynomial already accounts for the supplied ideal,
+so the final step adds no extra linear factor. If any generator or
+$f$ is a unit the quotient vanishes. Otherwise the gradients of
+$f$ and the supplied generators may span the cotangent space at the
+point. Then Nakayama's lemma gives the maximal ideal locally and the
+point method below applies.
+
+For a coordinate monomial times a local unit, remove the unit by
+conjugation. Set $a_i=0$ at coordinates nonzero at the point, absorbing
+those coordinate powers into the unit. Now $f=x^a$. The Euler operators
+$x_i\partial_i$ give joint eigenvalues $b_i+a_i s$ on $x^b f^s$.
+Subtracting the common $a_i s$ permits polynomial interpolation to
+separate all monomials in every generator. On the cyclic vector, their
+scalar ideals add. Indeed one can clear local denominators, remove
+$f^s$, extract the constant term in the active coordinates $a_i>0$,
+and evaluate the other coordinates at the point. The cleared unit
+on the scalar side evaluates to a nonzero constant. A multiplier
+$x^v\partial^w$ contributes only for $w_i=b_i+v_i$ on active axes,
+giving a multiple of
+$\prod_{i:a_i>0}\prod_{j=1}^{b_i}(s+j/a_i)$. Taking $\partial^b$
+on all axes attains this product up to an invertible constant.
+Thus the scalar
+polynomial is the gcd over the monomials, including $b=a$.
+
+For a rational $0<t\le1$ of denominator $d$, the multiplicity at
+$-t$ is consequently
+$$
+m(d,t)=\min_b \#\{i:a_i>0,\ d\mid a_i,\ t a_i\le b_i\}.
+$$
+Truncate $b_i$ at $a_i$. Partition $(0,1]$ at the positive ratios
+$b_i/a_i$ and close the positive $a_i$ under gcd. In each interval
+$(l,u]$ take these gcds in decreasing order and put
+$c_d=m(d,u)-\sum_{d\mid e,\ e>d} c_e$. If a rational in the interval
+belongs to any of the grids $j/a_i$, its membership among all grids
+is determined by the gcd of their denominators. Inversion therefore
+expresses the answer as the product of $(s+j/d)^{c_d}$ for
+$ld<j\le ud$. Counting each range with its signed weight gives the
+exact degree. A nonzero $c_d$ requires $m(d,u)>0$ by monotonicity
+under divisibility, so every grid point in a retained range is a
+root. This bounds each expansion loop by the degree when the result
+is small, even for arbitrarily large input exponents.
+
 ### Bernstein point quotients
 
 For $M=D[s]f^s$ at a rational point $p$ of a positive dimensional

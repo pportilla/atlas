@@ -669,6 +669,123 @@ Q = bernstein_point_quotient(f, point=[1,-2,0,0,0])
         self.assertIn("(s+1)", out)
         self.assertNotEqual(run_script(setup+bad).returncode, 0)
 
+    def test_bernstein_quotients_by_ideals(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z", coeffs=QQ)
+            f = x^2 + y^3*z
+            I = ideal(x,y)
+            Q = bernstein_quotient(f,I)
+            print(Q.expression, Q.degree, Q.generators, Q.equation == f)
+            print(bernstein_quotient(f,[x,y^2]).expression)
+            print(bernstein_quotient(f,[]).expression == bernstein_sato(f).expression)
+            print(bernstein_quotient(f,[1]).expression)
+            A = bernstein_quotient(f,[x+z,2*y,x-z])
+            print(A.expression, A.expression == bernstein_point_quotient(f).expression)
+            R = bernstein_quotient(f,[x,y], roots=["-10/12",-1])
+            print(R.multiplicities["-5/6"], R.multiplicities["-1"], R.complete, R.degree)
+            print(bernstein_quotient(f, [x, y], roots=[]).multiplicities)
+        """)
+        self.assertEqual(lines, ["(s+5/6) 1 (x, y) True", "(s+7/6)*(s+5/6)", "True", "1",
+                                 "1 True", "1 0 False None", "{}"])
+
+    def test_bernstein_quotient_nonhomogeneous_ideal_and_root_order(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = x^4 + y^4 + z^2*x^2*y
+            A = bernstein_quotient(f, [x,y])
+            B = bernstein_quotient(f, [x,y], roots=["-5/8","-1/4"])
+            print(A.multiplicities["-5/8"], B.multiplicities["-5/8"], B.multiplicities["-1/4"])
+            g = (x-1)^2+y^3*z
+            C = bernstein_quotient(g, [x-1,y^2], point=[1,0,0])
+            print(C.expression, C.point)
+            print(bernstein_quotient(g, [x,y^2], point=[1,0,0]).expression)
+            print(bernstein_quotient(x^2+y^3,[x,y,z-1]).expression)
+        """)
+        self.assertEqual(lines, ["2 2 0", "(s+7/6)*(s+5/6) ['1', '0', '0']", "1", "1"])
+
+    def test_bernstein_quotient_coordinate_grids_and_wide_exponents(self):
+        d = 2**80 + 17
+        coefficient = 10**105 + 21
+        lines = self.both(f"""
+            x,y,z = coordinates("x","y","z")
+            P = bernstein_quotient(x^4*y^6, [x^2*y^3+x^3*y^2])
+            print(P.expression)
+            f = {coefficient}*x^{2*d}*y^{3*d}*z^{6*d}
+            I = ideal(x^{2*d}*y^{3*d}, {coefficient}*z^{6*d})
+            Q = bernstein_quotient(f,I)
+            print(Q.degree, Q.roots, Q.complete)
+            print(Q.ranges)
+            B = bernstein_quotient(f, I, roots=["-1/{6*d}", "-1/{3*d}", -1])
+            print(B.multiplicities["-1/{6*d}"], B.multiplicities["-1/{3*d}"], B.multiplicities["-1"])
+            print(bernstein_quotient(x^{d}, [x^2]).degree)
+        """)
+        self.assertEqual(lines, ["(s+1/2)*(s+1/3)*(s+1/4)*(s+1/6)", f"{4*d} None True",
+                                 str(((1, 3*d, 3*d, 1), (1, 2*d, 2*d, 1), (1, d, d, -1))),
+                                 "0 1 1", "2"])
+
+    def test_bernstein_quotient_preserves_live_parents(self):
+        setup = dedent("""
+            x,y = coordinates("x","y")
+            f = x^2+y^3
+            I = ideal(x,y)
+            Q = bernstein_quotient(f,I)
+            x,y = coordinates("x","y",fresh=True)
+            active = use_ring(x.parent)
+        """).strip() + "\n"
+        checks = dedent("""
+            print(Q.ambient == f.parent, Q.generators[0].parent == f.parent, Q.equation == f)
+            print(bernstein_quotient(f,I).expression, Q.ambient == x.parent)
+            print(bernstein_quotient(1, [x]).ambient == x.parent)
+            print(bernstein_quotient(1, [2]).ambient == x.parent)
+        """)
+        expected = ["True True True", "(s+5/6) False", "True", "True"]
+        self.assertEqual(self.both(setup+checks), expected)
+        for args in ("f,[x,y]", "x^2+y^3,I", "f,ideal(0,variables=[x,y])", "f,I,variables=[x,y]"):
+            bad = f"Q = bernstein_quotient({args})\n"
+            status, out, err = run_prompt(setup+bad+checks+"quit\n")
+            self.assertEqual(status, 0)
+            self.assertIn("different coordinate spaces", err)
+            self.assertEqual(out.replace("atlas> ", "").strip().splitlines(), expected)
+            self.assertNotEqual(run_script(setup+bad).returncode, 0)
+
+    def test_bernstein_quotient_help_and_replay(self):
+        setup = ('x,y=coordinates("x","y")\nQ=bernstein_quotient(x^2+y^3,[x,y^2])\n'
+                 'L=Q\nP=bernstein_quotient(x^2+y^3,[x,y],roots=[-1])\nfun=bernstein_quotient\n')
+        session = new_session(None)
+        list(session.run(setup))
+        saved = session.variables.copy()
+        before = vars(saved["Q"]).copy()
+        with patch("engine.bernstein_sato.kernel_json", side_effect=AssertionError("help computed q")):
+            values = algebra_help_values(session)
+            for name in ("Q", "L", "P"):
+                card = algebra_value_help(name, values[name], session.variables)
+                self.assertIn(name + ".generators", card)
+                self.assertIn("R1 (QQ[x, y])", card)
+        self.assertEqual(session.variables, saved)
+        self.assertEqual(vars(saved["Q"]), before)
+        guide = "docs/thematic/zeta-functions.md"
+        self.assertIn("## Compute a Bernstein quotient by an ideal", (ROOT / guide).read_text())
+        for name in ("L", "fun", "P"):
+            status, out, err = run_prompt(setup + f"help {name}\nquit\n")
+            self.assertEqual((status, err), (0, ""))
+            self.assertIn(guide + "#compute-a-bernstein-quotient-by-an-ideal", out)
+            example = out.split("\n\nExample\n")[1].split("\n\nDocs")[0]
+            status, _, error = run_prompt(setup + dedent(example) + "\nquit\n")
+            self.assertEqual((status, error), (0, ""))
+        with endpoint() as url:
+            for options in ({}, {"roots": [-1, "-10/12"]}, {"roots": []}):
+                inputs = dict(polynomial="(y-2)^2-(x+1/2)^3", ideal=["y-2", "(x+1/2)^2"],
+                              point=["-3/6", 2], **options)
+                status, record = post(url, "bernstein-quotient", inputs, compute="cpu")
+                self.assertEqual(status, 200, record)
+                self.assertEqual(record["result"]["point"], ["-1/2", "2"])
+                self.assertEqual(record["result"]["complete"], "roots" not in options)
+                replay = record["replay"]
+                for run in (shell(shlex.split(replay["command"])), run_script(replay["script"])):
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(json.loads(run.stdout)["result"], record["result"])
+                self.assertEqual(record["execution"]["stages"][-1]["operation"], "bernstein_quotient")
+
     def test_point_quotient_help_and_replay(self):
         setup = ('x,y=coordinates("x","y")\nQ=bernstein_point_quotient(x^2+y^3)\n'
                  'L=Q\nfun=bernstein_point_quotient\n')

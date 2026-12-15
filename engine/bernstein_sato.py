@@ -20,12 +20,16 @@ def root_values(values):
 def handle(operation, ring, operands):
     names = ring["variables"]
     polynomial = operands["polynomial"]
-    terms = native.terms(tuple(map(native.Symbol, names)), polynomial)
+    symbols = tuple(map(native.Symbol, names))
+    terms = native.terms(symbols, polynomial)
+    options = {}
+    if "ideal" in operands:
+        options["ideal"] = [encode_terms(native.terms(symbols, g)) for g in operands["ideal"]]
     point = operands.get("point")
     kernel = operation.replace("-", "_")
     with cpu_stage(kernel, variables=len(names)):
         reply = kernel_json("atlas_monodromy", kernel, terms=encode_terms(terms),
-                            width=len(names), point=point, roots=operands.get("roots"))
+                            width=len(names), point=point, roots=operands.get("roots"), **options)
     result = dict(type=operation, ring=ring, equation=str(polynomial),
                   scope="origin" if point is None else "point",
                   complete=reply["complete"], method=reply["method"],
@@ -35,7 +39,10 @@ def handle(operation, ring, operands):
                                                         for q, e in reply["multiplicities"].items()})
     if point is not None:
         result["point"] = point
-    if result["progressions"]:
+    if "ideal" in operands:
+        result["generators"] = list(map(str, operands["ideal"]))
+        result["ranges"] = [list(map(integer_from_decimal, row)) for row in reply.get("ranges", ())]
+    if result["progressions"] or result.get("ranges"):
         result["roots"] = result["multiplicities"] = None
     return result
 
@@ -47,6 +54,10 @@ def expression(result):
     if result["progressions"]:
         return "*".join(f"prod(j=1..{integer_text(e)}, s+j/{integer_text(e)})"
                         for e in result["progressions"])
+    if result.get("ranges"):
+        return "*".join(f"prod(j={integer_text(a)}..{integer_text(b)}, s+j/{integer_text(d)})"
+                        + ("" if power == 1 else "^(" + integer_text(power) + ")")
+                        for a, b, d, power in result["ranges"])
     factors = []
     for q in result["roots"]:
         power = result["multiplicities"][q]

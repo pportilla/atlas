@@ -8,6 +8,10 @@ namespace atlas::monodromy {
 Json::Value bernstein_sato(const sparse_json::Terms& terms, std::size_t width,
                            const Json::Value& roots, const Json::Value& point);
 
+// The scalar polynomial after adjoining an ideal to the equation f.
+Json::Value bernstein_quotient(const sparse_json::Terms& terms, std::size_t width,
+                               const Json::Value& ideal, const Json::Value& roots, const Json::Value& point);
+
 // Minimal polynomial on the quotient by the generators vanishing at a point.
 Json::Value bernstein_point_quotient(const sparse_json::Terms& terms, std::size_t width,
                                      const Json::Value& point);

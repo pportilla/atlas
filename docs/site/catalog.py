@@ -292,9 +292,16 @@ _GROUPS = {
             (native("Local Bernstein–Sato polynomials and multiplicities", "monodromy_local_b",
                     "Json::Value bernstein_sato("),
              native("Localize a root at finite Taylor precision", "monodromy_weyl",
-                    "Z Annihilator::local_reduced_multiplicity(")),
+                    "Z Annihilator::local_multiplicity(")),
             (example("Compute at two singular points", "bernstein_sato",
                      "local_multiplicities_at_two_points"),)),
+        "bernstein_quotient": Entry(
+            (native("Local Bernstein quotient by an ideal", "monodromy_local_b",
+                    "Json::Value bernstein_quotient("),
+             native("Intersect the root grids for coordinate monomials", "monodromy_local_b",
+                    "class CoordinateQuotient {")),
+            (example("Compute quotients by different ideals", "bernstein_sato",
+                     "bernstein_quotients_by_ideals"),)),
         "bernstein_point_quotient": Entry(
             (native("Compute the point quotient polynomial", "monodromy_local_b",
                     "Json::Value bernstein_point_quotient("),

@@ -15,6 +15,9 @@ struct Germ {
 // An empty list declines the optimization, leaving direct Weyl elimination.
 std::vector<Germ> independent_factors(const sparse_json::Terms& f, const sparse_json::Row& point);
 void pair_squares(sparse_json::Terms& f, const sparse_json::Row& point);
+// The rows and the equation are assumed to vanish at the point.
+bool spans_point_ideal(const sparse_json::Terms& f, const std::vector<sparse_json::Terms>& generators,
+                       const sparse_json::Row& point);
 bool is_unit(const sparse_json::Terms& f, const sparse_json::Row& point);
 mpq_class rational_power(mpq_class base, mpz_class exponent);
 

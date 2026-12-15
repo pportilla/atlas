@@ -219,7 +219,7 @@ def new_session(calculate):
     def recompute_dual_complex(resolution):
         return DualComplex(resolution, dual_complex(resolution))
 
-    def with_scalar_default(function, names=None):
+    def with_scalar_default(function, names=None, *, flatten=False):
         """Use the active ring for bare numbers and coordinate names without a live parent."""
         @wraps(function)
         def calculate(*args, **options):
@@ -229,6 +229,8 @@ def new_session(calculate):
                     inputs = args[0] if len(args) == 1 and isinstance(args[0], (list, tuple)) else args
                 else:
                     inputs = (*args[:len(names)], *(options[key] for key in names if key in options))
+                if flatten:
+                    inputs = tuple(item for arg in inputs for item in (arg if isinstance(arg, (list, tuple)) else (arg,)))
                 if inputs and all(type(value) in (int, str) or isinstance(value, Fraction) for value in inputs):
                     options["variables"] = rings.active.coordinates
             return function(*args, **options)
@@ -247,6 +249,8 @@ def new_session(calculate):
 
     # The ring functions replace polynomial and ideal with readers that use the active ring.
     algebra = algebra_bindings()
+    algebra["bernstein_quotient"] = with_scalar_default(
+        algebra["bernstein_quotient"], ("polynomial", "generators"), flatten=True)
     for name in ("factor", "absolute_factor", "squarefree_factor", "milnor_number", "tjurina_number",
                  "local_jacobian_algebra", "bernstein_sato", "bernstein_point_quotient"):
         algebra[name] = with_scalar_default(algebra[name], ("polynomial",))
