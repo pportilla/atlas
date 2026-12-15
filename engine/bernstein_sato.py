@@ -1,0 +1,54 @@
+"""Translate local Bernstein–Sato queries to the shared native kernel."""
+
+from . import native_polynomial as native
+from .algebra_execution import cpu_stage
+from .kernel_json import kernel_json
+from .point_geometry import encode_terms
+from .polynomial import InputError, integer_from_decimal, integer_text, rational_text
+from .rational_point import coordinate_fraction
+
+
+def root_values(values):
+    if not isinstance(values, list):
+        raise InputError("Pass roots as a list of rational numbers.")
+    try:
+        return [rational_text(coordinate_fraction(value)) for value in values]
+    except InputError as error:
+        raise InputError("Each root must be an integer or a rational number such as '-5/6'.") from error
+
+
+def handle(operation, ring, operands):
+    names = ring["variables"]
+    polynomial = operands["polynomial"]
+    terms = native.terms(tuple(map(native.Symbol, names)), polynomial)
+    point = operands.get("point")
+    with cpu_stage("bernstein_sato", variables=len(names)):
+        reply = kernel_json("atlas_monodromy", "bernstein_sato", terms=encode_terms(terms),
+                            width=len(names), point=point, roots=operands.get("roots"))
+    result = dict(type=operation, ring=ring, equation=str(polynomial),
+                  scope="origin" if point is None else "point",
+                  complete=reply["complete"], method=reply["method"],
+                  degree=integer_from_decimal(reply["degree"]) if "degree" in reply else None,
+                  progressions=list(map(integer_from_decimal, reply["progressions"])),
+                  roots=reply["roots"], multiplicities={q: integer_from_decimal(e)
+                                                        for q, e in reply["multiplicities"].items()})
+    if point is not None:
+        result["point"] = point
+    if result["progressions"]:
+        result["roots"] = result["multiplicities"] = None
+    return result
+
+
+def expression(result):
+    """Format the exact product using the root order supplied by the kernel."""
+    if not result["complete"]:
+        return None
+    if result["progressions"]:
+        return "*".join(f"prod(j=1..{integer_text(e)}, s+j/{integer_text(e)})"
+                        for e in result["progressions"])
+    factors = []
+    for q in result["roots"]:
+        power = result["multiplicities"][q]
+        suffix = "" if power == 1 else "^" + integer_text(power)
+        factors.append(f"(s+{q.removeprefix('-')}){suffix}")
+    return "*".join(factors) or "1"

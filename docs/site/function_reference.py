@@ -258,6 +258,11 @@ FUNCTIONS = {
     'local_jacobian_algebra': entry('The local algebra modulo the partial derivatives. Read the derivatives '
                                     'in `.generators` and check `.finite` before using `.basis` or `.dimension`.',
                                     **HYPERSURFACE),
+    'bernstein_sato': entry('The local polynomial in factored form in `.expression`, or selected root orders in '
+                            '`.multiplicities`. Use `.complete` and `.progressions` to identify a compact product.',
+                            polynomial='Nonzero polynomial over `QQ`. A local unit gives the polynomial 1.',
+                            roots='Optional list of rational values of s. An absent root has multiplicity zero.',
+                            point=POINT, **POLYNOMIAL_OPTIONS),
     'milnor_number': entry('A local length with `.finite` and `.value`, computed modulo the partial '
                            'derivatives. An infinite length has value `None`.', **HYPERSURFACE),
     'tjurina_number': entry('A local length with `.finite` and `.value`, computed modulo the equation '

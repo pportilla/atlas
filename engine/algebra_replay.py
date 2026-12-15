@@ -77,6 +77,8 @@ def _command(request):
         args.extend(["--eliminate", ",".join(operands["variables"])])
     if "point" in operands:
         args.extend(["--point", ",".join(operands["point"])])
+    if "roots" in operands:
+        args.append("--roots=" + ",".join(operands["roots"]))
     if "degrees" in operands:
         args.extend(["--degrees", ",".join(map(integer_text, operands["degrees"]))])
     if "rows" in operands:
@@ -160,6 +162,8 @@ def _script(request, prepared, generator_text):
         args.extend(prepared["variables"])
     if "point" in prepared:
         args.append(f"point={prepared['point']!r}")
+    if "roots" in prepared:
+        args.append(f"roots={prepared['roots']!r}")
     if "degrees" in prepared:
         args.append("degrees=[" + ", ".join(map(integer_text, prepared["degrees"])) + "]")
     args.append(f"compute={request['compute']!r}")

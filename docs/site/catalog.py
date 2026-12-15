@@ -288,6 +288,13 @@ _GROUPS = {
             (quotient_at_point,),
             (example("Read the cusp's derivatives and its Jacobian algebra basis", "local_algebra_session",
                      "quotient_bases_and_cusp_invariants_at_both_entry_points"),)),
+        "bernstein_sato": Entry(
+            (native("Local Bernstein–Sato polynomials and multiplicities", "monodromy_local_b",
+                    "Json::Value bernstein_sato("),
+             native("Localize a root at finite Taylor precision", "monodromy_weyl",
+                    "Z Annihilator::local_reduced_multiplicity(")),
+            (example("Compute at two singular points", "bernstein_sato",
+                     "local_multiplicities_at_two_points"),)),
         "milnor_number": Entry(
             (quotient_at_point,),
             (example("Check the Milnor number at a translated cusp", "session_point_invariants",

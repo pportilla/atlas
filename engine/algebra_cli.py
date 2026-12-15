@@ -61,6 +61,7 @@ OPERATION_DESCRIPTIONS = {
     "local-normal-form": "reduce a polynomial modulo an ideal at a rational point",
     "local-jacobian-algebra": "compute the Jacobian generators and quotient basis at a rational point",
     "milnor-number": "compute the dimension over QQ of the Jacobian algebra at a rational point",
+    "bernstein-sato": "compute the local Bernstein–Sato polynomial or orders at selected rational roots",
     "tjurina-number": "compute the quotient dimension over QQ by f and its partial derivatives at a rational point",
 }
 
@@ -72,7 +73,7 @@ class _OperandParser(argparse.ArgumentParser):
         if args is not None:
             tokens = []
             for token in args:
-                if (tokens and tokens[-1] in ("--relation", "--component", "--gen", "--other-gen", "--prime", "--numerator", "--denominator", "--poly", "--other-poly", "--point", "--degrees", "--image", "--row", "--rhs")
+                if (tokens and tokens[-1] in ("--relation", "--component", "--gen", "--other-gen", "--prime", "--numerator", "--denominator", "--poly", "--other-poly", "--point", "--roots", "--degrees", "--image", "--row", "--rhs")
                         and token.startswith("-") and token != "--"
                         and (token == "-h" or token.partition("=")[0] not in self._option_string_actions)):
                     tokens[-1] += "=" + token
@@ -207,6 +208,9 @@ def register_parser(subparsers):
         if name in POINT_OPERATIONS:
             parser.add_argument("--point", type=_comma_list, metavar="q1,q2,...",
                                 help="rational coordinates in --vars order (default: origin)")
+        if name == "bernstein-sato":
+            parser.add_argument("--roots", type=_comma_list, metavar="q1,q2,...",
+                                help="query multiplicities only at these rational values of s")
         if name == "jacobian-ring":
             parser.add_argument("--step", dest="steps", action="append", default=[], type=_step, metavar="JSON",
                                 help='one action as a JSON object, for example \'{"action":"piece","degree":4}\' (repeatable)')
@@ -398,6 +402,14 @@ def _show(record):
               result["dimension"] if result["finite"] else "infinite")
         if result["finite"]:
             print("Basis:", ", ".join(result["basis"]) or "(empty)")
+    elif result["type"] == "bernstein-sato":
+        from .bernstein_sato import expression
+        if result["complete"]:
+            print("b(s) =", expression(result))
+        else:
+            print("s\tmultiplicity")
+            for root, power in result["multiplicities"].items():
+                print(root, integer_text(power), sep="\t")
     elif record["operation"] == "ae-codimension":
         print("Ae-codimension:", integer_text(result["value"]) if result["finite"] else
               "infinite" if result["finite"] is False else "inconclusive")
@@ -431,7 +443,7 @@ def run(args):
         "ring": ring,
         "operands": {key: getattr(args, key) for key in OPERATION_OPERANDS[args.operation]},
     }
-    optional = ("point", "degrees", "numerator", "denominator")
+    optional = ("point", "roots", "degrees", "numerator", "denominator")
     if args.operation == "modular-arithmetic":
         optional = ("other", "other_modulus", "field_polynomial")
     if args.operation == "matrix-analysis":

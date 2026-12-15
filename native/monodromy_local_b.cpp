@@ -1,4 +1,4 @@
-// Decide weak monodromy for the supplied rational slopes at the origin.
+// Local Bernstein–Sato polynomials and nearby monodromy witnesses.
 #include "monodromy_local_b.hpp"
 #include "monodromy_weyl.hpp"
 #include "local_monomial.hpp"
@@ -15,21 +15,33 @@ using monodromy_weyl::Annihilator;
 // A coordinate monomial times a local unit has the local b-function
 // product over all i and 1 <= j <= a_i of (s + j/a_i). A smooth
 // equation is the same calculation with one exponent equal to 1.
-std::optional<Powers> coordinate_model(const Terms& f) {
-    const auto& first = f.begin()->first;
-    if (std::all_of(f.begin(), f.end(), [&](const auto& term) {
-            return local::monomial_divides(first, term.first);
-        })) return first;
-    for (const auto& [powers, coefficient] : f)
-        if (local::total_degree(powers) == 1) return Powers{1};
+std::optional<Powers> coordinate_model(const Terms& f, const Row& point) {
+    Powers powers = f.begin()->first;
+    for (const auto& [e, c] : f)
+        for (size_t j = 0; j < e.size(); ++j) powers[j] = std::min(powers[j], e[j]);
+    Terms residual;
+    for (const auto& [e, c] : f) {
+        auto m = e;
+        for (size_t j = 0; j < e.size(); ++j) m[j] -= powers[j];
+        residual.emplace(std::move(m), c);
+    }
+    if (monodromy_weyl::is_unit(residual, point)) {
+        for (size_t j = 0; j < point.size(); ++j)
+            if (point[j]) powers[j] = 0;
+        return powers;
+    }
+    if (std::all_of(point.begin(), point.end(), [](const Q& q) { return !q; }))
+        for (const auto& [e, c] : f)
+            if (local::total_degree(e) == 1) return Powers{1};
     return std::nullopt;
 }
 
-bool monomial_root(const Powers& powers, const Q& alpha) {
-    return alpha >= -1 && alpha < 0 &&
-           std::any_of(powers.begin(), powers.end(), [&](const Z& e) {
-               return e > 0 && mpz_divisible_p(e.get_mpz_t(), alpha.get_den_mpz_t());
-           });
+Z monomial_multiplicity(const Powers& powers, const Q& alpha) {
+    if (alpha < -1 || alpha >= 0) return 0;
+    Z result = 0;
+    for (const Z& e : powers)
+        if (e > 0 && mpz_divisible_p(e.get_mpz_t(), alpha.get_den_mpz_t())) ++result;
+    return result;
 }
 
 using PlanePowers = std::set<std::pair<Z, Z>>;
@@ -80,19 +92,109 @@ bool transverse_plane_root(const PlanePowers& models, const Q& alpha) {
     }
     return false;
 }
-}  // namespace
 
-Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width,
-                              const Json::Value& values) {
-    using namespace sparse_json;
-    if (!values.isArray()) throw std::invalid_argument("Expected an array of rational poles.");
+using Roots = std::map<Q, Z>;
+
+Terms nonzero_input(const Terms& terms, size_t width) {
     Terms f;
     for (const auto& [powers, c] : terms) {
         if (powers.size() != width) throw std::invalid_argument("Invalid polynomial dimension.");
         if (c != 0) f.emplace(powers, c);
     }
-    if (f.empty()) throw std::invalid_argument("Monodromy requires a nonzero polynomial.");
-    const auto model = coordinate_model(f);
+    if (f.empty()) throw std::invalid_argument("A Bernstein–Sato polynomial requires a nonzero polynomial.");
+    return f;
+}
+
+Roots reduced_roots(const Annihilator& ann, bool homogeneous, const Row& point) {
+    // At a homogeneous input every local equation at 0 holds on a
+    // neighbourhood meeting every scaling orbit. Otherwise a global
+    // root need not occur at 0, even with its multiplicity reduced.
+    Roots result;
+    for (const auto& [factor, power] : primary::factors(ann.global_reduced_polynomial(), 1)) {
+        if (factor.empty() || factor.rbegin()->first != Powers{1})
+            throw std::logic_error("Expected rational linear Bernstein factors.");
+        auto it = factor.find(Powers{0});
+        const Q root = it == factor.end() ? Q(0) : Q(-it->second / factor.rbegin()->second);
+        const Z local = homogeneous ? power : ann.local_reduced_multiplicity(root, point, power);
+        if (local) result[root] = local;
+    }
+    return result;
+}
+}  // namespace
+
+Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& roots,
+                           const Json::Value& coordinates) {
+    const auto point = coordinates.isNull() ? Row(width) : read_row(coordinates);
+    if (point.size() != width) throw std::invalid_argument("Invalid Bernstein point dimension.");
+    const Terms f = nonzero_input(terms, width);
+    const bool complete = roots.isNull();
+    if (!complete && !roots.isArray())
+        throw std::invalid_argument("Expected a list of rational root values.");
+    Roots orders;
+    for (const auto& item : roots) {
+        Q x(item.asString(), 10);
+        if (!x.get_den()) throw std::invalid_argument("Zero denominator in Bernstein root.");
+        x.canonicalize();
+        orders.emplace(x, 0);
+    }
+    Json::Value out(Json::objectValue);
+    out["complete"] = complete;
+    out["progressions"] = Json::arrayValue;
+    Z degree = 0;
+    if (const auto powers = coordinate_model(f, point)) {
+        out["method"] = "coordinate";
+        if (complete) {
+            for (const Z& e : *powers) degree += e;
+            if (degree > 10000) {
+                // A finite product description keeps the result exact at
+                // arbitrarily wide exponents without allocating one row per root.
+                for (const Z& e : *powers)
+                    if (e > 0) out["progressions"].append(e.get_str());
+            } else {
+                for (const Z& e : *powers)
+                    for (Z i = 1; i <= e; ++i) ++orders[-Q(i) / e];
+            }
+        } else {
+            for (auto& [root, power] : orders) power = monomial_multiplicity(*powers, root);
+        }
+    } else {
+        out["method"] = "weyl";
+        std::optional<Annihilator> ann;
+        if (complete) {
+            const auto degree0 = local::total_degree(f.begin()->first);
+            const bool homogeneous = std::all_of(point.begin(), point.end(), [](const Q& q) { return !q; })
+                && std::all_of(f.begin(), f.end(), [&](const auto& term) {
+                    return local::total_degree(term.first) == degree0;
+                });
+            ann.emplace(f, width);
+            orders = reduced_roots(*ann, homogeneous, point);
+            ++orders[-1];
+            for (const auto& [root, power] : orders) degree += power;
+        } else {
+            for (auto& [root, power] : orders) {
+                if (root >= 0 || root < -Z(width)) continue;
+                if (!ann) ann.emplace(f, width);
+                power = ann->local_reduced_multiplicity(root, point);
+                if (root == -1) ++power;
+            }
+        }
+    }
+    if (complete) out["degree"] = degree.get_str();
+    out["roots"] = Json::arrayValue;
+    out["multiplicities"] = Json::objectValue;
+    for (const auto& [root, power] : orders) {
+        if (power) out["roots"].append(root.get_str());
+        out["multiplicities"][root.get_str()] = power.get_str();
+    }
+    return out;
+}
+
+Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width,
+                              const Json::Value& values) {
+    using namespace sparse_json;
+    if (!values.isArray()) throw std::invalid_argument("Expected an array of rational poles.");
+    const Terms f = nonzero_input(terms, width);
+    const auto model = coordinate_model(f, Row(width));
     const auto transverse = model ? PlanePowers{} : transverse_plane_powers(f, width);
     std::optional<Annihilator> annihilator;
     std::map<Q, Json::Value> by_residue;
@@ -117,7 +219,7 @@ Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width
             Q alpha = residue - 1;
             for (std::size_t shift = 0; shift < width; ++shift, --alpha) {
                 decision["tested_roots"].append(alpha.get_str());
-                bool present = model ? monomial_root(*model, alpha) : transverse_plane_root(transverse, alpha);
+                bool present = model ? monomial_multiplicity(*model, alpha) != 0 : transverse_plane_root(transverse, alpha);
                 if (!model && !present) {
                     if (!annihilator) annihilator.emplace(f, width);
                     present = annihilator->local_root(alpha);

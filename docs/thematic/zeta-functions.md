@@ -170,6 +170,39 @@ print(P.local_bernstein_sato.by_pole["-7/12"].tested_roots)   # ['-7/12']
 
 The pole $-7/12$ predicts an eigenvalue of order twelve, which the origin zeta $1/(1-T^3)$ lacks. The root $-7/12$ of $b_{f,0}$ supplies it. A check is `refuted` exactly when this test finds no root for some pole. The stronger form of the conjecture would ask for $b_{f,0}(s_0)=0$ for the pole itself.
 
+## Compute the local Bernstein-Sato polynomial
+
+For a nonzero polynomial $f$ in a ring over $\mathbb{Q}$, `bernstein_sato(f)` returns the monic polynomial $b_{f,0}(s)$ of least degree for which
+$$b_{f,0}(s) f^s = P(s) f^{s+1}$$
+with $P(s)$ a differential operator polynomial in $s$ whose coefficients are regular at the origin. Pass `point` in coordinate order to use another rational point. A local unit gives the constant polynomial $1$. The zero polynomial is excluded.
+
+```atlas
+x, y = coordinates("x", "y", coeffs=QQ)
+f = y^2 - x^3*(x-1)^4
+B = bernstein_sato(f)
+print(B.expression)                       # (s+7/6)*(s+1)*(s+5/6)
+print(B.degree, B.multiplicities["-1"])   # 3 1
+C = bernstein_sato(f, point=[1, 0])
+print(C.expression)                       # (s+5/4)*(s+1)^2*(s+3/4)
+```
+
+With `roots`, Atlas computes the order at each supplied value of $s$ directly. A zero records absence. Values differing by an integer are separate queries. Supply integers, exact rational numbers or rational strings. The keys of `.multiplicities` are reduced rational strings. Repeated inputs share a key.
+
+```atlas
+x, y = coordinates("x", "y", coeffs=QQ)
+Q = bernstein_sato(x*y*(x-y), roots=[-1, "-4/6", "-1/3"])
+print(Q.complete, Q.degree)                # False None
+print(Q.multiplicities["-1"])              # 2
+print(Q.multiplicities["-2/3"])            # 1
+print(Q.multiplicities["-1/3"])            # 0
+```
+
+- `.roots` gives the distinct roots found in increasing order as rational numbers. The complete result has `.complete` equal to `True`, with `.degree` and the factored string `.expression`. A restricted query leaves both fields at `None`.
+- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point and `.method` for the kernel path, either `coordinate` or `weyl`.
+- For a coordinate monomial times a local unit of total monomial degree over 10000, a full result uses `.progressions`. Each entry $a$ stands for the product of $(s+j/a)$ from $j=1$ through $a$. Then `.roots` and `.multiplicities` are `None`. Query selected roots to read their orders without expanding the product.
+
+The command `./atlas algebra bernstein-sato --vars x,y --poly 'x*y*(x-y)' --roots=-1,-2/3` runs the same native calculation. With no root list the general method computes a global polynomial and then tests its roots locally. Querying selected values skips the global polynomial. Both methods can require large Gröbner bases. [Algorithm and correctness](../../native/resolution-algorithms.md#computing-local-bernstein-sato-multiplicities)
+
 ## Germs made of polynomial graphs
 
 Some germs have zeta functions that Atlas computes without charts in three dimensions. Suppose that $f$ factors over $\mathbb Q$ into graphs $z=c_i(x,y)$ through the origin. The pairwise differences of the roots define a plane curve. When that curve is reduced at the origin, Atlas resolves it and integrates over the fibre coordinate $z$. The record then has status `zetas_computed`, and its plane resolution is saved in `contact_certificate.base_resolution`. [Derivation of both formulas](../../native/resolution-algorithms.md#integrating-three-polynomial-graphs-over-a-resolved-contact-curve)

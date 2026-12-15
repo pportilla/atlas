@@ -1,0 +1,163 @@
+"""Local Bernstein–Sato polynomials through the shared public routes."""
+
+import json
+import shlex
+import unittest
+from fractions import Fraction
+from textwrap import dedent
+from unittest.mock import patch
+
+from engine.session import new_session
+from engine.session_help import algebra_help_values, algebra_value_help
+from tests.cli_support import ROOT, run_prompt, run_script, shell
+from tests.http_support import endpoint, post
+
+
+class BernsteinSatoTests(unittest.TestCase):
+    def both(self, source):
+        source = dedent(source).lstrip()
+        script = run_script(source)
+        self.assertEqual((script.returncode, script.stderr), (0, ""))
+        status, out, err = run_prompt(source + "quit\n")
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(out.replace("atlas> ", "").strip(), script.stdout.strip())
+        return script.stdout.splitlines()
+
+    def test_local_multiplicities_at_two_points(self):
+        lines = self.both("""
+            x, y = coordinates("x", "y", coeffs=QQ)
+            f = y^2 - x^3*(x-1)^4
+            B = bernstein_sato(f)
+            C = bernstein_sato(f, point=[1, 0])
+            Q = bernstein_sato(f, roots=[-1, "-10/12", -3/4, -5/6])
+            print(B.expression, B.degree, B.complete)
+            print(C.expression, C.degree, C.complete)
+            print(Q.expression, Q.degree, Q.complete)
+            print_json(orders=Q.multiplicities, roots=Q.roots, point=C.point)
+        """)
+        self.assertEqual(lines[:3], ["(s+7/6)*(s+1)*(s+5/6) 3 True", "(s+5/4)*(s+1)^2*(s+3/4) 4 True",
+                                    "None None False"])
+        self.assertEqual(json.loads(lines[3]), {"orders": {"-5/6": 1, "-1": 1, "-3/4": 0},
+                                                 "roots": ["-1", "-5/6"], "point": ["1", "0"]})
+
+    def test_exact_repeated_roots_require_more_than_two_layers(self):
+        # The three linear factors form a coordinate system, and each occurs twice.
+        lines = self.both("""
+            x, y, z = coordinates("x", "y", "z")
+            f = ((x+y)*(x-y)*(z+x))^2
+            B = bernstein_sato(f)
+            Q = bernstein_sato(f, roots=["-1/2", -1, "-3/2", 0])
+            print(B.expression)
+            print_json(orders=Q.multiplicities)
+        """)
+        self.assertEqual(lines[0], "(s+1)^3*(s+1/2)^3")
+        self.assertEqual(json.loads(lines[1])["orders"], {"-1": 3, "-1/2": 3, "-3/2": 0, "0": 0})
+
+    def test_sums_of_two_powers(self):
+        # Distinct weighted degrees give the reduced polynomial for a
+        # weighted homogeneous isolated singularity. Restore s+1 separately.
+        session = new_session(None)
+        list(session.run('x,y=coordinates("x","y")'))
+        for a, b in ((2, 2), (3, 5), (4, 4), (3, 6)):
+            with self.subTest(a=a, b=b):
+                weights = {-Fraction(i, a) - Fraction(j, b) for i in range(1, a) for j in range(1, b)}
+                expected = {str(q): 1 for q in weights}
+                expected["-1"] = 1 + expected.get("-1", 0)
+                list(session.run(f'B=bernstein_sato(x^{a}+y^{b})'))
+                result = session.variables["B"]
+                self.assertEqual(result.multiplicities, expected)
+                self.assertEqual(result.roots, tuple(sorted(weights | {Fraction(-1)})))
+
+    def test_very_wide_monomial_and_large_coefficient(self):
+        exponent = 2**80 + 1
+        lines = self.both(f"""
+            x, y = coordinates("x", "y", coeffs=QQ)
+            f = (2^155+11)*x^{exponent}*y^2*(1+x)
+            B = bernstein_sato(f)
+            Q = bernstein_sato(f, roots=["-1/{exponent}", -1, "-1/2", "-1/7"])
+            print(B.roots, B.multiplicities)
+            print_json(degree=B.degree, steps=B.progressions, orders=Q.multiplicities)
+            print(bernstein_sato(f, point=[1, 0]).expression)
+        """)
+        self.assertEqual(lines[0], "None None")
+        self.assertEqual(json.loads(lines[1]), {"degree": exponent + 2, "steps": [exponent, 2],
+                         "orders": {f"-1/{exponent}": 1, "-1": 2, "-1/2": 1, "-1/7": 0}})
+        self.assertEqual(lines[2], "(s+1)*(s+1/2)")
+
+    def test_units_smooth_points_and_empty_queries(self):
+        lines = self.both("""
+            x, y = coordinates("x", "y")
+            print(bernstein_sato(2).expression)
+            print(bernstein_sato(1+x+y).degree)
+            print(bernstein_sato(x^3+y^2, point=[1, 0]).expression)
+            print(bernstein_sato(x^3+y^2, point=[-1, 1]).expression)
+            print(bernstein_sato(x^3+y^2, roots=[]).multiplicities)
+        """)
+        self.assertEqual(lines, ["1", "0", "1", "(s+1)", "{}"])
+
+    def test_live_parent_survives_rebinding_and_rejected_inputs(self):
+        setup = dedent("""
+            x, y = coordinates("x", "y")
+            u, v = coordinates("x", "y", fresh=True)
+            selected = use_ring(u.parent)
+            B = bernstein_sato(x*y)
+            C = bernstein_sato(3)
+            print(B.equation.parent == x.parent, B.ambient == u.parent, C.ambient == u.parent)
+        """).lstrip()
+        self.assertEqual(self.both(setup), ["True False True"])
+        for request, message in (("x*y, variables=[u, v]", "different coordinate spaces"),
+                                 ("0", "nonzero polynomial"), ("x, roots=[u]", "rational"),
+                                 ("x, roots=['1/0']", "rational"), ("x, point=[0]", "coordinate")):
+            bad = f"B = bernstein_sato({request})\n"
+            status, out, error = run_prompt(setup + bad + "print(B.degree, B.ambient == x.parent)\nquit\n")
+            self.assertEqual(status, 0)
+            self.assertIn(message, error)
+            self.assertIn("2 True", out)
+            script = run_script(setup + bad)
+            self.assertNotEqual(script.returncode, 0)
+            self.assertIn(message, script.stderr)
+
+    def test_metadata_only_help_and_examples(self):
+        setup = ('x,y=coordinates("x","y")\nB=bernstein_sato(x*y)\nC=B\n'
+                 'Q=bernstein_sato(x*y, roots=[-1])\nfun=bernstein_sato\n')
+        session = new_session(None)
+        list(session.run(setup))
+        saved = session.variables.copy()
+        before = vars(saved["B"]).copy()
+        with patch("engine.bernstein_sato.kernel_json", side_effect=AssertionError("help computed b")):
+            values = algebra_help_values(session)
+            for name in ("B", "C", "Q"):
+                card = algebra_value_help(name, values[name], session.variables)
+                self.assertIn(name + ".equation", card)
+                self.assertIn("R1 (QQ[x, y])", card)
+        self.assertEqual(session.variables, saved)
+        self.assertEqual(vars(saved["B"]), before)
+        guide = "docs/thematic/zeta-functions.md"
+        self.assertIn("## Compute the local Bernstein-Sato polynomial", (ROOT / guide).read_text())
+        for name in ("C", "Q", "fun"):
+            status, out, err = run_prompt(setup + f"help {name}\nquit\n")
+            self.assertEqual((status, err), (0, ""))
+            self.assertIn(guide + "#compute-the-local-bernstein-sato-polynomial", out)
+            card = out.split("\n\nExample\n")[1].split("\n\nDocs")[0]
+            self.assertIn(name, card)
+            status, _, error = run_prompt(setup + dedent(card) + "\nquit\n")
+            self.assertEqual((status, error), (0, ""))
+
+    def test_http_cli_script_and_worker_replay(self):
+        with endpoint() as url:
+            for options in ({}, {"roots": [-1, "-10/12", "-1/6"]}, {"roots": []}):
+                inputs = dict(polynomial="(y-2)^2-(x+1/2)^3", point=["-3/6", 2], **options)
+                status, record = post(url, "bernstein-sato", inputs, compute="cpu")
+                self.assertEqual(status, 200, record)
+                self.assertEqual(record["result"]["point"], ["-1/2", "2"])
+                self.assertEqual(record["result"]["complete"], "roots" not in options)
+                replay = record["replay"]
+                for run in (shell(shlex.split(replay["command"])), run_script(replay["script"])):
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(json.loads(run.stdout)["result"], record["result"])
+                self.assertEqual(record["execution"]["stages"][-1]["operation"], "bernstein_sato")
+        run = shell(["./atlas", "algebra", "bernstein-sato", "--vars", "x,y", "--poly", "x*y",
+                     "--roots", "-1,-3/2"])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("-1\t2", run.stdout)
+        self.assertIn("-3/2\t0", run.stdout)

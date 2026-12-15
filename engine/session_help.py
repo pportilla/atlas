@@ -297,6 +297,11 @@ def algebra_value_help(name, value, variables=None, active=None):
         source, target = value.inclusion.domain, value.ambient
         return usage_card(f"{name} holds the absolute factors from {ring_name(source)} in {ring_name(target)}.",
                           f"{name}.factors\n{name}.inclusion\n{name}.ring", function_documentation("absolute_factor"))
+    if isinstance(value, _Result) and value.operation == "bernstein-sato":
+        kind = "polynomial" if value.complete else "root multiplicities"
+        field = "expression" if value.complete else "multiplicities"
+        return usage_card(f"{name} holds the local Bernstein–Sato {kind} for an equation in {ring_name(value.ambient)}.",
+                          f"{name}.equation\n{name}.point\n{name}.{field}", function_documentation("bernstein_sato"))
     if isinstance(value, _Result) and value.operation == "hensel-factors":
         return usage_card(f"{name} holds a pair of lifted factors in {ring_name(value.ambient)}.",
                           f"{name}.left\n{name}.right\n{name}.modulus", function_documentation("hensel_factors"))

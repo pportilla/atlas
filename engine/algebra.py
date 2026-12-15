@@ -36,7 +36,7 @@ LOCAL_DIMENSION_OPERANDS = {
 }
 POINT_OPERATIONS = (LOCAL_QUOTIENT_OPERANDS.keys() | LOCAL_STANDARD_OPERANDS.keys()
                     | HILBERT_SAMUEL_OPERANDS.keys() | TANGENT_CONE_OPERANDS.keys()
-                    | TANGENT_SPACE_OPERANDS.keys() | LOCAL_DIMENSION_OPERANDS.keys())
+                    | TANGENT_SPACE_OPERANDS.keys() | LOCAL_DIMENSION_OPERANDS.keys() | {"bernstein-sato"})
 QUOTIENT_ACTION_OPERANDS = {
     "declare": (),
     **dict.fromkeys(("reduce", "negate", "unit", "inverse"), ("polynomial",)),
@@ -57,6 +57,7 @@ OPERATION_OPERANDS = {
     "modular-arithmetic": ("action", "values", "modulus"),
     "polynomial-arithmetic": ("action", "polynomial"),
     "ae-codimension": ("components",),
+    "bernstein-sato": ("polynomial",),
     "gcd": ("polynomial", "other_polynomial"),
     "hensel-factors": ("polynomial", "factors", "modulus"),
     "extended-gcd": ("polynomial", "other_polynomial"),
@@ -223,6 +224,8 @@ def _request(data):
 
     operands = data["operands"]
     optional = ("point",) if operation in POINT_OPERATIONS else ()
+    if operation == "bernstein-sato":
+        optional += ("roots",)
     if operation == "hilbert-samuel-function":
         optional += ("degrees",)
     if operation == "localization":
@@ -280,6 +283,9 @@ def _request(data):
         operands = dict(operands, exponent=("-" if exponent.startswith("-") and digits != "0" else "") + digits)
     if "degrees" in operands:
         operands = dict(operands, degrees=_degrees(operands["degrees"]))
+    if "roots" in operands:
+        from .bernstein_sato import root_values
+        operands = dict(operands, roots=root_values(operands["roots"]))
     if operation == "jacobian-ring":
         from .jacobian_ring import budget, check_steps
         check_steps(operands["steps"])
@@ -435,6 +441,8 @@ def dispatch(data, *, known_basis=False, try_bounded_quotient=False, standard_ge
                 result_operands = dict(operands, ideal=basis)
         elif operation in ("gcd", "hensel-factors", "cancel-fraction", "extended-gcd", "polynomial-division", "factor", "squarefree-factor", "absolute-factor", "resultant", "polynomial-arithmetic"):
             from . import algebra_polynomial as handler
+        elif operation == "bernstein-sato":
+            from . import bernstein_sato as handler
         elif operation in ("ae-codimension", "quotient-basis", "multiplicity") or operation in LOCAL_QUOTIENT_OPERANDS:
             from . import local_algebra as handler
             if known_basis and operation == "multiplicity":

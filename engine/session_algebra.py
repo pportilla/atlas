@@ -513,6 +513,49 @@ class _PointResult(_AtPoint, _Result):
     _fields = _Result._fields | {"scope", "point"}
 
 
+@dataclass(frozen=True, eq=False, repr=False)
+class _BernsteinSato(_PointResult):
+    equation: Polynomial
+    _fields = _PointResult._fields | {"equation", "complete", "degree", "method", "progressions",
+                                      "roots", "multiplicities", "expression"}
+
+    @property
+    def complete(self):
+        return self._record["result"]["complete"]
+
+    @property
+    def degree(self):
+        return self._record["result"]["degree"]
+
+    @property
+    def method(self):
+        return self._record["result"]["method"]
+
+    @property
+    def progressions(self):
+        return tuple(self._record["result"]["progressions"])
+
+    @property
+    def roots(self):
+        roots = self._record["result"]["roots"]
+        return None if roots is None else tuple(map(kernel_fraction, roots))
+
+    @property
+    def multiplicities(self):
+        values = self._record["result"]["multiplicities"]
+        return None if values is None else values.copy()
+
+    @property
+    def expression(self):
+        from .bernstein_sato import expression
+        return expression(self._record["result"])
+
+    def __repr__(self):
+        if self.complete:
+            return f"b(s) = {self.expression}"
+        return f"Bernstein–Sato multiplicities {self.multiplicities}"
+
+
 def _generator_list(generators):
     # Python's tuple text adds a trailing comma to one generator, as in (y^2,).
     return ", ".join(map(str, generators)) or "0"
@@ -1342,6 +1385,8 @@ def _typed(record, space, *, quotient_parent=None, defining_ideal=None, replay_g
         return _HilbertSeries(space, order, record)
     if kind == "hilbert-samuel-function":
         return _HilbertSamuelFunction(space, order, record)
+    if kind == "bernstein-sato":
+        return _BernsteinSato(space, order, record, Polynomial(space, decode(result["equation"])))
     if kind in ("quotient-basis", "local-jacobian-algebra"):
         basis = None if result["basis"] is None else polynomials(result["basis"])
         if kind == "local-jacobian-algebra":
@@ -1583,17 +1628,23 @@ def _elimination_name(variable, space):
     return variable
 
 
-def _calculate_polynomials(operation, order, variables, compute, *, point=None, eliminate_variable=None, **operands):
+def _calculate_polynomials(operation, order, variables, compute, *, point=None, roots=None, eliminate_variable=None,
+                           **operands):
     default_space = eliminate_variable._space if isinstance(eliminate_variable, Polynomial) else QQ
     space, values, order = _polynomial_inputs(operands.values(), order, variables, default_space)
     inputs = {key: str(f) for key, f in zip(operands, values)}
+    if roots is not None:
+        if not isinstance(roots, (list, tuple)):
+            raise TypeError("Pass roots as a list or tuple of rational numbers.")
+        inputs["roots"] = [rational_text(q) if isinstance(q, Fraction) else q for q in roots]
     if operation == "resultant":
         inputs["variables"] = [_elimination_name(eliminate_variable, space)]
     if point is not None:
         inputs["point"] = _local_point(point, len(space.names))
     request = {"operation": operation, "ring": _polynomial_ring(space, order),
                "operands": inputs, "compute": compute}
-    if operation in {"absolute-factor", "squarefree-factor", "polynomial-division", "extended-gcd", "cancel-fraction", "gcd", "factor"}:
+    if operation in {"absolute-factor", "squarefree-factor", "polynomial-division", "extended-gcd", "cancel-fraction",
+                     "gcd", "factor", "bernstein-sato"}:
         from .algebra import dispatch
         from .polynomial import saved_polynomial_input
         # These expanded strings came from live polynomials after ownership
@@ -1772,6 +1823,19 @@ def absolute_factor(polynomial, *, order=None, variables=None, compute="auto"):
 
 def local_jacobian_algebra(polynomial, *, point=None, order=None, variables=None, compute="auto"):
     return _calculate_polynomials("local-jacobian-algebra", order, variables, compute, polynomial=polynomial, point=point)
+
+
+def bernstein_sato(polynomial, *, roots=None, point=None, order=None, variables=None, compute="auto"):
+    """Return the local Bernstein–Sato polynomial or multiplicities at selected rational roots.
+
+    >>> x, y = coordinates("x", "y", coeffs=QQ)
+    >>> B = bernstein_sato(y^2 - x^3)
+    >>> B.multiplicities["-5/6"]  # 1
+
+    Docs: docs/thematic/zeta-functions.md#compute-the-local-bernstein-sato-polynomial
+    """
+    return _calculate_polynomials("bernstein-sato", order, variables, compute,
+                                  polynomial=polynomial, point=point, roots=roots)
 
 
 def milnor_number(polynomial, *, point=None, order=None, variables=None, compute="auto"):
@@ -2016,5 +2080,5 @@ def algebra_bindings():
             "zariski_tangent_space": zariski_tangent_space, "embedding_dimension": embedding_dimension,
             "local_dimension": local_dimension, "local_smoothness": local_smoothness,
             "local_jacobian_algebra": local_jacobian_algebra, "milnor_number": milnor_number,
-            "ae_codimension": ae_codimension,
+            "bernstein_sato": bernstein_sato, "ae_codimension": ae_codimension,
             "tjurina_number": tjurina_number, "algebra_request": algebra_request}

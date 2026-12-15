@@ -1,5 +1,6 @@
-// Exact left Gröbner bases for the two PBW eliminations in a local b-root test.
+// Exact left Gröbner bases for Bernstein–Sato polynomials and local root tests.
 #include "monodromy_weyl.hpp"
+#include "device_rational.hpp"
 #include <algorithm>
 #include <set>
 
@@ -7,8 +8,18 @@ namespace atlas::monodromy_weyl {
 namespace {
 using namespace sparse_json;
 
+Q rational_power(Q base, Z exponent) {
+    Q result = 1;
+    while (exponent > 0) {
+        if (mpz_odd_p(exponent.get_mpz_t())) result *= base;
+        exponent >>= 1;
+        if (exponent) base *= base;
+    }
+    return result;
+}
+
 // Ordered products u^a s^b x^i d^j, with [s,u]=u and [d_i,x_j]=delta_ij.
-// In the second elimination the u,s exponents are always zero.
+// After eliminating u the remaining parameter is central.
 struct Monomial {
     Powers e;
     Z block, parameter, total;
@@ -47,17 +58,20 @@ void add(Poly& p, Monomial m, const Q& c) {
     }
 }
 struct Pair {
-    Z degree;
+    Z filtration, degree;
     size_t i, j;
     bool operator<(const Pair& b) const {
-        return std::tie(degree, j, i) < std::tie(b.degree, b.j, b.i);
+        return std::tie(filtration, degree, j, i) < std::tie(b.filtration, b.degree, b.j, b.i);
     }
 };
 class Ring {
 public:
+    enum class Mode { Graph, Central, Taylor };
     size_t n;
-    bool eliminate_u;
-    Ring(size_t width, bool shift) : n(width), eliminate_u(shift) {}
+    Mode mode;
+    Z precision; // Taylor mode alone uses Q[s]/(s^precision).
+    Row point;
+    Ring(size_t width, Mode order, Z k = 0) : n(width), mode(order), precision(std::move(k)) {}
     Powers one() const { return Powers(2 + 2*n); }
     Monomial monomial(Powers e) const {
         Z total = 0, block = 0;
@@ -65,10 +79,16 @@ public:
             total += e[i];
             if (i >= 2+n) block += e[i];
         }
-        if (eliminate_u) block = e[0];
-        // First eliminate u, then order by the exponent of s. Moving s
-        // after the total degree makes mixed Weyl operators grow rapidly.
-        Z parameter = eliminate_u ? e[1] : Z(0);
+        // In the graph order eliminate u, then give s priority over
+        // total degree. After eliminating u this still orders D[s].
+        Z parameter = e[1];
+        if (mode == Mode::Taylor) {
+            // Lowest Taylor order first, then eliminate derivatives. At
+            // finite precision this is well ordered. A multiple killing
+            // the leading term by truncation kills the whole row.
+            parameter = block;
+            block = -e[1];
+        } else block = e[0];
         return {std::move(e), std::move(block), std::move(parameter), std::move(total)};
     }
 
@@ -76,6 +96,7 @@ public:
     // Expand only axes with a nontrivial commutation.
     void multiply(Poly& out, const Powers& left, const Monomial& right, const Q& scale) const {
         const Powers& r = right.e;
+        if (mode == Mode::Taylor && left[1] + r[1] >= precision) return;
         Powers e = left;
         for (size_t j = 0; j < e.size(); ++j) e[j] += r[j];
         auto expand = [&](auto&& self, size_t i, const Q& coeff) -> void {
@@ -129,23 +150,32 @@ public:
         }
         return remainder;
     }
-    // A d-free operator outside the origin's maximal ideal certifies that
-    // the localization of the cyclic module at the origin is zero.
-    static bool local_unit(const Poly& p) {
-        return !p.empty() && p.rbegin()->first.block == 0 && p.begin()->first.total == 0;
+    // A unit in the coefficient of lowest Taylor degree remains a
+    // unit after adjoining the higher, nilpotent differential terms.
+    bool taylor_unit(const Poly& p) const {
+        const auto& m = p.rbegin()->first;
+        if (m.parameter != 0) return false;
+        Q value = 0;
+        for (auto it = p.rbegin(); it != p.rend() && it->first.block == m.block; ++it) {
+            Q term = it->second;
+            for (size_t j = 0; term && j < n; ++j)
+                if (it->first.e[2+j]) term *= rational_power(point[j], it->first.e[2+j]);
+            value += term;
+        }
+        return value != 0;
     }
 
     // Completed critical pairs give the Buchberger chain criterion in these
     // PBW algebras: commutation preserves the leading product and lowers
     // every correction term. Degree ordering is only a scheduling choice.
-    std::vector<Poly> basis(std::vector<Poly> input, bool stop_at_unit = false) const {
+    std::vector<Poly> basis(std::vector<Poly> input) const {
         std::vector<Poly> gs;
         std::vector<std::vector<bool>> done;
         std::set<Pair> queue;
         auto append = [&](Poly p) {
             p = normal_form(std::move(p), gs);
             if (p.empty()) return false;
-            if (stop_at_unit && local_unit(p)) {
+            if (mode == Mode::Taylor && p.rbegin()->first.block == 0 && taylor_unit(p)) {
                 gs = {std::move(p)};
                 return true;
             }
@@ -155,9 +185,16 @@ public:
             const Powers& b = p.rbegin()->first.e;
             for (size_t i = 0; i < j; ++i) {
                 const Powers& a = gs[i].rbegin()->first.e;
-                Z deg = 0;
-                for (size_t k = 0; k < a.size(); ++k) deg += std::max(a[k], b[k]);
-                queue.insert({std::move(deg), i, j});
+                Z deg = 0, fil = 0;
+                for (size_t k = 0; k < a.size(); ++k) {
+                    deg += std::max(a[k], b[k]);
+                    // Graph generators have order one in (u,s,d).
+                    // Process their low-order syzygies before expanding
+                    // pairs that introduce higher differential orders.
+                    if (mode == Mode::Graph && (k < 2 || k >= 2+n))
+                        fil += std::max(a[k], b[k]);
+                }
+                queue.insert({std::move(fil), std::move(deg), i, j});
             }
             done.emplace_back(j, false);
             gs.push_back(std::move(p));
@@ -191,26 +228,55 @@ public:
         return gs;
     }
 };
-Q rational_power(Q base, Z exponent) {
-    Q result = 1;
-    while (exponent > 0) {
-        if (mpz_odd_p(exponent.get_mpz_t())) result *= base;
-        exponent >>= 1;
-        if (exponent) base *= base;
-    }
-    return result;
-}
 } // namespace
 
+bool is_unit(const Terms& f, const Row& point) {
+    Q value = 0;
+    for (const auto& [e, c] : f) {
+        Q term = c;
+        for (size_t j = 0; term && j < point.size(); ++j)
+            if (e[j]) term *= rational_power(point[j], e[j]);
+        value += term;
+    }
+    return value != 0;
+}
+
 struct Annihilator::Data {
-    Ring differential;
+    size_t n;
     Poly f;
     std::vector<Poly> partials, operators;
-    explicit Data(size_t width) : differential(width, false), partials(width) {}
+    explicit Data(size_t width) : n(width), partials(width) {}
+
+    // Change the ordering and, in Taylor mode, translate s to alpha + s.
+    std::vector<Poly> reduced_generators(const Ring& ring, const Q& alpha = 0) const {
+        std::vector<Poly> rows;
+        auto convert = [&](const Poly& p) {
+            Poly q;
+            for (const auto& [m, coeff] : p) {
+                if (ring.mode != Ring::Mode::Taylor || !m.e[1]) {
+                    add(q, ring.monomial(m.e), coeff);
+                    continue;
+                }
+                auto e = m.e;
+                const Z& power = m.e[1];
+                Q binomial = coeff;
+                for (e[1] = 0; e[1] <= power && e[1] < ring.precision; ++e[1]) {
+                    add(q, ring.monomial(e), binomial * rational_power(alpha, power - e[1]));
+                    binomial *= power - e[1];
+                    binomial /= e[1] + 1;
+                }
+            }
+            if (!q.empty()) rows.push_back(std::move(q));
+        };
+        for (const auto& p : partials) convert(p);
+        convert(f);
+        for (const auto& p : operators) convert(p);
+        return rows;
+    }
 };
 
 Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_unique<Data>(width)) {
-    Ring shift(width, true);
+    Ring shift(width, Ring::Mode::Graph);
     std::vector<Poly> graph(width+1);
     auto e = shift.one();
     e[1] = 1;
@@ -226,14 +292,14 @@ Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_uni
         if (!coeff) continue;
         e = shift.one();
         std::copy(powers.begin(), powers.end(), e.begin()+2);
-        add(data->f, data->differential.monomial(e), coeff);
+        add(data->f, shift.monomial(e), coeff);
         e[0] = 1;
         add(graph[0], shift.monomial(e), coeff);
         for (size_t i = 0; i < width; ++i) if (powers[i]) {
             --e[2+i];
             add(graph[i+1], shift.monomial(e), coeff*powers[i]);
             e[0] = 0;
-            add(data->partials[i], data->differential.monomial(e), coeff*powers[i]);
+            add(data->partials[i], shift.monomial(e), coeff*powers[i]);
             e[0] = 1;
             ++e[2+i];
         }
@@ -255,24 +321,92 @@ Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_uni
 
 Annihilator::~Annihilator() = default;
 
-bool Annihilator::local_root(const mpq_class& alpha) const {
-    const Ring& ring = data->differential;
-    // (s+1) f_i = d_i f - (f d_i - s f_i), so at alpha != -1 the
-    // partial derivatives belong to this left ideal from the outset.
-    std::vector<Poly> specialized;
-    if (alpha != -1) specialized = data->partials;
-    specialized.push_back(data->f);
-    for (const auto& p : data->operators) {
-        Poly q;
-        for (const auto& [m, coeff] : p) {
-            auto e = m.e;
-            Q c = coeff * rational_power(alpha, e[1]);
-            e[1] = 0;
-            add(q, ring.monomial(std::move(e)), c);
+namespace {
+// The first dependent column among NF(1), NF(s), ... gives the
+// monic generator of the intersection with Q[s]. Scale each equation
+// independently before using the exact rational echelon backend.
+Terms first_relation(const std::vector<Poly>& columns) {
+    std::map<Monomial, std::pair<slong, Z>, Order> rows;
+    for (const auto& p : columns) {
+        for (const auto& [m, q] : p) {
+            Z& den = rows.try_emplace(m, rows.size(), 1).first->second.second;
+            mpz_lcm(den.get_mpz_t(), den.get_mpz_t(), q.get_den_mpz_t());
         }
-        if (!q.empty()) specialized.push_back(std::move(q));
     }
-    const auto basis = ring.basis(std::move(specialized), true);
-    return std::none_of(basis.begin(), basis.end(), Ring::local_unit);
+    const slong count = columns.size();
+    if (rows.empty()) return {{Powers{0}, 1}};
+    rational::Echelon reduced(rows.size(), count);
+    fmpz_mat_t matrix;
+    fmpz_mat_init(matrix, rows.size(), count);
+    for (slong j = 0; j < count; ++j) {
+        for (const auto& [m, q] : columns[j]) {
+            const auto& [i, den] = rows.at(m);
+            const Z value = (den / q.get_den()) * q.get_num();
+            fmpz_set_mpz(fmpz_mat_entry(matrix, i, j), value.get_mpz_t());
+        }
+    }
+    const slong rank = rational::rref(reduced.numerators, reduced.den, matrix);
+    fmpz_mat_clear(matrix);
+    if (rank == count) return {};
+    // The rank equals the first nonpivot index. Multiplying any
+    // dependence by s supplies all higher-degree dependences.
+    Terms result{{Powers{rank}, 1}};
+    Z den;
+    fmpz_get_mpz(den.get_mpz_t(), reduced.den);
+    for (slong i = 0; i < rank; ++i) {
+        Z numerator;
+        fmpz_get_mpz(numerator.get_mpz_t(), fmpz_mat_entry(reduced.numerators, i, rank));
+        if (numerator) result.emplace(Powers{i}, -Q(numerator) / den);
+    }
+    return result;
+}
+
+} // namespace
+
+Terms Annihilator::global_reduced_polynomial() const {
+    Ring ring(data->n, Ring::Mode::Central);
+    const auto gs = ring.basis(data->reduced_generators(ring));
+    std::vector<Poly> columns;
+    Poly p;
+    add(p, ring.monomial(ring.one()), 1);
+    auto s = ring.one();
+    s[1] = 1;
+    size_t next = 2;
+    for (;;) {
+        columns.push_back(ring.normal_form(std::move(p), gs));
+        if (columns.size() == next || columns.back().empty()) {
+            auto relation = first_relation(columns);
+            if (!relation.empty()) return relation;
+            next *= 2;
+        }
+        p.clear();
+        ring.multiple(p, s, columns.back(), 1);
+    }
+}
+
+Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, const Z& bound) const {
+    // At precision k in t=s-alpha the first local relation occurs at
+    // min(k, multiplicity). Clearing a local denominator and reducing
+    // that polynomial times t^j forces a derivative-free leading
+    // layer nonzero at the point in at least one reducer. Lift only
+    // if the precision is exhausted and we have no global bound yet.
+    if (point.size() != data->n) throw std::invalid_argument("Invalid Bernstein point dimension.");
+    for (Z k = 2; ; k *= 2) {
+        if (bound > 0 && bound < k) k = bound;
+        Ring ring(data->n, Ring::Mode::Taylor, k);
+        ring.point = point;
+        const auto gs = ring.basis(data->reduced_generators(ring, alpha));
+        Z order = k;
+        for (const auto& p : gs)
+            if (p.rbegin()->first.e[1] < order && ring.taylor_unit(p))
+                order = p.rbegin()->first.e[1];
+        if (order < k || k == bound) return order;
+    }
+}
+
+bool Annihilator::local_root(const Q& alpha) const {
+    // This test is used at the origin for the eigenvalue check.
+    if (data->f.begin()->first.total == 0) return false;
+    return alpha == -1 || local_reduced_multiplicity(alpha, Row(data->n), 1) != 0;
 }
 } // namespace atlas::monodromy_weyl
