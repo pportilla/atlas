@@ -18,7 +18,7 @@ def principal_part_record(request):
     """Read the certified strata and send their exact expansion to the native kernel."""
     from .resolution_scope import resolution_scope
     from .resolution_zetas import replay_zetas
-    from .separated_zetas import ENGINE, twisted_terms
+    from . import fibre_zetas, separated_zetas
     if not isinstance(request, dict):
         raise InputError("A principal part needs a saved resolution and a rational centre.")
     at = _centre(request.get("at"))
@@ -31,9 +31,10 @@ def principal_part_record(request):
         raise InputError("A principal part requires a certified complex hypersurface germ.")
     # Do not let stale monodromy fields trigger a second, unrelated witness
     # search. The Laurent coefficients only depend on the verified integral.
-    if record.get("engine") == ENGINE:
+    if record.get("engine") in (separated_zetas.ENGINE, fibre_zetas.ENGINE):
+        module = fibre_zetas if record.get("engine") == fibre_zetas.ENGINE else separated_zetas
         poly = parse(record.get("polynomial"), record.get("variables"), bounded=False)
-        data, strata = twisted_terms(record, poly, twist)
+        data, strata = module.twisted_terms(record, poly, twist)
         applied, auxiliary = 1, True
     else:
         source = {k: v for k, v in record.items() if k != "monodromy_zeta"}
@@ -43,7 +44,7 @@ def principal_part_record(request):
         data, strata = top["numerical_data"], top["strata"]
         auxiliary = "contact_certificate" in record or any(row.get("auxiliary") for row in data)
         if auxiliary and twist != 1:
-            raise InputError("A divisibility twist requires embedded strata or a separated sum certificate.")
+            raise InputError("A divisibility twist needs embedded strata, a separated sum or a binomial fibre.")
         applied = twist
     result = _request("zeta_principal_part", data=numerical_rows(data), strata=stratum_rows(strata),
                       at=at, twist=integer_text(applied))

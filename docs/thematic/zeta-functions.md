@@ -108,6 +108,29 @@ print(zeta_principal_part(C.resolution, -1).order)  # 2
 
 A `separated-sum` record has status `zetas_computed`. Its `sum_certificate.summands` stores the ordered coordinate blocks and their equations. Each block that needs charts carries its embedded resolution. Replay checks these against the input and recomputes the integral. The denominator labels in `topological_zeta` refer to signed terms in the formula. Use `resolve(f)` for geometric divisors of the full equation. [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-of-separated-sums)
 
+## Binomial fibres
+
+When one coordinate occurs in a binomial or in a power of one,
+`monodromy_check(f)` and `atlas resolve --zetas-only` can resolve
+the divisor of the coefficients in the other variables. The two
+coefficients may have common factors, and a monomial in the fibre
+coordinate may multiply the binomial.
+
+```atlas
+x, y, z = coordinates("x", "y", "z")
+f = (x^2 + y^3 + z^2*(x+y))^2
+C = monodromy_check(f)
+P = zeta_principal_part(C.resolution, "-7/12", twist=2)
+print(C.resolution.engine, P.order, P.leading_coefficient, P.auxiliary)  # binomial-fibre 1 -7/3 True
+```
+
+The `binomial-fibre` record has status `zetas_computed`.
+Its `fibre_certificate` gives the chosen coordinate and the base
+resolution. Replay checks the equations and recomputes both coefficient
+orders on the charts. Signed integration terms carry auxiliary labels.
+Use `resolve(f)` for charts of the full equation.
+[Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-in-a-binomial-coordinate)
+
 ## The monodromy zeta function
 
 Let $F_0$ be the Milnor fibre of $f$ at the origin and $h$ its monodromy. Atlas uses the convention

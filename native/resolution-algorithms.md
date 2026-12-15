@@ -551,6 +551,73 @@ the resulting vectors within each set of matched labels and again over
 all sets. For a separated sum it applies the twist before converting to
 auxiliary factors.
 
+### Zeta functions in a binomial coordinate
+
+The [native kernel](zeta_fibre.cpp) groups terms by the exponent of $z$.
+For a polynomial $z^u\sum_{j=0}^m c_j z^{jd}$ it requires $d>0$,
+nonzero coefficients and the polynomial identities
+
+$$
+m(j+1)c_0 c_{j+1}=(m-j)c_1c_j .
+$$
+
+Thus over the base function field the bracket is $c_0(1+R z^d)^m$
+with $R=c_1/(m c_0)$. In particular $R^m=c_m/c_0$. The optimization
+uses coefficients $c_0,c_m$ vanishing at the base origin.
+Resolve the distinct factors of $c_0 c_m$ there. When the factors have
+different pairs of orders, the base equation repeats a factor to request
+separate strict labels. The verified numerical data include that weight.
+On each affine chart divide each factor pullback by the local component
+equations. Check that the weighted orders add up to the certified base
+multiplicity. Check the two endpoint orders for consistency on every
+chart. In particular a grouped component cannot mix different factor orders.
+
+Over an open stratum of this base resolution use the positive valuation
+orthant with an extra coordinate for $z$. The endpoint orders are linear
+forms $a,b$ with last entries $u,u+md$. The log Jacobian vector $\nu$
+has last entry one. Put $D=(b-a)/m$. Its entries are integers. The order
+is $\min(a,b)$. Split each edge of opposite signs at the wall $D=0$
+until each cone has constant sign. The changes of volume are the two
+coefficients of the added ray. Each top cone contributes its lattice
+volume divided by the product of $\nu(v)+s\min(a(v),b(v))$ over its rays,
+multiplied by the Euler characteristic of the base stratum. Assign the
+term to the gcd of the coefficients of the winning linear form in the
+original lattice. Indeed, after a regular subdivision the rays of each
+full cone form a lattice basis.
+
+For a mixed orthant let $g$ be the gcd of the entries of $D$. A wall facet
+has lattice volume equal to the adjacent cone volume divided by the
+absolute height of its opposite ray under $D/g$. Count it once from the
+positive side. The image of $a$ on the wall lattice has positive generator
+$h$, the gcd of the two-row minors of $(a,D/g)$. This follows by extending
+the primitive functional $D/g$ to a unimodular basis. On the remaining
+one-dimensional torus the binomial has $g$ distinct zeros of multiplicity
+$m$. Its complement contributes $-g$ times the facet integral in group
+$h$. Its zeros contribute $g/(1+ms)$ times the same integral in group
+$\gcd(h,m)$. The roots may permute over the base stratum. Their total
+Euler characteristic uses just the degree. Lower-dimensional faces have
+a free torus factor. For a non-mixed orthant no wall meets the interior.
+
+This computes all divisibility twists. A twist of order $l$ retains exactly
+the groups divisible by $l$. The calculation uses change of variables
+on the base and toroidal integration, allowing extra boundary components
+of function order zero. The open-divisor Euler total at multiplicity $k$
+is $k$ times the coefficient of $1/s$ at infinity in group $k$.
+Indeed the groups are determined by the twists by finite Möbius inversion.
+On an embedded resolution of the original germ, only the singleton
+strata contribute to that coefficient. This gives A'Campo's formula.
+The kernel checks integrality and the ordinary identity $Z(0)=1$.
+
+For a nearby monodromy witness the kernel checks on every chart that
+the fibre over the base origin lies on the union of components with
+nonzero $D$. A sufficient test is that one base coordinate pulls back
+to a product of such equations up to a nonzero constant. The same
+integration can then be made with $z$ near any fixed nonzero value.
+Drop the last valuation coordinate. The strict zeros on each wall are
+still transverse in the remaining torus directions because some entry
+of $D$ is nonzero at every point of the base fibre. This computes the
+transverse Milnor character along the punctured axis.
+
 ### Deciding nearby monodromy eigenvalues for a pole
 
 Let $f\in\mathbf Q[x_1,\ldots,x_n]$ define a complex hypersurface germ at the origin and let $s_0$ be a pole of its reduced local topological zeta function. The exponentials of the roots of the local Bernstein–Sato polynomial $b_{f,0}$ are exactly the union of the monodromy eigenvalues on Milnor cohomology at points of the hypersurface arbitrarily close to the origin, including the origin. This accounts for eigenvalues in cohomological degrees whose contributions cancel in an alternating zeta function. Saito’s bound for the reduced $b$-function and the ordinary factor $s+1$ put every root in $[-n,0)$. These statements apply to nonisolated and nonreduced germs. Consequently checking the $n$ numbers in $(s_0+\mathbf Z)\cap[-n,0)$ decides the eigenvalue question for that pole. A single root certifies presence. Absence requires every one of these tests to finish. [Budur, §4.3, the single-function case of Malgrange–Kashiwara](https://www.numdam.org/article/AIF_2015__65_2_549_0.pdf) · [Saito, Proposition 0.3 and Theorem 0.4](https://www.numdam.org/item/10.24033/bsmf.2227.pdf)

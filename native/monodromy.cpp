@@ -3,6 +3,8 @@
 #include "monodromy_local_b.hpp"
 #include "monodromy_transverse.hpp"
 #include "zeta_sum.hpp"
+#include "zeta_fibre.hpp"
+#include "polynomial_pullback.hpp"
 #include "primary_decomposition.hpp"
 #include "groebner.hpp"
 #include <flint/fmpq.h>
@@ -375,21 +377,6 @@ std::optional<Terms> composition_factor(const Terms& f, const primary::Basis& h,
     }
     return germ;
 }
-Terms substitute_all(const Terms& germ, const primary::Basis& h, size_t n) {
-    std::vector<std::map<Z, Terms>> powers(h.size());
-    Terms result;
-    for (const auto& [a, c] : germ) {
-        Terms term{{Powers(n), c}};
-        for (size_t i = 0; i < h.size(); ++i) {
-            if (a[i] == 0) continue;
-            auto it = powers[i].find(a[i]);
-            if (it == powers[i].end()) it = powers[i].emplace(a[i], primary::power(h[i], a[i], n)).first;
-            term = primary::multiply(term, it->second);
-        }
-        for (const auto& [e, v] : term) add_term(result, e, v);
-    }
-    return result;
-}
 // All k x k minors of the Jacobian matrix of h, by Laplace expansion along
 // its rows with the remaining columns memoized as a bit mask.
 primary::Basis maximal_minors(const primary::Basis& h, size_t n) {
@@ -470,7 +457,7 @@ void tschirnhausen(Terms& germ, primary::Basis& h, size_t n) {
             axis[i] = 1;
             add_term(image, axis, 1);
             germ = substitute_variable(germ, i, image, k);
-            for (const auto& [e, c] : substitute_all(shift, h, n)) add_term(h[i], e, c);
+            for (const auto& [e, c] : primary::substitute_all(shift, h, n)) add_term(h[i], e, c);
             changed = true;
         }
         if (!changed) return;
@@ -555,7 +542,7 @@ std::optional<std::pair<Terms, primary::Basis>> certified_composition(
         if (!germ || germ->empty()) return std::nullopt;
         tschirnhausen(*germ, submersion, n);
         primitive_coordinates(*germ, submersion);
-        if (substitute_all(*germ, submersion, n) != f || !submersion_accumulates(submersion, n, dim))
+        if (primary::substitute_all(*germ, submersion, n) != f || !submersion_accumulates(submersion, n, dim))
             return std::nullopt;
         return std::make_pair(std::move(*germ), std::move(submersion));
     } catch (const std::runtime_error&) {
@@ -781,6 +768,7 @@ Json::Value pole_data(const Json::Value& r) {
 }
 Json::Value compute(const Json::Value& r) {
     const std::string op = r["operation"].asString();
+    if (op == "zeta_fibres" || op == "zeta_fibre") return atlas::monodromy::fibre_operation(r);
     if (op == "zeta_summands" || op == "zeta_sum" || op == "zeta_principal_part")
         return atlas::monodromy::zeta_operation(r);
     if (op == "acampo") return acampo(r["rows"]);

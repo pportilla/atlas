@@ -207,6 +207,11 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
         if separated is not None:
             separated["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
             return separated
+        from .fibre_zetas import fibre_record
+        fibre = fibre_record(p, variables, kinds, request)
+        if fibre is not None:
+            fibre["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
+            return fibre
     from .strata import annotate_complex, proposal_chart_outputs, resolution_strata
     verified = []
 

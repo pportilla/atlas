@@ -182,7 +182,7 @@ def _saved_parts(record):
     proof = record.get("sum_certificate")
     if (record.get("mode") != "embedded" or record.get("engine") != ENGINE
             or record.get("status") != "zetas_computed" or not isinstance(proof, dict)
-            or "contact_certificate" in record or "embedded_companion" in record):
+            or "contact_certificate" in record or "embedded_companion" in record or "fibre_certificate" in record):
         raise InvalidZetaCertificate("Invalid separated sum certificate.")
     return proof.get("summands")
 
