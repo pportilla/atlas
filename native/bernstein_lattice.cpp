@@ -29,7 +29,8 @@ constexpr unsigned max_layers = 8;
 constexpr unsigned max_weight = 8;
 constexpr unsigned max_degree = (max_cap + max_weight) * (max_layers + 1);
 static_assert(max_weight * max_degree < 65536);
-constexpr int max_mu = 4096;
+constexpr int max_piece = 4096;
+constexpr int max_mu = 65536;
 constexpr size_t max_variables = 12;
 
 // Increasing degree first, with an additive lexicographic tie break.
@@ -282,7 +283,7 @@ struct Staircase {
                 if (l[0] <= cap && l[0] < r.head()[0]+rows[j].head()[0])
                     pairs.emplace(std::move(l),j,rows.size());
             }
-            if (rows.size() >= 180) throw Declined{};
+            if (rows.size() >= 256) throw Declined{};
             rows.push_back(std::move(r));
         };
         for (size_t i = 0; i < n; ++i) {
@@ -306,6 +307,13 @@ struct Staircase {
             r.include(rows[j],difference(l,rows[j].head()),-1,cap+1,cost);
             insert(std::move(r));
         }
+
+        // A missing pure head leaves an unbounded staircase in this
+        // jet. Detect it before visiting a potentially large border.
+        for (size_t i = 1; i <= n; ++i)
+            if (std::none_of(rows.begin(),rows.end(),[&](const Relation& r) {
+                    return r.head()[0] == r.head()[i]*weights[i];
+                })) return false;
 
         // Visit the full border, which can jump across cap in a
         // weighted grading. If every standard monomial has weight
@@ -729,14 +737,15 @@ Space saturate(const Staircase& st, const Poly& f, Budget& cost, bool point_quot
 
 // The reduced roots are rational in (-n,0). A denominator h is
 // the order of an eigenvalue on the integral Milnor cohomology,
-// so phi(h) <= mu. For mu <= 4096, h has at most five distinct
-// prime divisors (phi(2*3*5*7*11*13) = 5760) and h/phi(h) <= 77/16.
-// Thus numerator and denominator have size <= 58*mu for n <= 12.
+// so phi(h) <= mu. For mu <= 65536, h has at most six distinct
+// prime divisors (phi(2*3*5*7*11*13*17) = 92160) and h/phi(h) < 6.
+// Thus numerator and denominator have size <= 72*mu for n <= 12.
 // One prime greater than twice the square of this bound separates all
 // roots, provided the entries of the residue are integral at that prime.
 struct ModularMatrix {
     nmod_mat_t data;
-    ModularMatrix(int size, ulong p) { nmod_mat_init(data,size,size,p); }
+    ModularMatrix(slong r, slong c, ulong p) { nmod_mat_init(data,r,c,p); }
+    ModularMatrix(int size, ulong p) : ModularMatrix(size,size,p) {}
     ~ModularMatrix() { nmod_mat_clear(data); }
     ModularMatrix(const ModularMatrix&) = delete;
     ModularMatrix& operator=(const ModularMatrix&) = delete;
@@ -951,10 +960,10 @@ int largest_block(const Blocks& graph, const std::map<int,int>& occurrences,
 }
 
 RootOrders polynomial(const Space& columns, int mu) {
-    static_assert(max_mu <= 4096 && max_variables <= 12);
+    static_assert(max_mu <= 65536 && max_variables <= 12);
     Z d = 1;
     for (const auto& v : columns) for (const auto& [i,c] : v) d = lcm(d,c.get_den());
-    const auto bound = 2ULL*58*58*mu*mu;
+    const auto bound = 2ULL*72*72*mu*mu;
     if (bound > std::numeric_limits<ulong>::max()/2) throw Declined{};
     ulong p = static_cast<ulong>(bound);
     do {
@@ -984,11 +993,96 @@ RootOrders polynomial(const Space& columns, int mu) {
     return orders;
 }
 
+// Separate exponent classes using diagonal symmetries of the working
+// jet. Each step gives an integral linear form divisible by p on the
+// support. Record its remainder on a monomial and use the quotient
+// for the next step. Monomials whose difference belongs to the support
+// lattice always receive identical labels, including after division.
+struct Digit {
+    size_t axis;
+    unsigned prime;
+    std::vector<std::pair<size_t,unsigned>> additions;
+
+    unsigned apply(std::vector<uint64_t>& x) const {
+        auto& v = x[axis];
+        for (auto [i,a] : additions) v += a*x[i];
+        unsigned digit = v%prime;
+        v /= prime;
+        return digit;
+    }
+};
+
+std::vector<Digit> characters(const Poly& f) {
+    std::vector<std::vector<uint64_t>> support;
+    for (const auto& [e,c] : f) support.emplace_back(e.begin()+1,e.end());
+    const size_t n = support[0].size();
+    std::vector<Digit> result;
+    // Each of at most twelve rounds increases the maximum exponent
+    // by at most n, as a factor. Even before division the bound is
+    // 31 * 12^12 * 648 < 2^64. Free columns use only pivot columns.
+    static_assert(max_degree <= 648 && max_variables <= 12);
+    unsigned rounds = 0;
+    for (unsigned p : {2,3,5,7,11,13,17,19,23,29,31}) {
+        for (int level = 0; level < 6 && rounds < 12; ++level) {
+            ModularMatrix m(support.size(),n,p);
+            for (size_t i = 0; i < support.size(); ++i)
+                for (size_t j = 0; j < n; ++j) nmod_mat_entry(m.data,i,j) = support[i][j]%p;
+            auto pivots = modular::echelon(m.data).pivots;
+            for (slong j = 0; j < static_cast<slong>(n); ++j) {
+                if (std::find(pivots.begin(),pivots.end(),j) != pivots.end()) continue;
+                Digit step{static_cast<size_t>(j),p,{}};
+                for (size_t i = 0; i < pivots.size(); ++i) {
+                    const unsigned a = nmod_mat_entry(m.data,i,j);
+                    if (a) step.additions.emplace_back(pivots[i],p-a);
+                }
+                for (auto& row : support) if (step.apply(row))
+                    throw std::logic_error("Invalid exponent congruence.");
+                result.push_back(std::move(step));
+            }
+            if (pivots.size() == n) break;
+            ++rounds;
+        }
+    }
+    return result;
+}
+
+RootOrders separated_residues(Staircase& st, const Poly& f, Budget& cost, bool point_quotient) {
+    const int mu = static_cast<int>(st.basis.size());
+    const auto digits = mu >= 32 ? characters(f) : std::vector<Digit>{};
+    std::map<Key,std::map<Key,int>> pieces;
+    for (const auto& [e,unused] : st.basis) {
+        Key label;
+        if (!digits.empty()) {
+            std::vector<uint64_t> powers(e.begin()+1,e.end());
+            for (const auto& d : digits) {
+                auto a = d.apply(powers);
+                if (point_quotient && a) break;
+                label.push_back(a);
+            }
+            if (label.size() != digits.size()) continue;
+        }
+        auto& group = pieces[label];
+        if (group.size() >= max_piece) throw Declined{};
+        group.emplace(e,static_cast<int>(group.size()));
+    }
+    RootOrders orders;
+    for (auto& [label,group] : pieces) {
+        st.basis = std::move(group);
+        auto T = saturate(st,f,cost,point_quotient);
+        if (T.empty()) continue;
+        // The size of one piece need not bound the degree of the
+        // cyclotomic polynomial. Use the original length throughout.
+        for (const auto& [root,order] : polynomial(T,mu))
+            orders[root] = std::max(orders[root],order);
+    }
+    return orders;
+}
+
 std::optional<RootOrders> graded_roots(const Poly& f, const Key& weights, bool point_quotient) {
     try {
         const auto df = gradient(f,weights);
         Staircase st(weights);
-        Budget basis_cost{1200000}, series_cost{22000000};
+        Budget basis_cost{2400000}, series_cost{22000000};
         bool closed = false;
         if (*std::max_element(weights.begin(),weights.end()) == 1) {
             try {
@@ -1000,8 +1094,7 @@ std::optional<RootOrders> graded_roots(const Poly& f, const Key& weights, bool p
         }
         for (unsigned cap = 8; cap <= max_cap; cap *= 2) {
             if (closed || st.build(df,cap,basis_cost)) {
-                auto T = saturate(st,f,series_cost,point_quotient);
-                auto orders = polynomial(T,static_cast<int>(st.basis.size()));
+                auto orders = separated_residues(st,f,series_cost,point_quotient);
                 if (!point_quotient) ++orders[-1];
                 return orders;
             }
@@ -1015,7 +1108,7 @@ std::optional<RootOrders> graded_roots(const Poly& f, const Key& weights, bool p
 } // namespace
 
 std::optional<RootOrders> residue_orders(const ResidueColumns& columns) {
-    if (columns.empty() || columns.size() > max_mu) return std::nullopt;
+    if (columns.empty() || columns.size() > max_piece) return std::nullopt;
     try {
         return polynomial(columns,static_cast<int>(columns.size()));
     } catch (const Declined&) {

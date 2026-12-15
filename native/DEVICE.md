@@ -121,7 +121,7 @@ These reach the device through the layers below:
 - AE codimension goes through L2 and L3.
 - Matrix analysis goes through L2 and L3.
 - Resultants go through L4.
-- The [Brieskorn lattice](bernstein_lattice.cpp) uses L2 for batches of shifted determinants and modular ranks, and L3 for saturation and generalized eigenspaces.
+- The [Brieskorn lattice](bernstein_lattice.cpp) uses L2 for exponent congruences, batches of shifted determinants and modular ranks, and L3 for saturation and generalized eigenspaces.
 - The [relative lattice](bernstein_relative.cpp) uses L3 for fibre support, leading maps, quotient relations and scalar dependencies. It shares the L2 and L3 residue calculation with the isolated lattice.
 
 ### L7. Resolution (*existing* plus L2)

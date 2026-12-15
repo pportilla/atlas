@@ -182,6 +182,39 @@ class BernsteinSatoTests(unittest.TestCase):
                     self.assertEqual(session.variables["Q"].multiplicities, {q: answer.get(q, 0) for q in candidates})
                     self.assertEqual(sum(answer.values()), session.variables["B"].degree)
 
+    def test_large_staircase_in_diagonal_characters(self):
+        # The 5^6-dimensional Jacobian algebra has just 25 distinct
+        # reduced weights. Each individual diagonal character is small.
+        lines = self.both("""
+            x,y,z,t,u,v = coordinates("x","y","z","t","u","v")
+            f = x^6+y^6+z^6+t^6+u^6+v^6
+            B = bernstein_sato(f)
+            Q = bernstein_point_quotient(f)
+            print(B.method, B.degree, Q.method, Q.expression)
+            print_json(orders=B.multiplicities)
+        """)
+        self.assertEqual(lines[0], "brieskorn 26 brieskorn (s+1)")
+        orders = {str(Fraction(-i, 6)): 1 for i in range(6, 31)}
+        orders["-1"] = 2
+        self.assertEqual(json.loads(lines[1]), {"orders": orders})
+
+    def test_prime_power_characters_after_saturation(self):
+        # Translation followed by splitting into several levels of
+        # binary characters must preserve the unit and the nilpotent.
+        session = new_session(None)
+        list(session.run("""
+x,y,z,t,u = coordinates("x","y","z","t","u")
+f = (x-1)^8+(y+2)^8+z^8+t^8+u^8+(x-1)*(y+2)*z*t*u
+B = bernstein_sato(f, point=[1,-2,0,0,0])
+Q = bernstein_point_quotient(f, point=[1,-2,0,0,0])
+"""))
+        b, q = (session.variables[k] for k in ("B", "Q"))
+        self.assertEqual((b.method, b.degree, q.method, q.degree), ("brieskorn", 43, "brieskorn", 4))
+        self.assertEqual(b.multiplicities["-1"], 5)
+        self.assertEqual(b.multiplicities["-3/2"], 3)
+        self.assertEqual(b.multiplicities["-17/8"], 2)
+        self.assertEqual(q.multiplicities, {"-1": 4})
+
     def test_saturated_lattice_at_a_translated_point(self):
         # The perturbation moves 31/20 to 11/20 in the reduced polynomial.
         lines = self.both("""
