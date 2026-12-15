@@ -766,6 +766,9 @@ def _resolve_polynomial(p, request, start, *, verified=None, notes=None):
         # arrangement charts or the wonderful model, before the general rules.
         from .plane_arrangement import resolve_arrangement
         r = resolve_arrangement(p, variables, mode, verified, bool(selected_zetas(request)))
+    if r is None and native_range and singular and mode == "embedded" and len(variables) >= 3:
+        from .transverse_tangent import resolve_tangents
+        r = resolve_tangents(p, variables, verified, bool(selected_zetas(request)))
     if r is None and parallel_search and mode == "embedded" and len(p) <= 3 and len(variables) <= 4:
         from .newton_trials import bounded_first_trial
         from .native_library import Unavailable

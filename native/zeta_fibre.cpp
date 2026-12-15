@@ -27,6 +27,22 @@ struct Fibre {
     Terms marked;
 };
 
+// Preserve the direct binomial charts when a common local unit
+// accounts for all additional terms in the two coefficients.
+bool common_unit(const Terms& a, const Terms& b) {
+    if (a.size() != b.size()) return false;
+    const auto& [e,c] = *a.begin();
+    const auto& [h,v] = *b.begin();
+    auto j = b.begin();
+    for (const auto& [i,u] : a) {
+        if (u*v != j->second*c) return false;
+        for (size_t t = 0; t < e.size(); ++t)
+            if (i[t] < e[t] || i[t]-e[t] != j->first[t]-h[t]) return false;
+        ++j;
+    }
+    return true;
+}
+
 // Split off coordinate powers before factorization. Only the distinct
 // factors meeting the origin are needed in the base equation.
 bool collect(Terms f, size_t width, bool high, Weights& weights) {
@@ -76,6 +92,7 @@ std::optional<Fibre> candidate(const Terms& f, size_t axis, size_t width) {
     const size_t n = width-1;
     if (a.count(Powers(n)) || b.count(Powers(n))) return {};
     const Z m = by_degree.size()-1;
+    if (m == 1 && common_unit(a,b)) return {};
     const auto& [t,second] = *std::next(by_degree.begin());
     if (v-u != m*(t-u)) return {};
     Z j = 0;

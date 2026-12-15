@@ -400,6 +400,46 @@ square inside a newly printed radical. For example, the old
 `1000000007*sqrt(1000000009)`. Comparison mode verifies the principal
 root's value when this normalization changes its spelling.
 
+### Transverse projective tangent hypersurfaces
+
+The [native certificate](transverse_tangent.cpp) works with local factors
+$f_i$ of the input, their multiplicities $m_i$ and their lowest homogeneous
+parts $g_i$ of degrees $d_i$. It tests all incidences at once by looking for
+two nonzero vectors $x,\lambda$ satisfying
+
+$$
+\lambda_i g_i(x)=0\quad\text{for every }i,\qquad
+\sum_i \lambda_i\,dg_i(x)=0 .
+$$
+
+At a solution the nonzero multipliers give a relation among the gradients
+of the incident branches. Conversely every such relation gives a solution.
+To normalize $x_p$ to one, rescale $x$ by a scalar $t$ and each multiplier
+by $t^{1-d_i}$. A common rescaling of the multipliers can then normalize
+$\lambda_q$ to one. The kernel requires the unit ideal in every such patch.
+If the test takes too much work, the usual resolution search continues.
+
+After a point blowup the strict transforms restrict to the equations
+$g_i$ on the exceptional projective space. Independence there gives
+normal crossings with the exceptional divisor. The chart equations
+come from the entire original factors. The exceptional multiplicity is
+$\sum_i m_i d_i$ and its log discrepancy is $n$. Branches keep their
+weights. In at least three coordinates each smooth projective tangent
+hypersurface is geometrically irreducible since two nonconstant factors
+would meet. Thus each strict label is unambiguous over the fibre.
+
+The Euler number of a closed intersection indexed by $I$ is the
+coefficient of $H^{n-1}$ in
+
+$$
+(1+H)^n \prod_{i\in I}\frac{d_i H}{1+d_i H}.
+$$
+
+This is the tangent and normal bundle formula for a smooth projective
+complete intersection, including projective space for the empty set.
+Boolean inclusion–exclusion gives the open strata. Replay reconstructs
+the factorization, charts and incidences, starting with the input equation.
+
 ### Central hyperplane arrangements
 
 Let $f=c\prod_{j=1}^m\alpha_j^{a_j}$ with distinct rational linear forms $\alpha_j$ in $n$ coordinates, $4\le n\le8$ and $m\le12$, whose normals span the dual space $V^*$. The kernel checks the product with all multiplicities against the input. Embedded mode allows positive weights up to the solver's total degree limit of 128. Intrinsic mode requires every weight to be one. A flat is the span of a set of normals. It is determined by the normals it contains, so the lattice $L$ is enumerated by closing these sets under linear dependence. A flat is irreducible when it is not the direct sum of two smaller flats. For a basis $B$ of its normals, the components of the graph joining each other normal to the members of $B$ in its fundamental circuit are the components of the matroid, which gives the test. The blown-up flats form a building set $\mathcal G$ consisting of the irreducible flats together with $V^*$ in embedded mode and every nonzero flat in intrinsic mode. The irreducible flats form a building set, and adding $V^*$ only changes the decomposition of $V^*$ itself. A set $S\subseteq\mathcal G$ is nested when the join of every antichain of at least two members lies outside $\mathcal G$. By De Concini and Procesi, blowing up the origin and then the strict transforms of the flats of rank at least two, in order of decreasing rank, gives a model whose boundary divisors $D_G$, together with the strict transforms of the hyperplanes, have simple normal crossings. Moreover $\bigcap_{G\in S}D_G\ne\emptyset$ exactly when $S$ is nested, and every such intersection is irreducible. When $\mathcal G$ contains every flat of rank two, a set of two hyperplanes is never nested, so their strict transforms are disjoint. [De Concini and Procesi, §§2–3](https://doi.org/10.1007/BF01589496) · [Feichtner, §§2–4](https://arxiv.org/abs/math/0403183)

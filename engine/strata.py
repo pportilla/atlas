@@ -39,6 +39,10 @@ def rational_chart_outputs(record, polynomial, *, complex=True, intrinsic=False,
     if replay_canonical and record.get("engine") == "canonical-blowups":
         from .canonical_replay import canonical_outputs
         return canonical_outputs(record, polynomial, **options)
+    if record.get("engine") == "transverse-tangents" or any(
+            isinstance(c, dict) and "tangent_pivot" in c for c in (record.get("atlas") or ())):
+        from .transverse_tangent import tangent_outputs
+        return tangent_outputs(record, polynomial, integrals)
     if record.get("engine") in ("central-plane-arrangement", "central-hyperplane-arrangement") or any(
             isinstance(chart, dict) and "arrangement_chart" in chart for chart in (record.get("atlas") or ())):
         from .plane_arrangement import arrangement_outputs
