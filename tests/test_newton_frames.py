@@ -282,6 +282,42 @@ class AdaptedNewtonResolutions(unittest.TestCase):
         self.assertEqual(record["dual_complex"]["status"], "complete")
         self.assertEqual(len(steps_of(record)), 3)
 
+    def test_adapted_fan_recovers_weights_and_units(self):
+        names = list("xyzt")
+        for source, top, expected in (
+                ("(1+z)*x^3*(x^2*y+z^2+t^3)", "(13*s + 8)/((s + 1)*(3*s + 1)*(15*s + 8))", [1, 3]),
+                ("(2+z)*(x^2*y+z^2+t^3)^2", "2*(s + 1)/((2*s + 1)*(3*s + 2))", [2])):
+            with self.subTest(source=source):
+                record = quick(source, names)
+                self.assertEqual(steps_of(record), [("y", "x")])
+                self.assert_charts_pull_back(record, names)
+                self.assertEqual(record["topological_zeta"]["expression"], top)
+                powers = {v["id"]: v["multiplicity"] for c in record["atlas"]
+                          for v in c["components"] if v["id"].startswith("S")}
+                self.assertEqual(sorted(powers.values()), expected)
+                replay = replay_zetas(dict(record=record, zetas=["topological", "monodromy"], compute="cpu"))
+                for key in ("topological_zeta", "monodromy_zeta"):
+                    self.assertEqual(record[key]["expression"], replay[key]["expression"])
+
+    def test_adapted_fan_checks_original_divisor_and_chart_projection(self):
+        from copy import deepcopy
+        record = quick("(1+y)*x^2*(x^2*y+z^2+t^2)", list("xyzt"))
+        for key in ("unit_at_origin", "reduced_equation", "multiplicity", "equation",
+                    "adapted_polynomial", "projection"):
+            with self.subTest(forgery=key):
+                forged = deepcopy(record)
+                divisor = forged["input_divisor"]
+                if key in ("unit_at_origin", "reduced_equation"):
+                    divisor[key] = "1"
+                elif key in ("multiplicity", "equation"):
+                    divisor["factors"][0][key] = 2**80 + 1 if key == "multiplicity" else "y"
+                elif key == "projection":
+                    forged["atlas"][0]["map"]["x"] = "0"
+                else:
+                    forged["certificate"][key] = "x"
+                with self.assertRaises(InvalidZetaCertificate):
+                    replay_zetas(dict(record=forged, zetas=["topological"], compute="cpu"))
+
     def test_replay_checks_the_steps(self):
         record = quick("x^2*y+z^2+t^3+u^4", FOURFOLD)
         saved = {key: value for key, value in record.items()

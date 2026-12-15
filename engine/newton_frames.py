@@ -248,9 +248,8 @@ def resolve_adapted(poly, names, mode, compute=None, deadline=None, *, defer_out
         # A repeated factor that a step turns into a coordinate would pass
         # for a nondegenerate face. The divisor with multiplicities is
         # resolved through its reduced support, which comes back here.
-        if diagnostics is not None:
-            diagnostics.setdefault("adapted_frame", "Adapted coordinates are searched for a reduced germ.")
-        return None
+        from .polynomial import NonReducedError
+        raise NonReducedError("The adapted fan needs the reduced support of the input divisor.")
     try:
         frame = adapted_frame(poly, names)
     except LimitError as error:
@@ -302,11 +301,16 @@ def adapted_outputs(record, polynomial, translation, verify, options):
     names = record["variables"]
     steps = translation_steps(translation, names)
     adapted = adapted_polynomial(polynomial, names, steps)
+    support = adapted
     if record.get("input_divisor"):
-        raise InvalidChart("An adapted coordinate change requires a reduced fan record.")
+        from .weighted_record import verified_support
+        if record.get("mode") == "intrinsic" or options.get("intrinsic"):
+            raise InvalidChart("An intrinsic fan requires a reduced hypersurface.")
+        reduced = verified_support(polynomial, names, record["input_divisor"])
+        support = adapted_polynomial(reduced, names, steps)
     proof = record.get("certificate", {})
     certificate = {k: v for k, v in proof.items() if k != "coordinate_translation"}
-    if "adapted_polynomial" in certificate and parse_expression(certificate["adapted_polynomial"], names) != adapted:
+    if "adapted_polynomial" in certificate and parse_expression(certificate["adapted_polynomial"], names) != support:
         raise InvalidChart("The adapted polynomial differs from the translated source.")
     if "adapted_boundary_image_coordinate_ideals" in certificate or "boundary_image_ideals" in certificate:
         centres = certificate.pop("adapted_boundary_image_coordinate_ideals", None)
@@ -318,6 +322,10 @@ def adapted_outputs(record, polynomial, translation, verify, options):
             raise InvalidChart("The declared boundary images differ from the adapted fan.")
     certificate.pop("fan_coordinate_frame", None)
     normalized_record = {**record, "certificate": certificate}
+    if normalized_record.pop("input_divisor", None):
+        # The source weights have been checked. Factor the translated
+        # polynomial afresh to give each transformed branch its own jet.
+        options = dict(options, split_branches=True)
     if "polynomial" in normalized_record:
         normalized_record["polynomial"] = format_poly(adapted, names)
     for key in ("atlas", "charts"):

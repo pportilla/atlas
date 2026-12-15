@@ -146,10 +146,42 @@ Json::Value strict_product_generators(const Json::Value& request) {
     for (const auto& product : products) result.append(product.empty() ? "1" : product);
     return result;
 }
+// A support fan is computed before a polynomial change of coordinates.
+// Check the source factorization here, since after the change the primitive
+// factors may have different signs, leading coefficients and order.
+bool weighted_support(const Json::Value& request, size_t width) {
+    const auto source = read_terms(request["terms"], width);
+    const auto unit = read_terms(request["unit"], width);
+    if (source.empty() || !unit.count(Powers(width))) return false;
+    atlas::local::SparseLexRing ring(width);
+    auto active = active_factors(source, ring);
+    if (active.empty() || active.size() != request["parts"].size()) return false;
+    atlas::PolyValue support(ring.ctx), total(ring.ctx), factor(ring.ctx), power(ring.ctx);
+    fmpq_mpoly_one(support.p, ring.ctx);
+    ring.write(total.p, unit);
+    for (const auto& item : request["parts"]) {
+        const auto g = read_terms(item[0], width);
+        const Z multiplicity(item[1].asString(), 10);
+        const auto found = active.find(g);
+        if (found == active.end() || multiplicity != found->second) return false;
+        active.erase(found);
+        ring.write(factor.p, g);
+        fmpq_mpoly_mul(support.p, support.p, factor.p, ring.ctx);
+        atlas::Z exponent;
+        fmpz_set_mpz(&exponent.v, multiplicity.get_mpz_t());
+        if (!fmpq_mpoly_pow_fmpz(power.p, factor.p, &exponent.v, ring.ctx))
+            throw std::overflow_error("The weighted factor power exceeds the polynomial range.");
+        fmpq_mpoly_mul(total.p, total.p, power.p, ring.ctx);
+    }
+    return active.empty() && ring.read(support.p) == read_terms(request["support"], width)
+           && ring.read(total.p) == source;
+}
+
 Json::Value verify(const Json::Value& request) {
     size_t width = request["width"].asUInt64();
     const auto op = request["operation"].asString();
     if (op == "strict_product_generators") return strict_product_generators(request);
+    if (op == "weighted_support") return weighted_support(request, width);
     if (op == "weight_profile") {
         std::set<Z> distinct;
         for (const auto& item : request["weights"]) distinct.emplace(item.asString(), 10);

@@ -589,6 +589,19 @@ cuts out its orbit.
 
 ### Common torus charts and incidence
 
+For a divisor with repeated components, a [triangular change of
+coordinates](../engine/newton_frames.py) can first be found on its reduced
+support. The [divisor kernel](identity_divisor.cpp) checks the source
+factorization $u\prod q_i^{a_i}$, the unit $u(0)\ne0$ and the support
+$\prod q_i$. The translated support determines the fan. The translated
+original polynomial determines the orders along its rays. Each nonunit
+prime has its own strict equation and first jet, even if it is the only
+prime and has multiplicity greater than one. Replay undoes the triangular
+changes on the projection, checks the translated support and verifies
+the weighted product of the strict branches on every cone. A triangular
+step fixes the origin and has Jacobian one, so it preserves the fibre
+ideal and the Jacobian orders.
+
 A regular cone has an integer matrix $R$ whose rows are its primitive rays, with determinant $\pm1$. For a character $x^a$ on the common torus the vector of chart exponents is $Ra$. The kernel recovers $a$ by exact integer matrix inversion. Translating a finite Laurent support by a single vector multiplies its polynomial by a torus unit. Component labels use the same orientation of a primitive character in every chart and normalize the coefficient of its first term. The chart maps must agree with the monomial coordinates followed by the recorded common invertible linear transformation.
 
 Completeness matters. On the standard simplex $\sum x_i=1$, the section of a cone with rays $r_i$ has relative volume $|\det R|/\prod_i\sum_j(r_i)_j$. Every cone is oriented positively. Cancellation of the oriented facets away from the boundary of the orthant makes the sum of the indicators locally constant across each interior facet, hence constant almost everywhere in the open simplex. Total relative volume one then gives multiplicity one. Finite closedness gives coverage and the cones have disjoint interiors. The check rejects a missing chart even when its absence would be invisible to the Jacobian on the charts supplied.

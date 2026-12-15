@@ -55,11 +55,16 @@ class NewtonSingularCentres(unittest.TestCase):
         if not hasattr(native_library._library(), "atlas_transverse_pencil_abi"):
             self.skipTest("Native transverse pencil operation unavailable.")
         request = dict(polynomial="(x+y)^2-(x-y)^2*z",variables=list("xyz"),compute="cpu")
-        stop = RuntimeError("exhaustive worker started")
+        # A RuntimeError is a recoverable failure of a search method.
+        # Use a distinct sentinel to observe entry into the exhaustive lane.
+        class ExhaustiveStarted(Exception):
+            pass
+
+        stop = ExhaustiveStarted("exhaustive worker started")
         with patch.object(general_resolution,"_isolated_graph_prefix",return_value=None), \
                 patch.object(reduced_centre,"smooth_reduced_graph",return_value=None), \
                 patch("engine.exhaustive_resolution.search",side_effect=stop):
-            with self.assertRaisesRegex(RuntimeError,"exhaustive worker started"):
+            with self.assertRaisesRegex(ExhaustiveStarted, "exhaustive worker started"):
                 resolve(request)
         with patch.object(general_resolution,"_isolated_graph_prefix",side_effect=AssertionError):
             result = resolve(dict(request,search="quick"))

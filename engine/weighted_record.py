@@ -46,6 +46,25 @@ def _factor(source, names):
     return tuple(factors), unit
 
 
+def verified_support(polynomial, names, divisor):
+    """Return the support equation after verifying the factors, orders and local unit."""
+    from .point_geometry import encode_terms
+    from .strata import InvalidChart
+    parts = []
+    for entry in divisor["factors"]:
+        m = entry["multiplicity"]
+        if type(m) is not int or m <= 0:
+            raise InvalidChart("A weighted factor needs a positive integral multiplicity.")
+        parts.append([encode_terms(parse_expression(entry["equation"], names)), integer_text(m)])
+    support = parse_expression(divisor["reduced_equation"], names)
+    unit = parse_expression(divisor["unit_at_origin"], names)
+    if not kernel_json("atlas_identity_divisor", "weighted_support", width=len(names),
+                       terms=encode_terms(polynomial), unit=encode_terms(unit),
+                       support=encode_terms(support), parts=parts):
+        raise InvalidChart("The recorded support, unit and factors disagree with the input divisor.")
+    return support
+
+
 def verify_factors(polynomial, names, records):
     from .strata import InvalidChart
     names = tuple(names)

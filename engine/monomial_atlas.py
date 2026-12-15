@@ -456,7 +456,7 @@ def _verify_charts(record, polynomial, charts, linear, complex, intrinsic, integ
             and hasattr(native_library._library(), "atlas_fan_charts_abi")):
         from .weighted_record import _factor
         factors, _ = _factor(f, tuple(base))
-        if len(factors) > 1:
+        if factors:
             fresh_branches = [(f"S{k}", g, m) for k, (g, m) in enumerate(factors, 1)]
     if (not split and not saved and not intrinsic and not integrals and direct_jet and reduced is None
             and fresh_branches is None
@@ -759,7 +759,7 @@ def _verify_charts(record, polynomial, charts, linear, complex, intrinsic, integ
 
 
 def fan_outputs(record, polynomial, *, complex=True, intrinsic=False, integrals=True, bounded=False,
-                local_sections=False):
+                local_sections=False, split_branches=False):
     if record.get("engine") == "hyperplane-arrangement-fan" or any(
             "ray_indices" in c and any("ideal" in v for v in c.get("strict_transform_components", ()))
             for c in record.get("charts", ())):
@@ -810,7 +810,7 @@ def fan_outputs(record, polynomial, *, complex=True, intrinsic=False, integrals=
                 return record.get("atlas", atlas), output
         try:
             result = _verify_charts(record, polynomial, *charts, complex, intrinsic, integrals, bounded,
-                                    local_sections=local_sections)
+                                    local_sections=local_sections, split_branches=split_branches)
         except InvalidChart as error:
             # The union of several rational branches can be singular where
             # each branch is smooth and they cross normally. Verify the
