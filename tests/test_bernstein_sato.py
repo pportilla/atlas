@@ -54,6 +54,67 @@ class BernsteinSatoTests(unittest.TestCase):
         self.assertEqual(lines[0], "(s+1)^3*(s+1/2)^3")
         self.assertEqual(json.loads(lines[1])["orders"], {"-1": 3, "-1/2": 3, "-3/2": 0, "0": 0})
 
+    def test_powers_with_overlapping_translates(self):
+        # The quartic loses a repeated factor under the shift. Both
+        # translates survive in the fourth power of the quadratic form.
+        lines = self.both("""
+            x,y,z,t,u,v,a,b = coordinates("x","y","z","t","u","v","a","b")
+            F = x^4 + y^4
+            G = z^2 + 2*t^2 + 3*u^2 + v^2 + 5*a^2 + 7*b^2
+            B = bernstein_sato(F^2)
+            C = bernstein_sato(G^4)
+            D = bernstein_sato((F*G^2)^2)
+            Q = bernstein_sato((F*G^2)^2, roots=["-3/4", "-5/4", "-1/4", "-7/4"])
+            print(B.method, B.degree, B.multiplicities["-3/4"])
+            print(C.degree, C.multiplicities["-3/4"])
+            print(D.degree, D.multiplicities["-3/4"])
+            print_json(orders=Q.multiplicities)
+        """)
+        self.assertEqual(lines[:3], ["power 11 1", "8 2", "19 3"])
+        self.assertEqual(json.loads(lines[3])["orders"], {"-3/4": 3, "-5/4": 2, "-1/4": 2, "-7/4": 0})
+
+    def test_power_across_many_equal_intervals(self):
+        # A nondegenerate quadratic form in six variables has roots
+        # -1 and -3. Use the independent radial Laplacian formula.
+        session = new_session(None)
+        list(session.run('x,y,z,t,u,v = coordinates("x","y","z","t","u","v")\n'
+                         'f = (x*y+z*t+u*v)'))
+        for m in (2, 3, 5, 9):
+            with self.subTest(power=m):
+                expected = {}
+                for j in range(m):
+                    for a in (1, 3):
+                        root = str(-Fraction(a+j, m))
+                        expected[root] = expected.get(root, 0) + 1
+                list(session.run(f'B=bernstein_sato(f^{m})\n'
+                                 f'Q=bernstein_sato(f^{m}, roots={list(expected)})'))
+                self.assertEqual(session.variables["B"].multiplicities, expected)
+                self.assertEqual(session.variables["Q"].multiplicities, expected)
+
+    def test_unequal_local_polynomials_of_a_power(self):
+        lines = self.both("""
+            x,y = coordinates("x","y")
+            f = (y^2-x^4*(x-1)^6)^2
+            B = bernstein_sato(f)
+            C = bernstein_sato(f, point=[1,0])
+            Q = bernstein_sato(f, point=[1,0], roots=["-1/3", "-3/8", "-1/2"])
+            print(B.degree, C.degree)
+            print_json(orders=Q.multiplicities)
+        """)
+        self.assertEqual(lines[0], "8 12")
+        self.assertEqual(json.loads(lines[1])["orders"], {"-1/3": 1, "-3/8": 0, "-1/2": 2})
+
+    def test_quadratic_coordinates_preserve_the_marked_point(self):
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t")
+            f = (x^2 + 2*y^2 - z^2 - 3*t^2)^3
+            print(bernstein_sato(f).degree, bernstein_sato(f, point=[1,0,1,0]).degree)
+            print(bernstein_sato(f, point=[1,0,0,0]).degree)
+            g = (x^2 + y^2)*(z^2 + t^2) + x^2 + y^2 + z^2 + t^2
+            print(bernstein_sato(g).expression)
+        """)
+        self.assertEqual(lines, ["6 3", "0", "(s+2)*(s+1)"])
+
     def test_independent_spaces_after_mixing_and_translation(self):
         lines = self.both("""
             x,y,z,t = coordinates("x","y","z","t", coeffs=QQ)

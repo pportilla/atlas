@@ -97,6 +97,54 @@ Terms restrict_to_axes(const Terms& g, const Indices& axes, const Row& point) {
 }
 } // namespace
 
+// If two coordinates u,v occur only through H(x)(a u^2+b v^2)
+// with a,b nonzero and both coordinates vanish at the point, an
+// invertible complex linear change turns this into a H(x) u v. All
+// coefficients used in elimination stay rational. Proportional
+// coefficient polynomials are independent of BOTH paired axes.
+void pair_squares(Terms& f, const Row& point) {
+    if (f.size() < 2 || f.size() > 4096 || point.size() > 128) return;
+    std::map<Terms, size_t> unmatched;
+    std::vector<std::pair<size_t,size_t>> pairs;
+    for (size_t j = 0; j < point.size(); ++j) {
+        if (point[j]) continue;
+        Terms coefficient;
+        for (const auto& [e,c] : f) if (e[j]) {
+            if (e[j] != 2) {
+                coefficient.clear();
+                break;
+            }
+            auto m = e;
+            m[j] = 0;
+            coefficient.emplace(std::move(m), c);
+        }
+        if (coefficient.empty()) continue;
+        const Q lc = coefficient.begin()->second;
+        for (auto& [m,c] : coefficient) c /= lc;
+        const auto [it, fresh] = unmatched.try_emplace(std::move(coefficient), j);
+        if (fresh) continue;
+        pairs.emplace_back(it->second, j);
+        unmatched.erase(it);
+    }
+    if (pairs.empty()) return;
+    // In each pair retain the first square's coefficient. The
+    // disjoint changes commute even for products of such blocks.
+    Terms out;
+    for (const auto& [e,c] : f) {
+        auto m = e;
+        bool keep = true;
+        for (const auto& [i,j] : pairs) {
+            if (e[j]) {
+                keep = false;
+                break;
+            }
+            if (e[i]) m[i] = m[j] = 1;
+        }
+        if (keep) out.emplace(std::move(m), c);
+    }
+    f.swap(out);
+}
+
 std::vector<Germ> independent_factors(const Terms& f, const Row& point) {
     // Limit preprocessing to avoid a large factorization or dense matrix
     // on an input which may have a much smaller direct local test.
@@ -133,7 +181,7 @@ std::vector<Germ> independent_factors(const Terms& f, const Row& point) {
     }
     std::map<size_t, Matrix> spaces;
     for (size_t j : basis) spaces[block[owner[j]]].push_back(std::move(rows[j]));
-    if (spaces.size() == 1 && basis.size() == point.size() && count == factors.size()) return {};
+    const bool direct = spaces.size() == 1 && basis.size() == point.size() && count == factors.size();
 
     std::vector<Germ> result;
     for (const auto& [id, space] : spaces) {
@@ -143,11 +191,17 @@ std::vector<Germ> independent_factors(const Terms& f, const Row& point) {
         const auto axes = pivots(space, false);
         if (axes.size() != space.size()) throw std::logic_error("Singular Bernstein factor slice.");
         Germ part;
+        part.power = 0;
+        for (size_t i = 0; i < factors.size(); ++i) if (block[i] == id) {
+            const Z exponent = factors[i].second;
+            part.power = std::gcd(part.power, exponent.get_ui());
+        }
+        if (direct && part.power == 1) return {};
         for (size_t j : axes) part.point.push_back(point[j]);
         part.f.emplace(Powers(axes.size()), 1);
         for (size_t i = 0; i < factors.size(); ++i) if (block[i] == id) {
             const auto restricted = restrict_to_axes(factors[i].first, axes, point);
-            const auto power = primary::power(restricted, factors[i].second, axes.size());
+            const auto power = primary::power(restricted, factors[i].second / part.power, axes.size());
             part.f = primary::multiply(part.f, power);
         }
         result.push_back(std::move(part));

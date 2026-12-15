@@ -17,6 +17,9 @@ public:
     mpz_class local_reduced_multiplicity(const mpq_class& alpha, const sparse_json::Row& point,
                                          bool presence_only = false) const;
 
+    // Exact local orders for (f^power)^s from the unit-shift filtration.
+    std::map<mpq_class, mpz_class> local_power_multiplicities(
+        unsigned long power, const sparse_json::Row& point) const;
 private:
     struct Data;
     std::unique_ptr<Data> data;

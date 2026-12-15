@@ -67,6 +67,16 @@ struct Pair {
         return std::tie(filtration, degree, j, i) < std::tie(b.filtration, b.degree, b.j, b.i);
     }
 };
+// With a nonempty trace, each reduction records the signed left
+// multiples added to the input. The rows form a triangular system.
+struct Use {
+    size_t index;
+    Powers multiplier;
+    Q scale;
+};
+using Trace = std::vector<Use>;
+using History = std::vector<Trace>;
+
 class Ring {
 public:
     enum class Mode { Graph, Central, Taylor };
@@ -152,7 +162,7 @@ public:
     void multiple(Poly& out, const Powers& m, const Poly& p, const Q& c) const {
         for (const auto& [term, value] : p) multiply(out, m, term, c * value);
     }
-    Poly normal_form(Poly p, const std::vector<Poly>& gs) const {
+    Poly normal_form(Poly p, const std::vector<Poly>& gs, Trace* trace = nullptr) const {
         Poly remainder;
         while (!p.empty()) {
             auto it = std::prev(p.end());
@@ -165,6 +175,7 @@ public:
                 auto m = quotient(it->first.e, reducer->rbegin()->first.e);
                 const Q c = -it->second; // reducers are monic
                 multiple(p, m, *reducer, c);
+                if (trace) trace->push_back({size_t(reducer - gs.begin()), std::move(m), c});
             }
         }
         return remainder;
@@ -248,19 +259,28 @@ public:
     // Completed critical pairs give the Buchberger chain criterion in these
     // PBW algebras: commutation preserves the leading product and lowers
     // every correction term. Degree ordering is only a scheduling choice.
-    std::vector<Poly> basis(std::vector<Poly> input) const {
+    std::vector<Poly> basis(std::vector<Poly> input, History* history = nullptr) const {
+        Trace trace;
         std::vector<Poly> gs;
         std::vector<std::vector<bool>> done;
         std::set<Pair> queue;
         auto append = [&](Poly p) {
-            p = normal_form(std::move(p), gs);
-            if (p.empty()) return false;
+            p = normal_form(std::move(p), gs, history ? &trace : nullptr);
+            if (p.empty()) {
+                trace.clear();
+                return false;
+            }
             if (mode == Mode::Taylor && p.rbegin()->first.block == 0 && taylor_unit(p)) {
                 gs = {std::move(p)};
                 return true;
             }
             const Q lc = p.rbegin()->second;
             if (lc != 1) for (auto& term : p) term.second /= lc;
+            if (history) {
+                if (lc != 1) for (auto& use : trace) use.scale /= lc;
+                history->emplace_back();
+                history->back().swap(trace);
+            }
             const size_t j = gs.size();
             const Powers& b = p.rbegin()->first.e;
             for (size_t i = 0; i < j; ++i) {
@@ -280,6 +300,9 @@ public:
             gs.push_back(std::move(p));
             return false;
         };
+        // In the unreduced ideal the first input is f. Its image
+        // multiplies f^{s+1} by one. All other inputs annihilate f^s.
+        if (history) trace.push_back({size_t(-1), one(), 1});
         for (auto& g : input) if (append(std::move(g))) return gs;
         while (!queue.empty()) {
             Pair pair = *queue.begin();
@@ -299,8 +322,14 @@ public:
             }
             if (!redundant) {
                 Poly s;
-                multiple(s, quotient(lcm, gs[i].rbegin()->first.e), gs[i], 1);
-                multiple(s, quotient(lcm, b), gs[j], -1);
+                auto left = quotient(lcm, gs[i].rbegin()->first.e);
+                auto right = quotient(lcm, b);
+                multiple(s, left, gs[i], 1);
+                multiple(s, right, gs[j], -1);
+                if (history) {
+                    trace.push_back({i, std::move(left), 1});
+                    trace.push_back({j, std::move(right), -1});
+                }
                 if (append(std::move(s))) return gs;
             }
             done[j][i] = true;
@@ -317,6 +346,8 @@ struct Annihilator::Data {
     std::vector<Poly> global_basis, columns;
     Terms global;
     explicit Data(size_t width) : n(width), partials(width) {}
+
+    const Terms& relation(Poly p);
 
     Z order_from_global(const Q& alpha, const Row& point) const {
         Ring ring(n, Ring::Mode::Central);
@@ -477,24 +508,32 @@ Terms first_relation(const std::vector<Poly>& columns) {
 const Terms& Annihilator::global_reduced_polynomial() const {
     if (!data->global.empty()) return data->global;
     Ring ring(data->n, Ring::Mode::Central);
-    auto& gs = data->global_basis;
-    gs = ring.basis(data->reduced_generators(ring));
-    auto& columns = data->columns;
-    columns.clear();
+    data->global_basis = ring.basis(data->reduced_generators(ring));
     Poly p;
     add(p, ring.monomial(ring.one()), 1);
+    return data->relation(std::move(p));
+}
+
+const Terms& Annihilator::Data::relation(Poly p) {
+    Ring ring(n, Ring::Mode::Central);
+    columns.clear();
     auto s = ring.one();
     s[1] = 1;
     size_t next = 2;
+    std::set<Monomial, Order> support;
     for (;;) {
-        columns.push_back(ring.normal_form(std::move(p), gs));
-        if (columns.size() == next || columns.back().empty()) {
+        columns.push_back(ring.normal_form(std::move(p), global_basis));
+        // A monomial which never occurred before proves independence
+        // of this column. Try the first possible dependence immediately.
+        const size_t previous = support.size();
+        for (const auto& [m,c] : columns.back()) support.insert(m);
+        if ((columns.size() >= next && support.size() == previous) || columns.back().empty()) {
             auto relation = first_relation(columns);
             if (!relation.empty()) {
-                data->global = std::move(relation);
-                return data->global;
+                global = std::move(relation);
+                return global;
             }
-            next *= 2;
+            next = columns.size() + std::max<size_t>(1, columns.size()/4);
         }
         p.clear();
         ring.multiple(p, s, columns.back(), 1);
@@ -512,4 +551,142 @@ Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, bool
     }
     return data->order_from_global(alpha, point);
 }
+
+namespace {
+// For a reduction to zero, recover the coefficient of the input f
+// by traversing the basis history in reverse. No history is expanded
+// for basis elements that did not contribute to this certificate.
+Poly lift_trace(const Ring& ring, const History& history, const Trace& trace) {
+    std::vector<Poly> weights(history.size());
+    for (const auto& use : trace)
+        add(weights.at(use.index), ring.monomial(use.multiplier), -use.scale);
+    Poly result;
+    for (size_t j = history.size(); j-- > 0;) {
+        if (weights[j].empty()) continue;
+        for (const auto& use : history[j]) {
+            auto& target = use.index == size_t(-1) ? result : weights.at(use.index);
+            const auto term = ring.monomial(use.multiplier);
+            for (const auto& [m, c] : weights[j]) ring.multiply(target, m.e, term, c * use.scale);
+        }
+        weights[j].clear();
+    }
+    return result;
+}
+
+Poly times_function(const Ring& ring, const Terms& h, const Poly& p) {
+    Poly result;
+    for (const auto& [e,c] : h) {
+        auto m = ring.one();
+        std::copy(e.begin(), e.end(), m.begin()+2);
+        ring.multiple(result, m, p, c);
+    }
+    return result;
+}
+
+// Find P with h R(s) g^s = P(s+1) g^{s+1} for a local unit h.
+// Return P, expressed in the new variable s+1.
+Poly lift_step(const Ring& ring, const std::vector<Poly>& gs, const History& history,
+               const Row& point, Poly r) {
+    Poly result;
+    for (;;) {
+        Trace trace;
+        r = ring.normal_form(std::move(r), gs, &trace);
+        for (const auto& [m,c] : lift_trace(ring, history, trace)) add(result, m, c);
+        if (r.empty()) break;
+        auto h = ring.local_multiplier(r, gs, point);
+        if (h.empty()) throw std::logic_error("A local Bernstein shift failed to lift.");
+        r = times_function(ring, h, r);
+        result = times_function(ring, h, result);
+    }
+    Poly translated;
+    for (const auto& [m,c] : result) {
+        auto e = m.e;
+        Q binomial = c;
+        for (;;) {
+            add(translated, ring.monomial(e), binomial);
+            if (!e[1]) break;
+            binomial *= -e[1];
+            --e[1];
+            binomial /= m.e[1] - e[1];
+        }
+    }
+    return translated;
+}
+} // namespace
+
+std::map<Q, Z> Annihilator::local_power_multiplicities(unsigned long power, const Row& point) const {
+    if (!power || point.size() != data->n) throw std::invalid_argument("Invalid Bernstein power input.");
+    // M_j = D[s] g^{s+j}. All M_j/M_{j+1} use one basis for
+    // Ann(g^s) + D[s]g in the variable s+j. Track the successive
+    // orders of the class of g^s along this filtration.
+    Ring ring(data->n, Ring::Mode::Central);
+    Data step(data->n);
+    std::vector<Poly> rows;
+    auto convert = [&](const Poly& g) {
+        Poly q;
+        for (const auto& [m,c] : g) add(q, ring.monomial(m.e), c);
+        rows.push_back(std::move(q));
+    };
+    convert(data->f);
+    for (const auto& g : data->operators) convert(g);
+    History history;
+    step.global_basis = ring.basis(std::move(rows), &history);
+
+    Poly p;
+    add(p, ring.monomial(ring.one()), 1);
+    using Roots = std::map<Q, Z>;
+    std::vector<Roots> increments;
+    unsigned long depth = 1;
+    for (unsigned long j = 0; j < depth; ++j) {
+        // The minimal scalar killing p in this layer is the next
+        // factor of the polynomial for the shift by j+1.
+        const auto& global = step.relation(p);
+        Roots local;
+        for (const auto& [factor, multiplicity] : primary::factors(global, 1)) {
+            if (factor.empty() || factor.rbegin()->first != Powers{1})
+                throw std::logic_error("Expected rational linear Bernstein factors.");
+            auto it = factor.find(Powers{0});
+            const Q root = it == factor.end() ? Q(0) : Q(-it->second / factor.rbegin()->second);
+            const Z order = step.order_from_global(root, point);
+            if (order) local.emplace(root, order);
+        }
+        increments.push_back(std::move(local));
+        if (!j) {
+            for (const auto& [a, order] : increments.front())
+                for (unsigned long gap = depth; gap < power && gap < data->n && a+gap < 0; ++gap)
+                    if (increments.front().count(a+gap)) depth = gap + 1;
+        }
+        if (j+1 == depth) break;
+        auto s = ring.one();
+        s[1] = 1;
+        for (const auto& [root, order] : increments.back())
+            for (Z i = 0; i < order; ++i) {
+                Poly r;
+                ring.multiple(r, s, p, 1);
+                for (const auto& [m,c] : p) add(r, m, -root*c);
+                p.swap(r);
+            }
+        p = lift_step(ring, step.global_basis, history, point, std::move(p));
+    }
+
+    // At a fixed root drop all initial and final layers where the
+    // one-step polynomial is a unit. The remaining interval fits
+    // inside the computed depth regardless of the requested power.
+    Roots result;
+    // Increasing a visits the smallest contributing i first.
+    for (const auto& [a, order] : increments.front()) {
+        for (unsigned long i = 0; i < power; ++i) {
+            const Q root = (a - i) / power;
+            if (result.count(root)) continue;
+            Z e = order;
+            for (unsigned long j = 1; j < depth && j < power-i; ++j) {
+                const auto it = increments[j].find(a+j);
+                if (it != increments[j].end()) e += it->second;
+            }
+            result.emplace(root, std::move(e));
+        }
+    }
+    return result;
+}
+
 } // namespace atlas::monodromy_weyl

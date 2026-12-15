@@ -198,10 +198,19 @@ print(Q.multiplicities["-1/3"])            # 0
 ```
 
 - `.roots` gives the distinct roots found in increasing order as rational numbers. The complete result has `.complete` equal to `True`, with `.degree` and the factored string `.expression`. A restricted query leaves both fields at `None`.
-- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point. The `.method` field reports `coordinate` for a coordinate product or smooth equation, `tensor` when removing units or separating independent variables simplifies the problem, and `weyl` for direct differential operator elimination.
+- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point. The `.method` field reports `coordinate` for a coordinate product or smooth equation, `tensor` for simplification by units or independent variables, `power` for a single block with a common power, and `weyl` for differential operator elimination.
 - For a coordinate monomial times a local unit of total monomial degree over 10000, a full result uses `.progressions`. Each entry $a$ stands for the product of $(s+j/a)$ from $j=1$ through $a$. Then `.roots` and `.multiplicities` are `None`. Query selected roots to read their orders without expanding the product.
 
 The command `./atlas algebra bernstein-sato --vars x,y --poly 'x*y*(x-y)' --roots=-1,-2/3` runs the same native calculation. With no root list the general method computes a global polynomial and then tests its roots locally. A query starts with the selected values and switches to the shared global calculation if the separate reductions grow too large. Both methods can require large Gröbner bases. [Algorithm and correctness](../../native/resolution-algorithms.md#computing-local-bernstein-sato-multiplicities)
+
+For a power $g^m$, distinct roots of $g$ can contribute to the same root of the new polynomial. When this happens Atlas follows successive shifts of $g^s$ using one differential operator basis to compute the order. The result can be smaller than the sum of the contributing orders. [Power algorithm](../../native/resolution-algorithms.md#powers-and-quadratic-coordinates)
+
+```atlas
+x,y = coordinates("x","y")
+B = bernstein_sato((x^4+y^4)^2)
+print(B.method, B.degree)                  # power 11
+print(B.multiplicities["-3/4"])            # 1
+```
 
 ## Germs made of polynomial graphs
 

@@ -135,22 +135,59 @@ struct LocalProduct {
         bernstein::Germ germ;
         std::optional<Powers> axes;
         std::unique_ptr<Annihilator> ann;
+        std::optional<Roots> cache;
 
         const Annihilator& annihilator() {
             if (!ann) ann = std::make_unique<Annihilator>(germ.f, germ.point.size());
             return *ann;
         }
+
+        const Roots& power_roots() {
+            if (!cache) cache = annihilator().local_power_multiplicities(germ.power, germ.point);
+            return *cache;
+        }
+
+        Z order(const Q& root, bool presence_only) {
+            if (axes) return monomial_multiplicity(*axes, root);
+            // The one-step orders bound the power order from below
+            // by their maximum and from above by their sum. Only an
+            // overlap needs the shift calculation.
+            if (!cache) {
+                Z hit = 0;
+                Q a = root * germ.power;
+                for (unsigned long j = 0; j < germ.power && a < 0; ++j, ++a) {
+                    if (a < -Z(germ.point.size())) continue;
+                    Z next = a == -1 ? 1 : 0;
+                    if (presence_only && next) return 1;
+                    if (hit && next) return power_roots().at(root);
+                    next += annihilator().local_reduced_multiplicity(a, germ.point, presence_only || hit != 0);
+                    if (!next) continue;
+                    if (presence_only) return 1;
+                    if (hit) return power_roots().at(root);
+                    hit = next;
+                }
+                return hit;
+            }
+            auto it = cache->find(root);
+            return it == cache->end() ? Z(0) : it->second;
+        }
     };
     std::vector<Factor> parts;
-    bool separated = false;
+    const char* method = "weyl";
 
     LocalProduct(const Terms& f, const Row& point) {
         auto groups = bernstein::independent_factors(f, point);
-        separated = !groups.empty();
+        if (!groups.empty()) method = "tensor";
+        if (groups.size() == 1 && groups.front().power > 1) method = "power";
         if (groups.empty()) groups.push_back({f, point});
         for (auto& g : groups) {
+            bernstein::pair_squares(g.f, g.point);
             auto axes = coordinate_model(g.f, g.point);
-            parts.push_back({std::move(g), std::move(axes), nullptr});
+            if (axes) {
+                if (groups.size() == 1 && g.power == 1) method = "tensor";
+                for (auto& e : *axes) e *= g.power;
+            }
+            parts.push_back({std::move(g), std::move(axes), nullptr, std::nullopt});
         }
     }
 
@@ -158,13 +195,7 @@ struct LocalProduct {
         Z power = 0;
         for (auto& part : parts) {
             if (root >= 0 || root < -Z(part.germ.point.size())) continue;
-            if (part.axes) {
-                power += monomial_multiplicity(*part.axes, root);
-            } else {
-                if (root == -1) ++power;
-                if (presence_only && power) return 1;
-                power += part.annihilator().local_reduced_multiplicity(root, part.germ.point, presence_only);
-            }
+            power += part.order(root, presence_only);
             if (presence_only && power) return 1;
         }
         return power;
@@ -177,7 +208,12 @@ struct LocalProduct {
                 add_coordinate_roots(result, *part.axes);
                 continue;
             }
-            const auto& [f, point] = part.germ;
+            if (part.germ.power > 1) {
+                for (const auto& [root, power] : part.power_roots()) result[root] += power;
+                continue;
+            }
+            const auto& f = part.germ.f;
+            const auto& point = part.germ.point;
             const auto degree0 = local::total_degree(f.begin()->first);
             const bool homogeneous = std::all_of(point.begin(), point.end(), [](const Q& q) { return !q; })
                 && std::all_of(f.begin(), f.end(), [&](const auto& term) {
@@ -228,7 +264,7 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
         }
     } else {
         LocalProduct product(f, point);
-        out["method"] = product.separated ? "tensor" : "weyl";
+        out["method"] = product.method;
         if (complete) {
             orders = product.roots();
             for (const auto& [root, power] : orders) degree += power;
