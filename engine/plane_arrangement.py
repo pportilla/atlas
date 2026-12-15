@@ -41,7 +41,7 @@ def _plane_record(proof):
             f"on its exceptional plane ({len(proof['charts'])} affine charts)."
         ),
         certificate={
-            "method": "Blowups of intersection flats of a reduced rational plane arrangement",
+            "method": "Blowups of intersection flats of the supporting rational plane arrangement",
             "description": "The projective directions of the intersection lines determine disjoint "
             "centres after blowing up the vertex. On their exceptional lines the incident planes "
             "meet at distinct tangent directions.",
@@ -63,7 +63,7 @@ def _wonderful_record(proof, mode):
             f"dimension ({len(proof['charts'])} affine charts)."
         ),
         certificate={
-            "method": "Wonderful model of a reduced essential central arrangement of rational hyperplanes",
+            "method": "Wonderful model of the supporting essential central arrangement of rational hyperplanes",
             "building_set": proof["building_set"],
             "description": "Each chart has coordinates adapted to a nested set of blown-up flats. Every "
             "hyperplane pulls back to the exceptional coordinates of the flats containing it times its "
@@ -81,17 +81,19 @@ def _smaller_fan(poly, names, proof, verified, integrals):
     """The regular fan of the Newton polyhedron when it already resolves the
     arrangement with no more charts than the wonderful model."""
     from .native_library import Unavailable
-    from .polynomial import LimitError
+    from .polynomial import LimitError, parse_expression
     from .resolution_errors import GiveUp
     try:
         from .newton_fan import build_fan
         from .newton_faces import exhaustive_faces
         from .newton_trials import hyperplane_fan
-        fan = build_fan(poly, exhaustive=exhaustive_faces(), seconds=None, chart_terms=len(poly))
+        weighted = "input_divisor" in proof
+        support = parse_expression(proof["input_divisor"]["reduced_equation"], names) if weighted else poly
+        fan = build_fan(support, exhaustive=exhaustive_faces(), seconds=None, chart_terms=len(support))
         if fan is None or len(fan["cones"]) > len(proof["charts"]):
             return None
         kept = len(verified) if verified is not None else 0
-        record = hyperplane_fan(poly, names, fan, verified, integrals)
+        record = hyperplane_fan(poly, names, fan, verified, integrals, factor_original=weighted)
         if record is None and verified is not None:
             del verified[kept:]
         return record
@@ -118,6 +120,12 @@ def resolve_arrangement(poly, names, mode, verified, integrals):
             if fan is not None:
                 return fan
         result = _wonderful_record(proof, mode)
+    if "input_divisor" in proof:
+        result.update(input_divisor=proof["input_divisor"], multiplicity=proof["multiplicity"])
+        result["certificate"]["description"] += (
+            " Each strict transform carries its original weight. The order over a flat is the sum of "
+            "the weights of the hyperplanes containing it."
+        )
     if verified is not None:
         verified.append((result, _outputs(proof, integrals)))
     return result
@@ -133,6 +141,10 @@ def arrangement_outputs(record, poly, integrals):
         raise InvalidChart(f"The arrangement construction failed its native check ({error}).") from error
     if proof is None or not (record.get("atlas") or record.get("charts")):
         raise InvalidChart("Missing arrangement or its chart cover.")
+    if "input_divisor" in record and record["input_divisor"] != proof.get("input_divisor"):
+        raise InvalidChart("The recorded arrangement weights differ from the defining equation.")
+    if "multiplicity" in proof and record.get("multiplicity", proof["multiplicity"]) != proof["multiplicity"]:
+        raise InvalidChart("The arrangement order at the origin differs from the defining equation.")
     if any(record[key] != proof[key] for key in ("steps", "atlas", "charts") if key in record):
         raise InvalidChart("The saved arrangement charts or centres differ from the defining equation.")
     return _outputs(proof, integrals)

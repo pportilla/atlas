@@ -170,6 +170,69 @@ class PlaneArrangementTests(unittest.TestCase):
                     difference = original.xreplace(projection) - factor * expression(chart["strict_transform"])
                     self.assertTrue(sp.Poly(difference, *coordinates).is_zero)
 
+    def test_weights_follow_the_initial_forms_and_incident_flats(self):
+        names = list("xyz")
+        source = f"(-{2**149+5}/13)*(2*x+y)^2*(3*x-y)^3*(x-y)^4*(x+y+z)^5"
+        request = dict(polynomial=source, variables=names, mode="embedded", compute="cpu",
+                       search="quick", zetas=["topological"])
+        record = resolve(request)
+        self.assertEqual(record["engine"], "central-plane-arrangement")
+        self.assertEqual(record["multiplicity"], 14)
+        proof = _construction(parse(source, names, bounded=False), names, "embedded")
+        self.assertEqual(record["input_divisor"], proof["input_divisor"])
+        self.assertIsNone(_construction(parse(source, names, bounded=False), names, "intrinsic"))
+        orders = {r["component"]: r["multiplicity"] for r in record["topological_zeta"]["numerical_data"]}
+        self.assertEqual((orders["E1"], orders["E2"]), (14, 9))
+        self.assertEqual(sorted(v for k, v in orders.items() if k.startswith("S")), [2, 3, 4, 5])
+        self.assertEqual(len(record["steps"]), 2)
+        for chart in record["atlas"]:
+            for c in chart["components"]:
+                self.assertEqual(c["multiplicity"], orders[c["id"]])
+        self.assertEqual(dual_complex(record), record["dual_complex"])
+        saved = {k: record[k] for k in ("status", "mode", "variables", "polynomial", "atlas")}
+        self.assertEqual(dual_complex(saved), record["dual_complex"])
+        self.assertEqual(replay_zetas(dict(record=record, zetas=["topological"]))["topological_zeta"],
+                         record["topological_zeta"])
+        for field in ("multiplicity", "input_divisor", "atlas", "charts"):
+            broken = deepcopy(record)
+            if field == "multiplicity":
+                broken[field] += 1
+            elif field == "input_divisor":
+                broken[field]["factors"][0]["multiplicity"] += 1
+            elif field == "charts":
+                broken[field][0]["strict_transform"] = "1"
+            else:
+                broken[field][0]["components"][0]["multiplicity"] += 1
+            with self.assertRaises(InvalidChart):
+                dual_complex(broken)
+
+    def test_weighted_chart_pullbacks_in_both_constructions(self):
+        from engine import native_polynomial as native
+        from engine.atlas import _read_polynomial
+
+        unit = f"(-{2**131 + 3}/17)"
+        for names, equation in ((list("xyz"), f"{unit}*(2*x+y)^2*(x-y)^3*(3*x+y)*(2*y+z)^2"),
+                                (list("xyzt"), f"{unit}*x^2*y*z^2*t*(x+y+z)^2*(y+z+t)")):
+            poly = parse(equation, names, bounded=False)
+            proof = _construction(poly, names, "embedded")
+            self.assertIsNotNone(proof)
+            source = _read_polynomial(equation, tuple(names), True)
+            orders = {r["component"]: r["multiplicity"] for r in proof["numerical_data"]}
+            self.assertEqual(orders["E1"], 8 if len(names) == 3 else 9)
+            for step in proof["steps"]:
+                if "hyperplanes" in step:
+                    self.assertEqual(orders[step["id"]], sum(orders[h] for h in step["hyperplanes"]))
+            for owned, shown in zip(proof["atlas"], proof["charts"], strict=True):
+                coords = tuple(owned["coordinates"])
+                images = {native.Symbol(v): _read_polynomial(owned["map"][v], coords, True) for v in names}
+                total = _read_polynomial(shown["strict_transform"], coords, True)
+                for component in owned["components"]:
+                    self.assertEqual(component["multiplicity"], orders[component["id"]])
+                for e in shown["exceptional"]:
+                    self.assertEqual(e["total_multiplicity"], orders[e["id"]])
+                    total *= _read_polynomial(e["equation"], coords, True) ** e["total_multiplicity"]
+                self.assertEqual(source.xreplace(images), total)
+
     def test_declines_nonarrangements_pencils_and_repetitions(self):
         names = list("xyz")
         for equation in (

@@ -1,4 +1,4 @@
-// Resolve a reduced central arrangement in A^3 by blowing up the vertex and
+// Resolve a central arrangement in A^3 by blowing up the vertex and
 // the disjoint strict transforms of its multiple intersection lines. The
 // blowup at the vertex is the line bundle O(-1) on P^2, so subsequent charts
 // are ordinary blowups of direction points, with the radial coordinate fixed.
@@ -54,9 +54,14 @@ V divisor(const std::string &name, int order, int nu) {
 struct Arrangement {
     V names;
     std::vector<Triple> planes;
+    const atlas::ArrangementInput& input;
     std::vector<Flat> flats;
     bool intrinsic;
-    Q unit;
+    int order(const Flat& flat) const {
+        int value = 0;
+        for (int i : flat.planes) value += input.weights[i];
+        return value;
+    }
     V charts = array(), atlas = array(), steps = array();
     V vertices = array(), cells = array(), data = array(), strata = array();
 
@@ -131,13 +136,13 @@ struct Arrangement {
         origin["center"] = "origin";
         origin["ideal"] = names;
         steps.append(origin);
-        data.append(divisor("E1", count, 3));
+        data.append(divisor("E1", input.degree, 3));
         if (!intrinsic)
             vertex("E1", "");
         for (int i = 0; i < count; ++i) {
             if (intrinsic)
                 vertex("E1." + sheet(i), "E1");
-            V row = divisor(sheet(i), 1, 1);
+            V row = divisor(sheet(i), input.weights[i], 1);
             atlas::local::Polynomial f;
             for (int j = 0; j < 3; ++j) {
                 Powers e(3);
@@ -170,7 +175,7 @@ struct Arrangement {
             step["center"] = "strict transform of the line in the indicated projective direction";
             step["direction"] = atlas::sparse_json::strings(flat.direction);
             steps.append(step);
-            data.append(divisor(flat.divisor, k, 2));
+            data.append(divisor(flat.divisor, order(flat), 2));
             // Blowing up this point of P^2 inserts a P^1 with k distinct
             // marked tangent directions. The entire origin fibre lies on E1.
             stratum(list({"E1", flat.divisor}), 2 - k);
@@ -265,14 +270,15 @@ struct Arrangement {
                 raw["exceptional"].append(e);
             }
         };
-        component("E1", planes.size(), 3, r, true);
+        component("E1", input.degree, 3, r, true);
         if (centre)
-            component(centre->divisor, centre->planes.size(), 2, u, true);
+            component(centre->divisor, order(*centre), 2, u, true);
         if (intrinsic) {
             raw["ambient_components"] = raw["exceptional"];
             raw["exceptional"] = array();
         }
-        Expr strict = constant(unit);
+        Expr strict = constant(input.unit);
+        std::string product = input.unit.get_str();
         for (int i = 0; i < int(planes.size()); ++i) {
             // At a centre on this plane the linear equation pulls back to u
             // times its tangent direction. Every other equation stays a unit
@@ -281,9 +287,10 @@ struct Arrangement {
             Expr f;
             for (int j = 0; j < 3; ++j)
                 f = f + scaled(values[j], planes[i][j]);
-            strict = strict * f;
+            if (input.divisor.isNull()) strict = strict * f;
+            else product += "*(" + show(f) + ")^" + std::to_string(input.weights[i]);
             if (!f.number()) {
-                component(sheet(i), 1, 1, f, false);
+                component(sheet(i), input.weights[i], 1, f, false);
                 if (intrinsic) {
                     for (const auto &ambient : raw["ambient_components"]) {
                         const auto parent = ambient["id"].asString();
@@ -299,7 +306,7 @@ struct Arrangement {
                 }
             }
         }
-        raw["strict_transform"] = show(strict);
+        raw["strict_transform"] = input.divisor.isNull() ? show(strict) : product;
         charts.append(raw);
         atlas.append(owned);
     }
@@ -333,29 +340,21 @@ struct Arrangement {
         complex["cells"] = cells;
         result["numerical_data"] = data;
         result["strata"] = strata;
+        input.describe(result);
         return result;
     }
 };
 
-using Factors = atlas::ArrangementFactors;
-
-Factors rational_hyperplanes(const atlas::local::Polynomial& f, size_t width, int minimum,
-                            Q* primitive_unit = nullptr) {
-    return atlas::arrangement_hyperplanes(f, width, minimum, primitive_unit);
-}
-
 V analyze_arrangement(const atlas::local::Polynomial& f, const V& names, bool intrinsic, bool nearby) {
-    const auto factors = rational_hyperplanes(f, 3, 4);
-    if (factors.empty()) return {};
-    Arrangement a{names, {}, {}, intrinsic, f.rbegin()->second};
-    for (const auto &[factor, multiplicity] : factors) {
-        Triple coefficients{};
-        for (const auto &[e, c] : factor) {
-            coefficients[std::find(e.begin(), e.end(), 1) - e.begin()] = c;
-        }
-        a.planes.push_back(coefficients);
-    }
-    std::sort(a.planes.begin(), a.planes.end());
+    std::vector<std::string> coordinates;
+    for (const auto& name : names) coordinates.push_back(name.asString());
+    // Nearby ordinary multiple point certificates require reduced sheets.
+    if (nearby) coordinates = {"x", "y", "z"};
+    const auto input = atlas::arrangement_input(f, coordinates, !intrinsic && !nearby);
+    if (input.normals.empty()) return {};
+    Arrangement a{names, {}, input, {}, intrinsic};
+    for (const auto& normal : input.normals)
+        a.planes.push_back({normal[0], normal[1], normal[2]});
     std::map<Triple, std::set<int>> incidence;
     for (int i = 0; i < int(a.planes.size()); ++i)
         for (int j = 0; j < i; ++j) {
@@ -379,7 +378,7 @@ V resolve_arrangement(const V &request) {
         if (names.size() < 4 || names.size() > 8) return {};
         auto f = atlas::sparse_json::read_terms(request["terms"], names.size());
         Q unit;
-        const auto factors = rational_hyperplanes(f, names.size(), 3, &unit);
+        const auto factors = atlas::arrangement_hyperplanes(f, names.size(), 3, &unit);
         if (factors.empty()) return {};
         V result;
         result["unit_at_origin"] = unit.get_str();
@@ -401,27 +400,76 @@ V resolve_arrangement(const V &request) {
 
 namespace atlas {
 ArrangementFactors arrangement_hyperplanes(const local::Polynomial& f, size_t width, int minimum,
-                                           mpq_class* primitive_unit) {
-    if (f.empty())
-        return {};
+                                           mpq_class* primitive_unit, bool weighted) {
+    if (f.empty()) return {};
     const mpz_class d = local::total_degree(f.begin()->first);
-    // Bound the number of charts and the size of the expanded chart equations.
-    if (d < minimum || d > 12)
-        return {};
-    for (const auto &term : f)
-        if (local::total_degree(term.first) != d)
-            return {};
+    // Geometry is exponential in the number of distinct sheets. The
+    // weighted input still has to fit the ordinary solver's degree bound.
+    if (d < minimum || d > (weighted ? 128 : 12)) return {};
+    for (const auto& term : f)
+        if (local::total_degree(term.first) != d) return {};
     auto factors = primary::factors(f, width, primitive_unit);
-    if (mpz_class(factors.size()) != d)
-        return {};
-    for (const auto &[factor, multiplicity] : factors) {
-        if (multiplicity != 1)
-            return {};
-        for (const auto &[e, c] : factor)
-            if (local::total_degree(e) != 1)
-                return {};
+    if (factors.size() < static_cast<size_t>(minimum) || factors.size() > 12) return {};
+    for (const auto& [factor, multiplicity] : factors) {
+        if (multiplicity <= 0 || multiplicity > d || (!weighted && multiplicity != 1)) return {};
+        for (const auto& [e, c] : factor)
+            if (local::total_degree(e) != 1) return {};
     }
     return factors;
+}
+
+ArrangementInput arrangement_input(const local::Polynomial& f, const std::vector<std::string>& names,
+                                   bool weighted) {
+    const auto n = names.size();
+    mpq_class unit;
+    auto factors = arrangement_hyperplanes(f, n, static_cast<int>(n) + 1, &unit, weighted);
+    if (factors.empty()) return {};
+    // Plane charts historically use monic normals. Higher-dimensional
+    // charts use primitive integral normals. Preserve both label orders.
+    const auto normal = [&](const local::Polynomial& plane) {
+        std::vector<mpq_class> v(n);
+        for (const auto& [e, c] : plane)
+            v[std::find(e.begin(), e.end(), 1) - e.begin()] = c;
+        if (n == 3)
+            for (auto& c : v) c /= plane.rbegin()->second;
+        return v;
+    };
+    std::sort(factors.begin(), factors.end(), [&](const auto& a, const auto& b) {
+        return normal(a.first) < normal(b.first);
+    });
+
+    ArrangementInput input;
+    input.unit = unit;
+    local::Polynomial support{{local::Powers(n), 1}}, product{{local::Powers(n), unit}};
+    for (const auto& [plane, m] : factors) {
+        input.normals.push_back(normal(plane));
+        input.weights.push_back(static_cast<int>(m.get_si()));
+        input.degree += input.weights.back();
+        support = primary::multiply(support, plane);
+        for (int i = 0; i < input.weights.back(); ++i) {
+            product = primary::multiply(product, plane);
+            if (n == 3) input.unit *= plane.rbegin()->second;
+        }
+    }
+    if (product != f) throw std::logic_error("The weighted hyperplanes do not recover the input.");
+    if (input.degree != static_cast<int>(factors.size())) {
+        input.divisor["unit_at_origin"] = unit.get_str();
+        input.divisor["reduced_equation"] = local::format_polynomial(support, names);
+        for (size_t j = 0; j < factors.size(); ++j) {
+            Json::Value sheet;
+            sheet["equation"] = local::format_polynomial(factors[j].first, names);
+            sheet["multiplicity"] = input.weights[j];
+            input.divisor["factors"].append(sheet);
+        }
+    }
+    return input;
+}
+
+void ArrangementInput::describe(Json::Value& proof) const {
+    if (!divisor.isNull() && !proof.isNull()) {
+        proof["input_divisor"] = divisor;
+        proof["multiplicity"] = degree;
+    }
 }
 
 Json::Value arrangement_nearby_strata(const local::Polynomial& f) {

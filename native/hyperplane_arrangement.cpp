@@ -1,4 +1,4 @@
-// The wonderful model of De Concini and Procesi for a reduced essential
+// The wonderful model of De Concini and Procesi for an essential
 // central arrangement of rational hyperplanes in four to eight variables
 // (operation "wonderful" of atlas_plane_arrangement).
 //
@@ -50,7 +50,6 @@ constexpr size_t MAX_NESTED = 200000;
 struct Capped {};
 
 V array() { return V(Json::arrayValue); }
-int bits(Mask m) { return __builtin_popcount(m); }
 bool inside(Mask a, Mask b) { return (a & b) == a; }
 
 bool zero(const Vec& v) {
@@ -170,7 +169,14 @@ struct Arrangement {
     size_t n = 0;
     std::vector<std::string> names;
     std::vector<Vec> normals;
+    std::vector<int> weights;
     Q unit;
+    int multiplicity(Mask flat) const {
+        int value = 0;
+        for (size_t j = 0; j < weights.size(); ++j)
+            if (flat >> j & 1) value += weights[j];
+        return value;
+    }
     bool intrinsic = false;
     size_t chart_limit = MAX_CHARTS;
     std::vector<Flat> flats;  // flats[0] is the empty flat
@@ -594,10 +600,10 @@ struct Arrangement {
         for (size_t b = 0; b < B; ++b) {
             const int f = node.blocks[b].flat;
             const auto equation = show(sym[u_index[b]]);
-            component(label(f), bits(flats[f].mask), flats[f].rank, equation);
+            component(label(f), multiplicity(flats[f].mask), flats[f].rank, equation);
             V e;
             e["id"] = label(f);
-            e["total_multiplicity"] = bits(flats[f].mask);
+            e["total_multiplicity"] = multiplicity(flats[f].mask);
             e["equation"] = equation;
             raw["exceptional"].append(e);
         }
@@ -621,12 +627,13 @@ struct Arrangement {
             const Form f = form(pi, a);
             if (zero(f)) throw std::logic_error("A strict transform contains an exceptional stratum.");
             if (pi.number()) {
-                scalar *= pi.scalar();
+                for (int k = 0; k < weights[j]; ++k) scalar *= pi.scalar();
                 continue;
             }
             const auto equation = show(pi);
-            component(sheet(j), 1, 1, equation);
+            component(sheet(j), weights[j], 1, equation);
             strict += "*(" + equation + ")";
+            if (weights[j] > 1) strict += "^" + std::to_string(weights[j]);
             if (!zero(Form(f.begin(), f.end() - 1))) strict_forms[a].push_back(f);
             if (intrinsic) {
                 // Does this sheet meet the owned part of its block? Only
@@ -948,14 +955,14 @@ struct Arrangement {
             steps.append(step);
             V row;
             row["component"] = label(f);
-            row["multiplicity"] = bits(flats[f].mask);
+            row["multiplicity"] = multiplicity(flats[f].mask);
             row["nu"] = flats[f].rank;
             data.append(row);
         }
         for (size_t j = 0; j < normals.size(); ++j) {
             V row;
             row["component"] = sheet(j);
-            row["multiplicity"] = 1;
+            row["multiplicity"] = weights[j];
             row["nu"] = 1;
             row["equation"] = equation(normals[j]);
             data.append(row);
@@ -980,37 +987,22 @@ Json::Value wonderful_arrangement(const Json::Value& request) {
     for (const auto& name : request["variables"]) names.push_back(name.asString());
     if (names.size() < 4 || names.size() > 8) return {};
     const local::Polynomial f = sparse_json::read_terms(request["terms"], names.size());
-    mpq_class unit;
-    const auto factors = arrangement_hyperplanes(f, names.size(), static_cast<int>(names.size()) + 1, &unit);
-    if (factors.empty()) return {};
+    const bool intrinsic = request["intrinsic"].asBool();
+    auto input = arrangement_input(f, names, !intrinsic);
+    if (input.normals.empty()) return {};
     Arrangement a;
     a.n = names.size();
     a.names = names;
-    a.unit = unit;
-    a.intrinsic = request["intrinsic"].asBool();
+    a.unit = input.unit;
+    a.normals = std::move(input.normals);
+    a.weights = std::move(input.weights);
+    a.intrinsic = intrinsic;
     if (request.isMember("chart_limit"))
         a.chart_limit = std::min<size_t>(request["chart_limit"].asUInt64(), HARD_CHARTS);
-    // The product of the unit and the hyperplanes is the input polynomial.
-    local::Polynomial product{{local::Powers(names.size()), unit}};
-    for (const auto& [factor, multiplicity] : factors) {
-        std::vector<mpq_class> normal(names.size());
-        for (const auto& [e, c] : factor)
-            normal[static_cast<size_t>(std::find(e.begin(), e.end(), 1) - e.begin())] = c;
-        a.normals.push_back(normal);
-        local::Polynomial next;
-        for (const auto& [e1, c1] : product)
-            for (const auto& [e2, c2] : factor) {
-                local::Powers e(e1.size());
-                for (size_t i = 0; i < e.size(); ++i) e[i] = e1[i] + e2[i];
-                next[e] += c1 * c2;
-            }
-        for (auto it = next.begin(); it != next.end();) it = it->second == 0 ? next.erase(it) : std::next(it);
-        product = std::move(next);
-    }
-    if (product != f) throw std::logic_error("The hyperplane factors do not recover the arrangement.");
-    std::sort(a.normals.begin(), a.normals.end());
     try {
-        return a.build();
+        auto proof = a.build();
+        input.describe(proof);
+        return proof;
     } catch (const Capped&) {
         return {};
     }
