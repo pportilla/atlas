@@ -13,6 +13,7 @@ from .topological import reduce_terms
 
 ENGINE = "binomial-fibre"
 METHOD = "Integration in a binomial coordinate over the resolved coefficient divisor"
+SPLIT_METHOD = "Integration of the two order functions on a simultaneous resolution of the summands"
 
 
 def _chart(chart, variables):
@@ -53,12 +54,20 @@ def _base(part, names):
 
 
 def _integrate(poly, names, proof, twist, *, nearby=False):
-    if not isinstance(proof, dict) or proof.get("variable") not in names:
-        raise InvalidZetaCertificate("The binomial certificate needs a fibre coordinate.")
-    i = names.index(proof["variable"])
+    if not isinstance(proof, dict):
+        raise InvalidZetaCertificate("The binomial certificate is missing.")
+    if "split" in proof:
+        if proof["split"] != "degree" or "variable" in proof:
+            raise InvalidZetaCertificate("Unknown or ambiguous summand certificate.")
+        coordinates, params = names, dict(split=proof["split"])
+    else:
+        if proof.get("variable") not in names:
+            raise InvalidZetaCertificate("The binomial certificate needs a fibre coordinate.")
+        i = names.index(proof["variable"])
+        coordinates, params = names[:i] + names[i+1:], dict(axis=i)
     try:
-        base = _base(proof.get("base"), names[:i] + names[i+1:])
-        return _request("zeta_fibre", width=len(names), terms=encode_terms(poly), axis=i,
+        base = _base(proof.get("base"), coordinates)
+        return _request("zeta_fibre", width=len(names), terms=encode_terms(poly), **params,
                         base=base, twist=integer_text(twist), nearby=nearby)
     except InvalidZetaCertificate:
         raise
@@ -68,13 +77,14 @@ def _integrate(poly, names, proof, twist, *, nearby=False):
 
 def _outputs(poly, names, proof, kinds):
     combined = _integrate(poly, names, proof, 1, nearby="monodromy" in kinds)
+    method = SPLIT_METHOD if "split" in proof else METHOD
     results = {}
     if "monodromy" in kinds:
         rows = combined["monodromy"]
         product = _request("acampo", rows=rows)
         factors = _decode_factors(product["factors"])
         nearby, _ = _nearby_strata(poly, names, [], [], factors, compositions=False)
-        variable = proof["variable"]
+        variable = proof.get("variable")
         if "transverse" in combined:
             local = _decode_factors(_request("acampo", rows=combined["transverse"])["factors"])
             nearby.append(dict(model="constant transverse type", coordinates=[v for v in names if v != variable],
@@ -88,7 +98,7 @@ def _outputs(poly, names, proof, kinds):
                                multiplicity=integer_from_decimal(branch["n"]), factors=local,
                                expression=_quotient(local)))
         results["monodromy_zeta"] = {
-            "status": "computed", "variable": "T", "method": METHOD, "resolution_engine": ENGINE,
+            "status": "computed", "variable": "T", "method": method, "resolution_engine": ENGINE,
             "convention": "prod_q det(I - T*h^* | H^q(F_0; Q))^((-1)^(q+1))",
             "formula": "A'Campo coefficients from the exact order lattices of the binomial integral",
             "expression": _quotient(factors), "factors": factors, "nearby_strata": nearby,
@@ -97,7 +107,7 @@ def _outputs(poly, names, proof, kinds):
             "milnor_fiber_euler_characteristic": integer_from_decimal(product["chi"])}
     if "topological" in kinds:
         results["topological_zeta"] = reduce_terms(
-            *_table(combined), METHOD, results.get("monodromy_zeta", {}),
+            *_table(combined), method, results.get("monodromy_zeta", {}),
             "Signed binomial integration terms with auxiliary denominator labels")
     return with_pole_check(results)
 
@@ -116,19 +126,29 @@ def fibre_record(poly, names, kinds, request):
     # when its coefficient divisor is harder than the original germ.
     deadline = monotonic() + (5.0 if budget is None else 0.6 * max(0.0, budget - _elapsed()))
     for choice in choices:
-        axis = choice["axis"]
-        report(f"Resolving the coefficient divisor for {names[axis]}")
+        axis = choice.get("axis")
+        if "split" in choice:
+            report("Resolving the product of the summands")
+            proof = dict(split=choice["split"])
+            summary = "Computed local zeta functions on a simultaneous resolution of two summands."
+        else:
+            report(f"Resolving the coefficient divisor for {names[axis]}")
+            proof = dict(variable=names[axis])
+            summary = f"Computed local zeta functions by integrating in {names[axis]}."
         block = dict(terms=choice["terms"], axes=[i for i in range(len(names)) if i != axis], monomial=False)
-        part = _resolve_block(block, names, request, deadline)
+        # A simultaneous resolution can still have the original dimension.
+        # Limit the speculative search when a direct fan might be faster.
+        attempt = deadline if axis is not None else min(deadline, monotonic() + 1.5)
+        part = _resolve_block(block, names, request, attempt)
         if part is None:
             continue
-        proof = dict(variable=names[axis], base=part)
+        proof["base"] = part
         try:
             outputs = _outputs(poly, names, proof, kinds)
         except (InvalidZetaCertificate, LimitError):
             continue
         return {"schema_version": 1, "engine": ENGINE, "status": "zetas_computed",
-                "summary": f"Computed local zeta functions by integrating in {names[axis]}.",
+                "summary": summary,
                 "polynomial": format_poly(poly, names), "variables": names, "origin": [0] * len(names),
                 "mode": "embedded", "base_field": "Q", "geometric_field": "algebraic closure of Q",
                 "charts": [], "steps": [], "fibre_certificate": proof,

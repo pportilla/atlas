@@ -16,6 +16,48 @@ from tests.test_separated_zetas import calculate, coefficients
 
 
 class BinomialFibre(unittest.TestCase):
+    def test_degree_split_matches_embedded_chart_outputs(self):
+        for f in ("x*y^2*z^2+y^5+z^5+x^18", "x^2*y^2*z^2+y^5+z^5+x^10*y^11",
+                  "x^3*y+x^2*z^2+z^5+y^21*(1+x)"):
+            with self.subTest(f=f):
+                charts = calculate(f, separate=False)
+                self.assertEqual(charts["status"], "resolved")
+                saved = calculate(f)
+                proof = saved["fibre_certificate"]
+                self.assertEqual(proof["split"], "degree")
+                self.assertEqual(proof["base"]["variables"], list("xyz"))
+                self.assertEqual(saved["monodromy_zeta"]["factors"], charts["monodromy_zeta"]["factors"])
+                table = charts["topological_zeta"]
+                self.assertEqual(saved["topological_zeta"]["expression"], table["expression"])
+                for twist in (1, 2, 3, 5, 6, 9, 12, 18):
+                    direct = coefficients((table["numerical_data"], table["strata"]), twist)
+                    replayed = coefficients(twisted_terms(saved, parse(f, list("xyz")), twist), 1)
+                    self.assertEqual(replayed, direct, twist)
+
+    def test_split_replay_and_wide_degree(self):
+        n = 2**64+15
+        f = f"x^3*y+x^2*z^2+z^5+({2**100+27}/19)*y^{n}"
+        record = calculate(f, search="exhaustive", kinds=["topological"])
+        self.assertEqual(record["fibre_certificate"]["split"], "degree")
+        at = f"-{8*n+10}/{15*n}"
+        self.assertEqual(principal_part_record(dict(record=record, at=at))["order"], 1)
+        replayed = replay_zetas(dict(record=record, zetas=["topological"]))
+        self.assertEqual(record["topological_zeta"]["expression"], replayed["topological_zeta"]["expression"])
+        for change in ("split", "variable", "source", "chart"):
+            with self.subTest(change=change):
+                bad = deepcopy(record)
+                proof = bad["fibre_certificate"]
+                if change == "split":
+                    proof["split"] = "unknown"
+                elif change == "variable":
+                    proof["variable"] = "x"
+                elif change == "source":
+                    bad["polynomial"] = f"x^3*y+x^2*z^2+z^7+y^{n}"
+                else:
+                    proof["base"]["resolution"]["atlas"][0]["map"]["x"] = "0"
+                with self.assertRaises(InvalidZetaCertificate):
+                    replay_zetas(dict(record=bad, zetas=["topological"]))
+
     def test_compare_full_resolutions_and_divisibility_twists(self):
         for f, axes in (("x^2+y^3+z^2*(x+y)", "xyz"),
                         ("(x^2+y^3+z^2*(x+y))^2", "xyz"),

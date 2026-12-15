@@ -612,6 +612,22 @@ equations. Check that the weighted orders add up to the certified base
 multiplicity. Check the two endpoint orders for consistency on every
 chart. In particular a grouped component cannot mix different factor orders.
 
+The same kernel can split $f=A+B$ at a gap between consecutive
+total degrees and try a simultaneous resolution of the reduced support
+of $AB$. Here the base uses all the coordinates. No additional variable
+or marked factor is needed. The gap and the degree saving select a
+candidate only. Recompute $A$ and $B$ on replay, check the two orders on
+every chart as above and decline this route if any component has equal
+orders. This last condition ensures that the difference of the order
+forms is nonzero on each stratum's lattice, including over points on
+strata of Euler characteristic zero. In the integration below take
+$m=1$, omit the additional coordinate and use the two order forms
+of $A,B$ on the base itself. The leading units translate the equation
+on the comparison torus and do not change the degree of its zero set.
+After a regular subdivision the nonconstant character makes that zero
+set smooth and transverse to the boundary. Since both summands vanish
+at the origin, the winning order on each full cone is nonzero.
+
 Over an open stratum of this base resolution use the positive valuation
 orthant with an extra coordinate for $z$. The endpoint orders are linear
 forms $a,b$ with last entries $u,u+md$. The log Jacobian vector $\nu$

@@ -127,7 +127,15 @@ print(C.resolution.engine, P.order, P.leading_coefficient, P.auxiliary)  # binom
 The `binomial-fibre` record has status `zetas_computed`.
 Its `fibre_certificate` gives the chosen coordinate and the base
 resolution. Replay checks the equations and recomputes both coefficient
-orders on the charts. Signed integration terms carry auxiliary labels.
+orders on the charts.
+
+For an input with a large gap in total degrees, Atlas can also resolve
+the product of the low and high degree parts. For example, the product
+for $x^3 y+x^2 z^2+z^5+y^{21}$ needs only one copy of the factor $y$.
+Atlas uses this route only when it can verify distinct orders of the
+two parts on each component of the resolution. In this variant
+`fibre_certificate` records a `degree` split and a resolution in all
+the original coordinates. Signed integration terms carry auxiliary labels.
 Use `resolve(f)` for charts of the full equation.
 [Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-in-a-binomial-coordinate)
 

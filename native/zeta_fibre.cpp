@@ -6,7 +6,9 @@
 #include "polynomial_pullback.hpp"
 #include "rational_sparse_json.hpp"
 #include <algorithm>
+#include <iterator>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -76,6 +78,29 @@ bool collect(Terms f, size_t width, bool high, Weights& weights) {
     return true;
 }
 
+std::optional<Fibre> coefficient_divisor(const Terms& a, const Terms& b, size_t n,
+                                         size_t axis, const Z& u, const Z& v, const Z& m) {
+    Fibre fibre{axis,u,v,m,{{Powers(n),1}},{},{}};
+    if (!collect(a,n,false,fibre.weights) || !collect(b,n,true,fibre.weights)) return {};
+    for (const auto& [factor, pair] : fibre.weights) {
+        fibre.base = primary::multiply(fibre.base, factor);
+        if (fibre.base.size() > 4096) return {};
+    }
+    // A reduced resolution may collect disjoint strict transforms
+    // under one label. When the two orders distinguish the primes,
+    // a single repeated factor asks for a labelled divisor instead.
+    if (v != u && !fibre.weights.empty() && std::any_of(fibre.weights.begin(),fibre.weights.end(),
+            [&](const auto& pair) { return pair.second != fibre.weights.begin()->second; })) {
+        auto least = std::min_element(fibre.weights.begin(),fibre.weights.end(),[](auto& a,auto& b) {
+            return a.first.size() < b.first.size();
+        });
+        fibre.marked = least->first;
+        fibre.base = primary::multiply(fibre.base, fibre.marked);
+        if (fibre.base.size() > 4096) return {};
+    }
+    return fibre;
+}
+
 // The coefficients c_j of z^(u+jd) come from a binomial to the m-th
 // power precisely when c_(j+1)/c_j = (m-j)/(j+1) * c_1/(m c_0).
 // Check this in the function field by clearing denominators.
@@ -105,33 +130,39 @@ std::optional<Fibre> candidate(const Terms& f, size_t axis, size_t width) {
         for (auto& [e,c] : right) c *= m-j;
         if (left != right) return {};
     }
-    Fibre fibre{axis,u,v,m,{{Powers(n),1}},{},{}};
-    if (!collect(a,n,false,fibre.weights) || !collect(b,n,true,fibre.weights)) return {};
-    for (const auto& [factor, pair] : fibre.weights) {
-        fibre.base = primary::multiply(fibre.base, factor);
-        if (fibre.base.size() > 4096) return {};
+    return coefficient_divisor(a,b,n,axis,u,v,m);
+}
+
+// Try the product of two summands in the original coordinates if
+// separating a high-degree tail substantially reduces the degree
+// of the divisor to resolve. No coprimality is assumed. The chart
+// verifier must still separate the two orders on the origin fibre.
+std::optional<Fibre> degree_split(const Terms& f, size_t width) {
+    if (width < 2 || width > 64 || f.size() < 3 || f.size() > 2048) return {};
+    std::set<Z> degrees;
+    for (const auto& [e,c] : f) degrees.insert(local::total_degree(e));
+    if (*degrees.begin() == 0 || degrees.size() < 2) return {};
+    Z gap = 0, cut = 0;
+    for (auto i = std::next(degrees.begin()); i != degrees.end(); ++i) {
+        Z step = *i - *std::prev(i);
+        if (step >= gap) { gap = std::move(step); cut = *i; }
     }
-    // A reduced resolution may collect disjoint strict transforms
-    // under one label. When the two orders distinguish the primes,
-    // a single repeated factor asks for a labelled divisor instead.
-    if (!fibre.weights.empty() && std::any_of(fibre.weights.begin(),fibre.weights.end(),
-            [&](const auto& pair) { return pair.second != fibre.weights.begin()->second; })) {
-        auto least = std::min_element(fibre.weights.begin(),fibre.weights.end(),[](auto& a,auto& b) {
-            return a.first.size() < b.first.size();
-        });
-        fibre.marked = least->first;
-        fibre.base = primary::multiply(fibre.base, fibre.marked);
-        if (fibre.base.size() > 4096) return {};
-    }
-    return fibre;
+    if (gap < cut-gap) return {};
+    Terms a, b;
+    for (const auto& [e,c] : f) (local::total_degree(e) < cut ? a : b).emplace(e,c);
+    auto t = coefficient_divisor(a,b,width,width,0,0,1);
+    if (!t || 2*local::max_total_degree(t->base) > *degrees.rbegin()) return {};
+    return t;
 }
 
 Json::Value candidates(const Terms& f, size_t width) {
     Json::Value result(Json::arrayValue);
-    if (width < 3 || width > 64 || f.size() < 3 || f.size() > 2048) return result;
+    if (width < 2 || width > 64 || f.size() < 3 || f.size() > 2048) return result;
     std::vector<Fibre> fibres;
-    for (size_t i = 0; i < width; ++i)
-        if (auto t = candidate(f,i,width)) fibres.push_back(std::move(*t));
+    if (width >= 3) {
+        for (size_t i = 0; i < width; ++i)
+            if (auto t = candidate(f,i,width)) fibres.push_back(std::move(*t));
+    }
     std::stable_sort(fibres.begin(), fibres.end(), [](const Fibre& a, const Fibre& b) {
         return std::make_tuple(a.base.size(),a.weights.size()) < std::make_tuple(b.base.size(),b.weights.size());
     });
@@ -139,6 +170,12 @@ Json::Value candidates(const Terms& f, size_t width) {
         Json::Value item;
         item["axis"] = Json::UInt64(t.axis);
         item["terms"] = term_list(t.base);
+        result.append(std::move(item));
+    }
+    if (auto t = degree_split(f,width)) {
+        Json::Value item;
+        item["split"] = "degree";
+        item["terms"] = term_list(t->base);
         result.append(std::move(item));
     }
     return result;
@@ -363,8 +400,16 @@ struct Slice {
 };
 
 Json::Value integrate(const Fibre& f, const Json::Value& request, size_t width) {
-    bool transverse = request["nearby"].asBool();
-    auto data = orders(f, request, width-1, transverse);
+    const bool split = f.axis == width;
+    bool transverse = !split && request["nearby"].asBool();
+    auto data = orders(f, request, split ? width : width-1, transverse);
+    // With no independent fibre coordinate the order difference
+    // must define a nonconstant character on every comparison wall.
+    // Check every component, including strata of Euler number zero.
+    if (split) {
+        for (const auto& [name,r] : data)
+            if (!r.diff) throw std::invalid_argument("Equal summand orders on the comparison divisor.");
+    }
     Integrals result, nearby;
     nearby.twist = 1;
     result.twist = integer(request["twist"]);
@@ -377,7 +422,7 @@ Json::Value integrate(const Fibre& f, const Json::Value& request, size_t width) 
             axes.push_back(it->second);
         }
         if (transverse) Slice{nearby,f.m}.run(axes,integer(entry[1]));
-        axes.push_back(direction(1,f.low,f.high,f.m));
+        if (!split) axes.push_back(direction(1,f.low,f.high,f.m));
         Slice{result,f.m}.run(axes,integer(entry[1]));
     }
     auto out = result.output();
@@ -408,6 +453,13 @@ Json::Value fibre_operation(const Json::Value& request) {
     size_t width = request["width"].asUInt64();
     const Terms f = read_terms(request["terms"],width);
     if (request["operation"] == "zeta_fibres") return candidates(f,width);
+    if (request.isMember("split")) {
+        if (request["split"] != "degree" || request.isMember("axis"))
+            throw std::invalid_argument("Invalid summand split.");
+        auto t = degree_split(f,width);
+        if (!t) throw std::invalid_argument("The source has no such summand split.");
+        return integrate(*t,request,width);
+    }
     if (!request["axis"].isUInt64() || request["axis"].asUInt64() >= width)
         throw std::invalid_argument("Invalid binomial fibre coordinate.");
     const auto t = candidate(f,request["axis"].asUInt64(),width);
