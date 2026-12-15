@@ -734,6 +734,24 @@ rows, processed pairs and pending queue. Only a completed basis can
 supply an exact positive reduced order. The full polynomial and shift
 calculations always finish the graph basis.
 
+In the central computation the pair queue uses total order in the
+parameter and the derivatives before ordinary degree. This scheduling
+produces polynomial relations early, so they can reduce coefficients
+of higher operator terms. Among legal divisors prefer the shortest
+row, breaking ties in favour of newer relations. Pair order and the
+choice of reducer leave the leading ideal unchanged. A completed
+untraced basis is then reduced to its minimal heads and normal tails.
+Traced calculations retain every row needed to reconstruct operators.
+
+When successive normal forms have many terms, the kernel caches
+one-step reductions of monomials for that fixed basis. Each cached
+edge is a term of a negative left multiple of a monic reducer with
+its head removed. All edges decrease the central order. A descending
+queue combines coefficients before visiting a term, so the resulting
+column is the same normal form as ordinary division. If the cache
+reaches its work limit, the input column is still available for the
+uncached algorithm.
+
 ### Isolated critical points
 
 The [Brieskorn lattice kernel](bernstein_lattice.cpp) uses the marked

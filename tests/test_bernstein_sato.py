@@ -349,6 +349,21 @@ class BernsteinSatoTests(unittest.TestCase):
             self.assertNotEqual(script.returncode, 0)
             self.assertIn(message, script.stderr)
 
+    def test_central_reductions_on_tangent_multiple_branches(self):
+        lines = self.both("""
+            x,y = coordinates("x","y")
+            f = (x*y)^2*(x+y^2)*(x^2-y)^2
+            B = bernstein_sato(f)
+            print(B.method, B.degree)
+            print_json(orders=B.multiplicities)
+        """)
+        # Compare with the previous uncached PBW calculation.
+        expected = {str(Fraction(-i, d)): 1
+                    for d in (10, 11) for i in range(3, d+3)}
+        expected["-1"] = expected["-1/2"] = 2
+        self.assertEqual(lines[0], "weyl 22")
+        self.assertEqual(json.loads(lines[1])["orders"], expected)
+
     def test_long_chain_of_brieskorn_reductions(self):
         # A dense high jet forces a long dependency chain in a single
         # homogeneous layer. Check against direct operator elimination.

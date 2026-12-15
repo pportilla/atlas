@@ -6,6 +6,7 @@
 #include "local_io.hpp"
 #include <algorithm>
 #include <set>
+#include <queue>
 
 namespace atlas::monodromy_weyl {
 namespace {
@@ -169,13 +170,22 @@ public:
     void multiple(Poly& out, const Powers& m, const Poly& p, const Q& c) const {
         for (const auto& [term, value] : p) multiply(out, m, term, c * value);
     }
+    std::vector<Poly>::const_iterator reducer_for(const Powers& term,
+                                                   const std::vector<Poly>& gs) const {
+        auto reducer = gs.end();
+        for (auto g = gs.begin(); g != gs.end(); ++g) {
+            if (reducer != gs.end() && g->size() > reducer->size()) continue;
+            if (!divides(g->rbegin()->first.e,term)) continue;
+            reducer = g;
+            if (mode != Mode::Central) break;
+        }
+        return reducer;
+    }
     Poly normal_form(Poly p, const std::vector<Poly>& gs, Trace* trace = nullptr) const {
         Poly remainder;
         while (!p.empty()) {
             auto it = std::prev(p.end());
-            const auto reducer = std::find_if(gs.begin(), gs.end(), [&](const Poly& g) {
-                return divides(g.rbegin()->first.e, it->first.e);
-            });
+            const auto reducer = reducer_for(it->first.e,gs);
             if (reducer == gs.end()) {
                 remainder.insert(p.extract(it));
             } else {
@@ -298,10 +308,11 @@ public:
                 Z deg = 0, fil = 0;
                 for (size_t k = 0; k < a.size(); ++k) {
                     deg += std::max(a[k], b[k]);
-                    // Graph generators have order one in (u,s,d).
-                    // Process their low-order syzygies before expanding
-                    // pairs that introduce higher differential orders.
-                    if (mode == Mode::Graph && (k < 2 || k >= 2+n))
+                    // Process low operator orders first, also when the
+                    // eliminated relations are combined with f and df.
+                    // This lets new sparse polynomial rows reduce the
+                    // coefficients of subsequent high-order relations.
+                    if (mode != Mode::Taylor && (k < 2 || k >= 2+n))
                         fil += std::max(a[k], b[k]);
                 }
                 queue.insert({std::move(fil), std::move(deg), i, j});
@@ -350,9 +361,111 @@ public:
     std::vector<Poly> basis(std::vector<Poly> input, History* history = nullptr) const {
         BasisState state;
         extend(state, std::move(input), history, false);
-        return std::move(state.rows);
+        if (mode != Mode::Central || history) return std::move(state.rows);
+        // After completion retain only minimal leading terms and
+        // normalize their tails for the successive powers of s.
+        // A traced basis keeps its original indices for back substitution.
+        std::sort(state.rows.begin(),state.rows.end(),[](const Poly& g, const Poly& h) {
+            return Order{}(g.rbegin()->first,h.rbegin()->first);
+        });
+        std::vector<Poly> minimal;
+        for (auto& g : state.rows)
+            if (reducer_for(g.rbegin()->first.e,minimal) == minimal.end())
+                minimal.push_back(std::move(g));
+        for (auto& g : minimal) {
+            auto head = g.extract(std::prev(g.end()));
+            Poly rest;
+            rest.swap(g);
+            g.insert(std::move(head));
+            auto reduced = normal_form(std::move(rest),minimal);
+            g.merge(reduced);
+        }
+        return minimal;
     }
 };
+} // namespace
+
+namespace {
+// Applying s repeatedly encounters many of the same leading terms.
+// Store one exact PBW reduction for each term reached in this orbit.
+// Each edge goes to a smaller term, so a descending queue processes
+// each nonzero coefficient at most once per column. On cache overflow
+// the caller resumes ordinary division on the same input.
+class ScalarAction {
+    struct Node {
+        const Monomial* term;
+        std::vector<std::pair<Node*,Q>> tail;
+        Q value = 0;
+        bool queued = false;
+        bool ready = false;
+        bool standard = false;
+    };
+    struct Compare {
+        bool operator()(const Node* a, const Node* b) const {
+            return Order{}(*a->term,*b->term);
+        }
+    };
+    const Ring& ring;
+    const std::vector<Poly>& basis;
+    std::map<Monomial,Node,Order> nodes;
+    size_t links = 0;
+
+    Node& node(const Monomial& m) {
+        auto [it,fresh] = nodes.try_emplace(m);
+        if (fresh) it->second.term = &it->first;
+        return it->second;
+    }
+    void prepare(Node& top) {
+        const auto& powers = top.term->e;
+        top.ready = true;
+        auto reducer = ring.reducer_for(powers,basis);
+        if (reducer == basis.end()) {
+            top.standard = true;
+            return;
+        }
+        auto multiplier = quotient(powers,reducer->rbegin()->first.e);
+        Poly p;
+        ring.multiple(p,multiplier,*reducer,-1);
+        if (p.empty() || p.rbegin()->first.e != powers || p.rbegin()->second != -1)
+            throw std::logic_error("A central PBW multiple lost its leading term.");
+        p.erase(std::prev(p.end()));
+        top.tail.reserve(p.size());
+        for (auto& [m,c] : p) top.tail.emplace_back(&node(m),std::move(c));
+        links += p.size();
+    }
+public:
+    ScalarAction(const Ring& ring, const std::vector<Poly>& basis) : ring(ring), basis(basis) {}
+    std::optional<Poly> reduce(const Poly& input) {
+        std::priority_queue<Node*,std::vector<Node*>,Compare> queue;
+        auto push = [&](Node& item, const Q& c) {
+            if (!item.queued) {
+                queue.push(&item);
+                item.queued = true;
+            }
+            item.value += c;
+        };
+        for (const auto& [m,c] : input) push(node(m),c);
+        Poly result;
+        while (!queue.empty()) {
+            Node* top = queue.top();
+            queue.pop();
+            top->queued = false;
+            if (!top->value) continue;
+            if (!top->ready) {
+                prepare(*top);
+                if (nodes.size() > 60000 || links > 350000) return std::nullopt;
+            }
+            if (top->standard) {
+                result.emplace_hint(result.begin(),*top->term,top->value);
+            } else {
+                for (auto& [child,c] : top->tail) push(*child,c * top->value);
+            }
+            top->value = 0;
+        }
+        return result;
+    }
+};
+
 } // namespace
 
 struct Annihilator::Data {
@@ -589,8 +702,16 @@ const Terms& Annihilator::Data::relation(Poly p) {
     s[1] = 1;
     size_t next = 2;
     std::set<Monomial, Order> support;
+    std::unique_ptr<ScalarAction> action;
+    bool cache = true;
     for (;;) {
-        columns.push_back(ring.normal_form(std::move(p), global_basis));
+        if (cache && !action && p.size() >= 24) action = std::make_unique<ScalarAction>(ring,global_basis);
+        auto reduced = action ? action->reduce(p) : std::nullopt;
+        if (action && !reduced) {
+            cache = false;
+            action.reset();
+        }
+        columns.push_back(reduced ? std::move(*reduced) : ring.normal_form(std::move(p),global_basis));
         // A monomial which never occurred before proves independence
         // of this column. Try the first possible dependence immediately.
         const size_t previous = support.size();
