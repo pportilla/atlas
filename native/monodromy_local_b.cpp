@@ -5,6 +5,7 @@
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include <algorithm>
+#include <numeric>
 #include <optional>
 #include <set>
 
@@ -127,6 +128,40 @@ Roots reduced_roots(const Annihilator& ann, bool homogeneous, const Row& point) 
     return result;
 }
 
+// The polynomial and the marked point always travel through the
+// same coordinate permutation. In the PBW order, early coordinates
+// win reverse-lex ties. Prefer sparse partial derivatives there and
+// leave variables with a common factor across many terms until later.
+void order_coordinates(bernstein::Germ& germ) {
+    const size_t n = germ.point.size();
+    if (n < 2) return;
+    std::vector<size_t> count(n), axes(n);
+    Powers degree(n);
+    for (const auto& [e,c] : germ.f) {
+        for (size_t j = 0; j < n; ++j) if (e[j]) {
+            ++count[j];
+            degree[j] = std::max(degree[j],e[j]);
+        }
+    }
+    std::iota(axes.begin(),axes.end(),0);
+    std::stable_sort(axes.begin(),axes.end(),[&](size_t a, size_t b) {
+        if (count[a] != count[b]) return count[a] < count[b];
+        return degree[a] > degree[b];
+    });
+    if (std::is_sorted(axes.begin(),axes.end())) return;
+    Terms f;
+    for (const auto& [e,c] : germ.f) {
+        Powers reordered;
+        reordered.reserve(n);
+        for (size_t i : axes) reordered.push_back(e[i]);
+        f.emplace(std::move(reordered),c);
+    }
+    Row point;
+    for (size_t i : axes) point.push_back(germ.point[i]);
+    germ.f.swap(f);
+    germ.point.swap(point);
+}
+
 // For germs in independent coordinates the local polynomial is the
 // product of the local polynomials (Shi–Zuo). Keep each annihilator
 // alive for all requested roots, including the nearby eigenvalue test.
@@ -186,7 +221,7 @@ struct LocalProduct {
             if (axes) {
                 if (groups.size() == 1 && g.power == 1) method = "tensor";
                 for (auto& e : *axes) e *= g.power;
-            }
+            } else order_coordinates(g);
             parts.push_back({std::move(g), std::move(axes), nullptr, std::nullopt});
         }
     }

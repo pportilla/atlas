@@ -40,6 +40,38 @@ class BernsteinSatoTests(unittest.TestCase):
         self.assertEqual(json.loads(lines[3]), {"orders": {"-5/6": 1, "-1": 1, "-3/4": 0},
                                                  "roots": ["-1", "-5/6"], "point": ["1", "0"]})
 
+    def test_graph_pause_resumes_after_an_absent_root(self):
+        # The absent roots bracket positive orders in the same query.
+        # Compare with the global relation and a reverse declaration order.
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = x*(x^3*z+y^4+x*y^3)*(x-y)
+            g = z*(z^3*x+y^4+z*y^3)*(z-y)
+            B = bernstein_sato(f)
+            C = bernstein_sato(g)
+            Q = bernstein_sato(f, roots=[-2,"-25/19",-1,"-1/2","-7/19","-1/4"])
+            print(B.degree, C.expression == B.expression)
+            print_json(orders=Q.multiplicities)
+        """)
+        self.assertEqual(lines[0], "21 True")
+        self.assertEqual(json.loads(lines[1])["orders"],
+                         {"-2": 0, "-25/19": 1, "-1": 3, "-1/2": 0, "-7/19": 1, "-1/4": 0})
+
+    def test_coordinate_order_follows_the_original_marked_point(self):
+        lines = self.both("""
+            x,y = coordinates("x","y")
+            a = x^3*(x-1)^4-y^2
+            b = y^3*(y-1)^4-x^2
+            B = bernstein_sato(a, point=[1,0])
+            C = bernstein_sato(b, point=[0,1])
+            P = bernstein_sato(a^2, point=[1,0], roots=["-1/2","-3/8","-1/3"])
+            print(B.degree, B.expression == C.expression)
+            print_json(orders=P.multiplicities, point=P.point)
+        """)
+        self.assertEqual(lines[0], "4 True")
+        self.assertEqual(json.loads(lines[1]), {"orders": {"-1/2": 2, "-3/8": 1, "-1/3": 0},
+                                                "point": ["1","0"]})
+
     def test_exact_repeated_roots_require_more_than_two_layers(self):
         # The cubic norm splits into three independent linear factors
         # over the algebraic closure, but is irreducible over QQ.

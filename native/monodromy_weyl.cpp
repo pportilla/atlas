@@ -77,6 +77,12 @@ struct Use {
 using Trace = std::vector<Use>;
 using History = std::vector<Trace>;
 
+struct BasisState {
+    std::vector<Poly> rows;
+    std::vector<std::vector<bool>> done;
+    std::set<Pair> queue;
+};
+
 class Ring {
 public:
     enum class Mode { Graph, Central, Taylor };
@@ -259,11 +265,14 @@ public:
     // Completed critical pairs give the Buchberger chain criterion in these
     // PBW algebras: commutation preserves the leading product and lowers
     // every correction term. Degree ordering is only a scheduling choice.
-    std::vector<Poly> basis(std::vector<Poly> input, History* history = nullptr) const {
+    // A selected root can sometimes be excluded by relations found
+    // while the graph basis is still incomplete. Retain all unfinished
+    // pairs so a failed probe costs no repeated graph eliminations.
+    bool extend(BasisState& state, std::vector<Poly> input, History* history, bool pause) const {
         Trace trace;
-        std::vector<Poly> gs;
-        std::vector<std::vector<bool>> done;
-        std::set<Pair> queue;
+        auto& gs = state.rows;
+        auto& done = state.done;
+        auto& queue = state.queue;
         auto append = [&](Poly p) {
             p = normal_form(std::move(p), gs, history ? &trace : nullptr);
             if (p.empty()) {
@@ -303,8 +312,9 @@ public:
         // In the unreduced ideal the first input is f. Its image
         // multiplies f^{s+1} by one. All other inputs annihilate f^s.
         if (history) trace.push_back({size_t(-1), one(), 1});
-        for (auto& g : input) if (append(std::move(g))) return gs;
+        for (auto& g : input) if (append(std::move(g))) return true;
         while (!queue.empty()) {
+            if (pause && queue.begin()->filtration > 2) return false;
             Pair pair = *queue.begin();
             queue.erase(queue.begin());
             const size_t i = pair.i, j = pair.j;
@@ -330,11 +340,16 @@ public:
                     trace.push_back({i, std::move(left), 1});
                     trace.push_back({j, std::move(right), -1});
                 }
-                if (append(std::move(s))) return gs;
+                if (append(std::move(s))) return true;
             }
             done[j][i] = true;
         }
-        return gs;
+        return true;
+    }
+    std::vector<Poly> basis(std::vector<Poly> input, History* history = nullptr) const {
+        BasisState state;
+        extend(state, std::move(input), history, false);
+        return std::move(state.rows);
     }
 };
 } // namespace
@@ -342,7 +357,9 @@ public:
 struct Annihilator::Data {
     size_t n;
     Poly f;
-    std::vector<Poly> partials, operators;
+    std::vector<Poly> partials, operators, graph;
+    std::unique_ptr<BasisState> pending;
+    void generate(bool pause);
     std::vector<Poly> global_basis, columns;
     Terms global;
     explicit Data(size_t width) : n(width), partials(width) {}
@@ -375,7 +392,7 @@ struct Annihilator::Data {
     Z order_from_jets(const Q& alpha, const Row& point, bool presence_only) const {
         // At precision k the first local relation occurs at min(k,e).
         // If that value equals k the next lift distinguishes larger orders.
-        size_t remaining = 200000;
+        size_t remaining = 1200000;
         for (Z k = presence_only ? 1 : 2; ; k *= 2) {
             Ring ring(n, Ring::Mode::Taylor, k);
             ring.point = point;
@@ -419,7 +436,9 @@ struct Annihilator::Data {
 
 Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_unique<Data>(width)) {
     Ring shift(width, Ring::Mode::Graph);
-    std::vector<Poly> graph(width+1);
+    data->pending = std::make_unique<BasisState>();
+    auto& graph = data->graph;
+    graph.resize(width+1);
     auto e = shift.one();
     e[1] = 1;
     add(graph[0], shift.monomial(e), 1);
@@ -447,18 +466,35 @@ Annihilator::Annihilator(const Terms& f, std::size_t width) : data(std::make_uni
         }
     }
     if (data->f.empty()) throw std::invalid_argument("Expected a nonzero polynomial for a local b-function.");
-    auto gs = shift.basis(std::move(graph));
+}
+
+void Annihilator::Data::generate(bool pause) {
+    if (!pending || (pause && graph.empty())) return;
+    Ring shift(n, Ring::Mode::Graph);
+    const bool finished = shift.extend(*pending, std::move(graph), nullptr, pause);
+    graph.clear();
+    auto& gs = pending->rows;
+    operators.clear();
+    if (!finished) {
+        // Every eliminated operator already annihilates f^s. We use
+        // their span for a sufficient unit test only. Its leading
+        // terms do not yet justify dropping any generators.
+        for (const auto& p : gs)
+            if (!p.rbegin()->first.e[0]) operators.push_back(p);
+        return;
+    }
     std::sort(gs.begin(), gs.end(), [](const Poly& a, const Poly& b) {
         return Order{}(a.rbegin()->first, b.rbegin()->first);
     });
-    // Keep a minimal set of leading monomials in the elimination ideal.
-    // The resulting operators are still a Gröbner basis of the annihilator.
+    // The full elimination ideal has a Gröbner basis. Keep just a
+    // minimal set of leading monomials now that the queue is empty.
     for (auto& p : gs) {
         if (p.rbegin()->first.block != 0) break;
-        if (std::none_of(data->operators.begin(), data->operators.end(), [&](const Poly& q) {
+        if (std::none_of(operators.begin(), operators.end(), [&](const Poly& q) {
                 return divides(q.rbegin()->first.e, p.rbegin()->first.e);
-            })) data->operators.push_back(std::move(p));
+            })) operators.push_back(std::move(p));
     }
+    pending.reset();
 }
 
 Annihilator::~Annihilator() = default;
@@ -507,6 +543,7 @@ Terms first_relation(const std::vector<Poly>& columns) {
 
 const Terms& Annihilator::global_reduced_polynomial() const {
     if (!data->global.empty()) return data->global;
+    data->generate(false);
     Ring ring(data->n, Ring::Mode::Central);
     data->global_basis = ring.basis(data->reduced_generators(ring));
     Poly p;
@@ -543,6 +580,15 @@ const Terms& Annihilator::Data::relation(Poly p) {
 Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, bool presence_only) const {
     if (point.size() != data->n) throw std::invalid_argument("Invalid Bernstein point dimension.");
     if (data->global.empty()) {
+        data->generate(true);
+        if (data->pending) {
+            // A unit in a smaller ideal certifies a unit in the true
+            // specialization. A nonunit or a budget stop proves nothing.
+            try {
+                if (!data->order_from_jets(alpha, point, true)) return 0;
+            } catch (const Ring::UseGlobal&) {}
+            data->generate(false);
+        }
         try {
             return data->order_from_jets(alpha, point, presence_only);
         } catch (const Ring::UseGlobal&) {
@@ -616,6 +662,7 @@ Poly lift_step(const Ring& ring, const std::vector<Poly>& gs, const History& his
 
 std::map<Q, Z> Annihilator::local_power_multiplicities(unsigned long power, const Row& point) const {
     if (!power || point.size() != data->n) throw std::invalid_argument("Invalid Bernstein power input.");
+    data->generate(false);
     // M_j = D[s] g^{s+j}. All M_j/M_{j+1} use one basis for
     // Ann(g^s) + D[s]g in the variable s+j. Track the successive
     // orders of the class of g^s along this filtration.
