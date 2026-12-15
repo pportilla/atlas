@@ -751,6 +751,83 @@ scaling the $y_i$ by local roots $f^{1/(\sigma K_i)}$ makes the
 transverse germ constant up to a unit. The integral uses an empty
 base stratum there and omits the impossible all-vertex face.
 
+### Zeta functions on a common Newton fan
+
+The [native integral](zeta_fan.cpp) handles products of several
+polynomials on a common torus. It strips coordinate powers and
+factors over the rationals after a diagonal monomial substitution.
+That substitution is a finite étale map on the torus. The calculation
+restores the original exponents before forming the fan or computing
+volumes. A factor that is a unit at the origin has no effect.
+
+Write the remaining divisor as $x^a\prod_i g_i^{m_i}$. Start with
+the positive orthant and insert the monomials of each $g_i$ in turn.
+On each current cone the old minimum is linear. Subdivide every
+edge on which the difference with the new monomial changes sign,
+using the primitive ray of equality and the same edge order on
+shared faces. New rays lie on the wall. This gives a simplicial
+refinement without requiring cones of index one.
+
+Only cones whose relative interiors lie in the open orthant meet the
+fibre over zero in their orbits. For a cone with $d$ rays, the orbit
+is a torus of dimension $k=n-d$. Select the initial polynomials
+$h_i$ by the sum of the rays, discarding monomial initials. For
+each nonempty subset $S$ of the remaining factors test that
+
+$$h_i=0\ (i\in S),\qquad \sum_{i\in S}u_i\,d h_i=0$$
+
+has no torus solution, setting the last $u_i$ to one. The tests
+include every possible support of a dependency. They certify simple
+normal crossings after any regular refinement. A new orbit of
+larger dimension over the same initial forms adds a free torus
+factor and contributes zero Euler characteristic. A failed
+certificate returns control to the other resolution methods.
+
+For each $S$, the Euler characteristic of the points where all
+$h_i$ for $i\in S$ are nonzero is $(-1)^k$ times the normalized
+volume of their Cayley polytope in dimension $k+|S|-1$. In fact
+the complement of $\sum u_i h_i=0$ has Euler characteristic given
+by the [torus hypersurface formula of Danilov and Khovanskii,
+Remark 4.5](https://www.math.toronto.edu/askold/1986-Izvestiya-5-english-s-Danilovym.pdf).
+The face tests above also cover every face of this Cayley
+polytope by perturbing the exposing positive weight and selecting
+a subset. The fibre of the complement over each point has Euler
+characteristic $(-1)^{|S|-1}$ when all entries are nonzero and
+zero otherwise. The empty subset gives the entire orbit. Boolean
+inversion now gives the Euler characteristic for each exact set
+$J$ of vanishing factors.
+
+Let $R$ be the matrix of the primitive generating rows. The
+content $I$ of their wedge is the gcd of the maximal minors.
+It is the index of the ray lattice in its saturation. For the
+volume computation delete the coordinates of a nonzero minor
+$M$ of size $d$ from the exponents. The projected orbit character
+lattice has index $|\det M|/I$ by complementary minors of primitive
+exterior vectors. Divide the projected volume by this index. The
+normal cone integral is
+
+$$I\prod_{v\text{ ray}}\frac{1}{\sum_j v_j+sN(v)}
+   \prod_{i\in J}\frac{1}{1+s m_i},\qquad
+N(v)=a\cdot v+\sum_i m_i\min_{e\in\operatorname{supp}g_i} e\cdot v.$$
+
+This follows by integrating the exponential of the linear weight
+on the cone with saturated lattice measure, equivalently by
+additivity on a regular subdivision. Contract the wedge with
+the linear order $N$. The content of the result divided by $I$
+generates the orders on the saturated lattice. Take the gcd with
+the $m_i$ for $i\in J$ before testing divisibility. The signed
+[integral accumulator](zeta_integrals.hpp) obtains the local
+Lefschetz zeta factors from these same exact order groups.
+
+For nearby points, the kernel can project to coordinates normal to
+a coordinate stratum. For the factors passing through a general
+point it verifies unchanged projected supports and all the compact
+face tests at parameter values one. The same toric modification
+then gives a simultaneous resolution over a dense parameter open
+by properness over the section and openness of transversality. This
+certifies a transverse witness without assuming that a fixed
+specialization has the generic type.
+
 ### Zeta functions on a projective pencil
 
 The [pencil integral](zeta_pencil.cpp) checks coordinate partitions for

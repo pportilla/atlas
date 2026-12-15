@@ -5,6 +5,7 @@
 #include "zeta_sum.hpp"
 #include "zeta_fibre.hpp"
 #include "zeta_pencil.hpp"
+#include "zeta_fan.hpp"
 #include "polynomial_pullback.hpp"
 #include "primary_decomposition.hpp"
 #include "groebner.hpp"
@@ -771,6 +772,7 @@ Json::Value compute(const Json::Value& r) {
     const std::string op = r["operation"].asString();
     if (op == "zeta_fibres" || op == "zeta_fibre") return atlas::monodromy::fibre_operation(r);
     if (op == "zeta_pencil") return atlas::monodromy::pencil_operation(r);
+    if (op == "zeta_fan") return atlas::monodromy::fan_operation(r);
     if (op == "zeta_summands" || op == "zeta_sum" || op == "zeta_principal_part" ||
         op == "zeta_power_base" || op == "zeta_power_fibre")
         return atlas::monodromy::zeta_operation(r);

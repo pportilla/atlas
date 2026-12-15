@@ -222,6 +222,11 @@ def _resolve_parsed(p, variables, mode, request, kinds, start, proofs):
         if fibre is not None:
             fibre["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
             return fibre
+        from .fan_zetas import fan_record
+        fan = fan_record(p, variables, kinds)
+        if fan is not None:
+            fan["elapsed_ms"] = round((perf_counter() - start) * 1000, 3)
+            return fan
     from .strata import annotate_complex, proposal_chart_outputs, resolution_strata
     verified = []
 

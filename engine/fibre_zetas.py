@@ -109,7 +109,18 @@ def _outputs(poly, names, proof, kinds):
         results["topological_zeta"] = reduce_terms(
             *_table(combined), method, results.get("monodromy_zeta", {}),
             "Signed binomial integration terms with auxiliary denominator labels")
-    return with_pole_check(results)
+    with_pole_check(results)
+    if results.get("monodromy_check", {}).get("status") == "unresolved":
+        # A second projection can reveal other nearby strata. Retain the
+        # original integral and replay the extra transverse checks by value.
+        from .fan_zetas import fan_record
+        fan = fan_record(poly, names, ["monodromy"])
+        if fan is not None:
+            nearby.extend(row for row in fan["monodromy_zeta"]["nearby_strata"]
+                          if row["model"] == "transverse Newton factors")
+            del results["monodromy_check"]
+            with_pole_check(results)
+    return results
 
 
 def fibre_record(poly, names, kinds, request):

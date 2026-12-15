@@ -161,6 +161,28 @@ for divisibility twists. The calculation requires the mixed monomial
 to have weight below one when the pure powers have weight one.
 [Integration algorithm](../../native/resolution-algorithms.md#coordinate-powers-over-a-resolved-coefficient)
 
+## Products on a common Newton fan
+
+When several factors have transverse initial equations, Atlas can
+compute zeta functions directly on a common fan. Each factor may
+occur with its own multiplicity.
+
+```atlas
+x, y, z = coordinates("x", "y", "z")
+f = x*y*(x^3+y^2+z^3)*(x^2+y*z)
+C = monodromy_check(f)
+P = zeta_principal_part(C.resolution, "-5/11", twist=11)
+print(C.resolution.engine, P.order, P.leading_coefficient)  # newton-factors 1 1/33
+```
+
+The `fan_certificate` records coordinate orders, factor equations
+and multiplicities, and the sizes of the fan. Replay recomputes
+transversality, lattice indices and divisibility. A nearby
+`transverse Newton factors` witness gives the normal coordinates and
+the free parameters of a coordinate stratum. Use `resolve(f)` for a
+resolution with charts.
+[Integration algorithm](../../native/resolution-algorithms.md#zeta-functions-on-a-common-newton-fan)
+
 ## Projective pencils
 
 Atlas can integrate over the projective directions of a block of

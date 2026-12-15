@@ -1,5 +1,7 @@
 // Normalized convex hull volume in the ambient integer lattice.
+#include "lattice_volume.hpp"
 #include "groebner.hpp"
+#include "device_rational.hpp"
 #include <flint/fmpz_mat.h>
 #include <map>
 #include <set>
@@ -44,7 +46,7 @@ Hyperplane plane(const Face& face, const std::vector<Row>& points, const Row& su
             for (size_t j = 0, column = 0; j < n; ++j) if (j != k) {
                 fmpz_sub(fmpz_mat_entry(minor.m, i-1, column++), &points[face[i]][j].v, &base[j].v);
             }
-        fmpz_mat_det(&h.normal[k].v, minor.m);
+        atlas::rational::det(&h.normal[k].v, minor.m);
         if (k % 2) fmpz_neg(&h.normal[k].v, &h.normal[k].v);
         fmpz_addmul(&h.offset.v, &base[k].v, &h.normal[k].v);
     }
@@ -67,7 +69,7 @@ Z volume(const std::vector<Row>& points, size_t n) {
         for (size_t j = 0; j < n; ++j)
             fmpz_sub(fmpz_mat_entry(edges.m, j, i-1), &points[i][j].v, &points[0][j].v);
     Z denominator;
-    if (fmpz_mat_rref(echelon.m, &denominator.v, edges.m) != static_cast<slong>(n)) return total;
+    if (atlas::rational::rref(echelon.m, &denominator.v, edges.m) != static_cast<slong>(n)) return total;
     Face simplex{0};
     Matrix initial(n, n);
     for (size_t j = 0, column = 0; j < n; ++j, ++column) {
@@ -76,7 +78,7 @@ Z volume(const std::vector<Row>& points, size_t n) {
         for (size_t k = 0; k < n; ++k)
             fmpz_set(fmpz_mat_entry(initial.m, j, k), fmpz_mat_entry(edges.m, k, column));
     }
-    fmpz_mat_det(&total.v, initial.m);
+    atlas::rational::det(&total.v, initial.m);
     fmpz_abs(&total.v, &total.v);
     if (points.size() == simplex.size()) return total;
     Row centroid_sum(n);
@@ -111,6 +113,21 @@ Z volume(const std::vector<Row>& points, size_t n) {
     return total;
 }
 }
+
+mpz_class atlas::lattice_volume(const std::vector<std::vector<mpz_class>>& points, size_t n) {
+    if (!n) return points.empty() ? 0 : 1;
+    std::vector<Row> rows;
+    for (const auto& p : points) {
+        if (p.size() != n) throw std::invalid_argument("Wrong lattice point dimension.");
+        auto& row = rows.emplace_back(n);
+        for (size_t j = 0; j < n; ++j) fmpz_set_mpz(&row[j].v,p[j].get_mpz_t());
+    }
+    const auto total = volume(rows,n);
+    mpz_class answer;
+    fmpz_get_mpz(answer.get_mpz_t(), &total.v);
+    return answer;
+}
+
 extern "C" char* atlas_lattice_volume(const char* input, size_t size) noexcept {
     try {
         std::istringstream in(std::string(input, size));

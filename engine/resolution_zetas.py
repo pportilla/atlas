@@ -130,6 +130,9 @@ def _replay_zetas(request):
     # pair alongside the newly requested one on the very same saved strata.
     kinds = tuple(kind for kind in KINDS if kind in kinds or
                   (isinstance(saved := record.get(kind + "_zeta"), dict) and saved.get("status") == "computed"))
+    if "fan_certificate" in record or record.get("engine") == "newton-factors":
+        from .fan_zetas import replay_fan
+        return replay_fan(record, poly, kinds)
     if "power_certificate" in record or record.get("engine") == "power-fibre":
         from .power_zetas import replay_power
         return replay_power(record, poly, kinds)

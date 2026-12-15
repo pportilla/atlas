@@ -34,9 +34,9 @@ def _nearby_witness(stratum, exponent):
         transverse.update(parameters=tuple(stratum["parameters"]), parameter_values=tuple(stratum["parameter_values"]),
                           transverse_hessian_determinant=kernel_fraction(stratum["transverse_hessian_determinant"]))
         return {"witness": "nearby transverse Morse", "transverse": transverse}
-    if model == "constant transverse type":
+    if model in ("constant transverse type", "transverse Newton factors"):
         transverse["parameters"] = tuple(stratum["parameters"])
-        return {"witness": "nearby constant transverse type", "transverse": transverse}
+        return {"witness": f"nearby {model}", "transverse": transverse}
     if model == "two smooth branches":
         transverse.update(parameters=tuple(stratum["parameters"]), contact_order=stratum["contact_order"])
         return {"witness": "nearby tangent branches", "transverse": transverse}
