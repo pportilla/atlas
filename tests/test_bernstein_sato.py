@@ -238,6 +238,42 @@ class BernsteinSatoTests(unittest.TestCase):
         self.assertEqual(lines[0], "brieskorn 11")
         self.assertEqual(json.loads(lines[1])["orders"], expected)
 
+    def test_lift_regular_gradient_sequence_with_higher_terms(self):
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t")
+            f = x^4+y^4+z^4+t^4+x*y*z*t
+            A = bernstein_sato(f)
+            B = bernstein_sato(f+x*y*z*t^2)
+            print(A.method, B.method)
+            print_json(plain=A.multiplicities, deformed=B.multiplicities)
+        """)
+        plain = {str(Fraction(-i, 4)): 1 for i in range(4, 13)}
+        plain["-1"] += 1
+        deformed = {q: e for q, e in plain.items() if q not in ("-3", "-11/4")}
+        self.assertEqual(lines[0], "brieskorn brieskorn")
+        self.assertEqual(json.loads(lines[1]), {"plain": plain, "deformed": deformed})
+
+    def test_large_residue_with_off_diagonal_chains(self):
+        # A diagonal homogeneous residue and a deformation with Jordan
+        # chains. Both staircases exceed 256 standard monomials.
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t")
+            f = x^8+y^8+z^8+t^8
+            A = bernstein_sato(f)
+            B = bernstein_sato(f+x*y*z*t)
+            C = bernstein_sato(f+x*y*z*t, roots=["-1", "-7/4", "-5/8", "-21/8"])
+            print(A.method, B.method, C.method)
+            print_json(diagonal=A.multiplicities, coupled=B.multiplicities, subset=C.multiplicities)
+        """)
+        diagonal = {str(Fraction(-i, 8)): 1 for i in range(4, 29)}
+        diagonal["-1"] += 1
+        coupled = {str(Fraction(-i, 8)): 2 if i < 16 else 1 for i in range(8, 22)}
+        coupled["-1"] = 4
+        self.assertEqual(lines[0], "brieskorn brieskorn brieskorn")
+        self.assertEqual(json.loads(lines[1]), {
+            "diagonal": diagonal, "coupled": coupled,
+            "subset": {"-1": 4, "-7/4": 2, "-5/8": 0, "-21/8": 1}})
+
     def test_finite_jet_checks_wide_exponents_before_conversion(self):
         exponent = 2**80 + 1
         lines = self.both(f"""

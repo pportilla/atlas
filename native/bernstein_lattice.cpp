@@ -11,8 +11,10 @@
 #include <flint/nmod_poly_factor.h>
 #include <flint/ulong_extras.h>
 #include <memory>
+#include <utility>
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <cstdint>
 #include <set>
 #include <tuple>
@@ -25,7 +27,7 @@ struct Declined {};
 constexpr unsigned max_cap = 64;
 constexpr unsigned max_layers = 8;
 constexpr unsigned max_degree = (max_cap + 1) * (max_layers + 1);
-constexpr int max_mu = 256;
+constexpr int max_mu = 4096;
 constexpr size_t max_variables = 12;
 
 // Increasing degree first, with an additive lexicographic tie break.
@@ -284,6 +286,40 @@ struct Staircase {
                 --k[i];
             }
         }
+        lift(df,cost);
+        return true;
+    }
+
+    // If the lowest homogeneous pieces of the gradients are a
+    // regular sequence, compute the staircase once without any
+    // higher tails. Lift the homogeneous relations only afterwards.
+    bool homogeneous_staircase(const std::vector<Poly>& df, Budget& cost) {
+        unsigned cap = 1;
+        size_t length = 1;
+        std::vector<Poly> initial(df.size());
+        std::vector<bool> axes(df.size());
+        for (size_t i = 0; i < df.size(); ++i) {
+            unsigned d = df[i].begin()->first[0];
+            cap += d-1;
+            length *= d;
+            if (cap > max_cap || length > max_mu) return false;
+            for (const auto& [e,c] : df[i]) {
+                if (e[0] != d) break;
+                initial[i].emplace(e,c);
+                for (size_t j = 0; j < df.size(); ++j)
+                    if (e[j+1] == d) axes[j] = true;
+            }
+        }
+        if (std::find(axes.begin(),axes.end(),false) != axes.end()) return false;
+        if (!build(initial,cap,cost)) return false;
+        if (basis.size() != length)
+            throw std::logic_error("Unexpected length for a complete intersection of gradients.");
+        if (df != initial) lift(df,cost);
+        return true;
+    }
+
+    void lift(const std::vector<Poly>& df, Budget& cost) {
+        const auto n = df.size();
         // Restore the exact tails needed in the higher u layers.
         for (auto& r : rows) {
             Poly g;
@@ -293,7 +329,6 @@ struct Staircase {
                 throw std::logic_error("The lifted gradient relation lost its initial term.");
             r.g.swap(g);
         }
-        return true;
     }
 };
 
@@ -309,6 +344,7 @@ class Coefficients {
     unsigned loss = 0;
     std::vector<std::map<Key,Vector>> table;
     Vector empty;
+    std::vector<int> computed;
 
     // C_r(k) = [u^r] NF(x^k). Tails in the same layer have strictly
     // later local keys. Derivatives only request a lower layer.
@@ -320,7 +356,7 @@ class Coefficients {
         auto& layer = table[r];
         auto found = layer.find(k);
         if (found != layer.end()) return found->second;
-        if (depth > 384 || layer.size() > 90000) throw Declined{};
+        if (depth > 640 || layer.size() > 580000) throw Declined{};
         Vector result;
         auto b = st.basis.find(k);
         if (b != st.basis.end()) {
@@ -356,7 +392,7 @@ class Coefficients {
     }
 public:
     Coefficients(const Staircase& st, const Poly& f, Budget& cost)
-        : st(st), f(f), cost(cost), table(max_layers+1) {
+        : st(st), f(f), cost(cost), table(max_layers+1), computed(st.basis.size(),-1) {
         for (const auto& row : st.rows) for (const auto& h : row.h) if (!h.empty()) {
             unsigned d = row.head()[0]+1;
             unsigned a = h.begin()->first[0];
@@ -365,14 +401,35 @@ public:
         loss = std::min(loss,st.cutoff+1);
     }
 
-    // Keys encode (u power, basis index) in blocks of mu.
-    void extend(Space& A, int r) {
-        const int offset = r*static_cast<int>(st.basis.size());
-        for (const auto& [m,j] : st.basis) for (const auto& [k,c] : f) {
-            if (m[0]+k[0] >= st.cutoff+r*loss) break;
-            const auto& v = coefficient(sum(k,m),r,0);
-            cost.charge(c,v.size());
-            for (const auto& [i,a] : v) add(A[j],offset+i,c*a);
+    // Only extend column j for powers of u that occur in the
+    // negative principal parts supported on the jth basis element.
+    void extend(Space& A, const Space& W) {
+        const int mu = static_cast<int>(st.basis.size());
+        std::vector<int> through(mu,1);
+        for (const auto& v : W) for (const auto& [k,c] : v) {
+            const int layer = (-k+mu-1)/mu;
+            if (layer >= static_cast<int>(max_layers)) throw Declined{};
+            const int j = k+layer*mu;
+            through[j] = std::max(through[j],layer+1);
+        }
+        const unsigned degree = f.begin()->first[0];
+        // Subtract the Euler derivative of f divided by its order.
+        // Its normal form on a monomial is a known diagonal u term,
+        // so only the higher homogeneous parts need reduction.
+        for (const auto& [m,j] : st.basis) while (computed[j] < through[j]) {
+            const int r = ++computed[j];
+            const int offset = r*mu;
+            if (r == 1) add(A[j],offset+j,Q(m[0]+m.size()-1)/degree);
+            for (const auto& [k,c] : f) {
+                if (m[0]+k[0] >= st.cutoff+r*loss) break;
+                if (k[0] == degree) continue;
+                Q a = c;
+                a *= static_cast<int>(degree)-k[0];
+                a /= degree;
+                const auto& v = coefficient(sum(k,m),r,0);
+                cost.charge(a,v.size());
+                for (const auto& [i,b] : v) add(A[j],offset+i,a*b);
+            }
         }
     }
 };
@@ -392,7 +449,7 @@ Space span(const Space& generators, Budget& cost) {
     std::map<int,int> columns;
     for (const auto& row : generators) for (const auto& [i,c] : row) columns.emplace(i,0);
     if (columns.empty()) return {};
-    if (generators.size() > 900 || columns.size() > 800) throw Declined{};
+    if (generators.size() > 2000 || columns.size() > 1700) throw Declined{};
     int index = 0;
     for (auto& [k,j] : columns) j = index++;
     IntegerMatrix matrix(generators.size(),columns.size());
@@ -480,20 +537,41 @@ Space residue(const Space& W, const Space& A, Budget& cost) {
     return out;
 }
 
+// Pass to a complement of the known subspace before the next
+// batch of independent images. Earlier generators need not be
+// applied again. The new vectors generate the quotient of the
+// enlarged subspace by the old one.
+void project(Vector& v, const Space& known, Budget& cost) {
+    for (const Vector& row : known) {
+        auto i = v.find(row.begin()->first);
+        if (i == v.end()) continue;
+        Q c = -i->second;
+        cost.charge(c,row.size());
+        for (const auto& [j,a] : row) add(v,j,c*a);
+    }
+}
+
+size_t enlarge(Space& known, Space& images, Budget& cost) {
+    for (auto& v : images) project(v,known,cost);
+    images.erase(std::remove_if(images.begin(),images.end(),
+        [](const Vector& row) { return row.empty(); }),images.end());
+    if (images.empty()) return 0;
+    auto extra = span(images,cost);
+    for (auto& v : known) project(v,extra,cost);
+    const size_t count = extra.size();
+    known.insert(known.end(),std::make_move_iterator(extra.begin()),
+                 std::make_move_iterator(extra.end()));
+    return count;
+}
+
 Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
     const int mu = static_cast<int>(st.basis.size());
     Space A(mu), W;
     Coefficients columns(st,f,cost);
-    int precision = -1;
+    size_t first = 0;
     for (;;) {
-        int depth = 0;
-        for (const auto& row : W)
-            depth = std::max(depth,(-row.begin()->first+mu-1)/mu);
-        if (depth >= static_cast<int>(max_layers)) throw Declined{};
-        while (depth+1 > precision) columns.extend(A,++precision);
-        // Positive powers from L have no negative image. Once the
-        // images of the constants were included, only W is needed.
-        Space next = W;
+        columns.extend(A,W);
+        Space next;
         auto include = [&](const Vector& v) {
             Vector image = action(A,v,cost);
             image.erase(image.lower_bound(0),image.end());
@@ -502,21 +580,19 @@ Space saturate(const Staircase& st, const Poly& f, Budget& cost) {
         if (W.empty()) {
             for (int i = 0; i < mu; ++i) include({{i,1}});
         } else {
-            for (const auto& v : W) include(v);
+            for (size_t j = first; j < W.size(); ++j) include(W[j]);
         }
-        if (next.size() == W.size()) break;
-        next = span(next,cost);
-        if (next.size() == W.size()) break;
-        W.swap(next);
+        first = W.size();
+        if (!enlarge(W,next,cost)) break;
     }
     return residue(W,A,cost);
 }
 
 // The reduced roots are rational in (-n,0). A denominator h is
 // the order of an eigenvalue on the integral Milnor cohomology,
-// so phi(h) <= mu. For mu <= 256, h has at most four distinct prime
-// divisors (phi(2*3*5*7*11) = 480) and h/phi(h) <= 35/8.
-// Thus both numerator and denominator have size <= 53*mu for n <= 12.
+// so phi(h) <= mu. For mu <= 4096, h has at most five distinct
+// prime divisors (phi(2*3*5*7*11*13) = 5760) and h/phi(h) <= 77/16.
+// Thus numerator and denominator have size <= 58*mu for n <= 12.
 // One prime greater than twice the square of this bound separates all
 // roots, provided the entries of the residue are integral at that prime.
 struct ModularMatrix {
@@ -617,40 +693,158 @@ std::map<ulong,int> eigenvalues(const ModularMatrix& matrix, int n, ulong p) {
     return out;
 }
 
-RootOrders polynomial(const Space& columns) {
-    static_assert(max_mu <= 256 && max_variables <= 12);
-    int n = static_cast<int>(columns.size());
+// Tarjan components of the action in sink-first order. The diagonal
+// blocks give the characteristic polynomial, but off-diagonal entries
+// can connect equal eigenvalues into longer Jordan chains.
+struct Blocks {
+    const Space& columns;
+    std::vector<std::vector<int>> members;
+    std::vector<int> owner;
+    std::vector<std::set<int>> out, in;
+    std::vector<int> stack, index, low;
+    int seen = 0;
+
+    void visit(int i) {
+        index[i] = low[i] = seen++;
+        stack.push_back(i);
+        for (const auto& [j,c] : columns[i]) {
+            if (index[j] < 0) {
+                visit(j);
+                low[i] = std::min(low[i],low[j]);
+            } else if (owner[j] < 0) {
+                low[i] = std::min(low[i],index[j]);
+            }
+        }
+        if (low[i] != index[i]) return;
+        const int block = static_cast<int>(members.size());
+        members.emplace_back();
+        do {
+            int j = stack.back();
+            stack.pop_back();
+            owner[j] = block;
+            members.back().push_back(j);
+        } while (owner[i] < 0);
+    }
+
+    explicit Blocks(const Space& columns) : columns(columns), owner(columns.size(),-1),
+        index(columns.size(),-1), low(columns.size()) {
+        for (int i = 0; i < static_cast<int>(columns.size()); ++i)
+            if (index[i] < 0) visit(i);
+        out.resize(members.size());
+        in.resize(members.size());
+        for (size_t i = 0; i < columns.size(); ++i)
+            for (const auto& [j,c] : columns[i]) if (owner[i] != owner[j]) {
+                out[owner[i]].insert(owner[j]);
+                in[owner[j]].insert(owner[i]);
+            }
+    }
+
+    Space restrict_to(const std::vector<int>& ids) const {
+        std::vector<int> compact(columns.size(),-1);
+        for (size_t j = 0; j < ids.size(); ++j) compact[ids[j]] = static_cast<int>(j);
+        Space part(ids.size());
+        for (size_t j = 0; j < ids.size(); ++j)
+            for (const auto& [i,c] : columns[ids[j]])
+                if (compact[i] >= 0) part[j].emplace(compact[i],c);
+        return part;
+    }
+};
+
+void reduce_mod(ModularMatrix& matrix, const Space& columns, ulong p) {
+    for (size_t j = 0; j < columns.size(); ++j) for (const auto& [i,c] : columns[j])
+        nmod_mat_entry(matrix.data,i,j) = nmod_div(mpz_fdiv_ui(c.get_num_mpz_t(),p),
+            mpz_fdiv_ui(c.get_den_mpz_t(),p),matrix.data->mod);
+}
+
+// Only keep components on paths between two blocks containing q,
+// allowing paths of length zero. In the block expansion of (s-T)^-1
+// any prefix before the first such block and suffix after the last
+// have regular inverses at q. They cannot raise the maximum order.
+// Conversely every path with endpoints in the retained set stays
+// there, so all retained inverse entries are unchanged. Weakly
+// disconnected parts contribute by maximum.
+int largest_block(const Blocks& graph, const std::map<int,int>& occurrences,
+                  const Q& q, ulong a, ulong p) {
+    const int count = static_cast<int>(graph.members.size());
+    std::vector<bool> from(count), to(count), used(count);
+    for (const auto& [i,m] : occurrences) from[i] = to[i] = true;
+    for (int i = count-1; i >= 0; --i) if (from[i])
+        for (int j : graph.out[i]) from[j] = true;
+    for (int i = 0; i < count; ++i) if (to[i])
+        for (int j : graph.in[i]) to[j] = true;
+    int longest = 1;
+    for (const auto& occurrence : occurrences) {
+        const int start = occurrence.first;
+        if (used[start]) continue;
+        std::vector<int> ids, todo{start};
+        used[start] = true;
+        int multiplicity = 0;
+        while (!todo.empty()) {
+            int i = todo.back();
+            todo.pop_back();
+            const auto& members = graph.members[i];
+            ids.insert(ids.end(),members.begin(),members.end());
+            auto found = occurrences.find(i);
+            if (found != occurrences.end()) multiplicity += found->second;
+            for (const auto* edges : {&graph.in[i], &graph.out[i]})
+                for (int j : *edges) if (from[j] && to[j] && !used[j]) {
+                    todo.push_back(j);
+                    used[j] = true;
+                }
+        }
+        if (multiplicity <= longest) continue;
+        const int n = static_cast<int>(ids.size());
+        if (n > 900) throw Declined{};
+        auto part = graph.restrict_to(ids);
+        ModularMatrix shifted(n,p);
+        reduce_mod(shifted,part,p);
+        for (int j = 0; j < n; ++j) {
+            auto& v = nmod_mat_entry(shifted.data,j,j);
+            v = nmod_sub(v,a,shifted.data->mod);
+        }
+        // Nullity can only increase modulo p. Nullity one proves
+        // there is a single block over the rationals.
+        const int length = modular::rank(shifted.data) == n-1 ? multiplicity
+                          : block_length(part,q,multiplicity);
+        longest = std::max(longest,length);
+    }
+    return longest;
+}
+
+RootOrders polynomial(const Space& columns, int mu) {
+    static_assert(max_mu <= 4096 && max_variables <= 12);
     Z d = 1;
     for (const auto& v : columns) for (const auto& [i,c] : v) d = lcm(d,c.get_den());
-    ulong p = 2UL*53*53*n*n;
+    const auto bound = 2ULL*58*58*mu*mu;
+    if (bound > std::numeric_limits<ulong>::max()/2) throw Declined{};
+    ulong p = static_cast<ulong>(bound);
     do {
         p = n_nextprime(p,1);
     } while (mpz_divisible_ui_p(d.get_mpz_t(),p));
 
-    ModularMatrix matrix(n,p);
-    for (int j = 0; j < n; ++j) for (const auto& [i,c] : columns[j])
-        nmod_mat_entry(matrix.data,i,j) = nmod_div(mpz_fdiv_ui(c.get_num_mpz_t(),p),
-            mpz_fdiv_ui(c.get_den_mpz_t(),p),matrix.data->mod);
-    RootOrders orders;
-    for (const auto& [a,m] : eigenvalues(matrix,n,p)) {
-        auto q = lift(a,p);
-        int e = m;
-        if (m > 1) {
-            // Reduction can increase nullity. Nullity one therefore
-            // certifies a single Jordan block already over QQ.
-            ModularMatrix shifted(n,p);
-            nmod_mat_set(shifted.data,matrix.data);
-            for (int j = 0; j < n; ++j) {
-                auto& v = nmod_mat_entry(shifted.data,j,j);
-                v = nmod_sub(v,a,shifted.data->mod);
-            }
-            if (modular::rank(shifted.data) != n-1) e = block_length(columns,q,m);
+    Blocks graph(columns);
+    std::map<ulong,std::map<int,int>> locations;
+    for (size_t i = 0; i < graph.members.size(); ++i) {
+        const auto& ids = graph.members[i];
+        const int n = static_cast<int>(ids.size());
+        if (n > 320) throw Declined{};
+        auto part = graph.restrict_to(ids);
+        ModularMatrix matrix(n,p);
+        reduce_mod(matrix,part,p);
+        if (n == 1) {
+            locations[nmod_mat_entry(matrix.data,0,0)][i] = 1;
+            continue;
         }
-        orders.emplace(q,e);
+        for (const auto& [a,m] : eigenvalues(matrix,n,p)) locations[a][i] = m;
     }
-    ++orders[-1];
+    RootOrders orders;
+    for (const auto& [a,occurrences] : locations) {
+        auto q = lift(a,p);
+        orders.emplace(q,largest_block(graph,occurrences,q,a,p));
+    }
     return orders;
 }
+
 } // namespace
 
 std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point) {
@@ -660,10 +854,20 @@ std::optional<RootOrders> isolated_roots(const Terms& input, const Row& point) {
         sparsify(f,point.size());
         const auto df = gradient(f,point.size());
         Staircase st;
-        Budget basis_cost{240000}, series_cost{3500000};
+        Budget basis_cost{1200000}, series_cost{22000000};
+        bool closed = false;
+        try {
+            Budget initial_cost{300000};
+            closed = st.homogeneous_staircase(df,initial_cost);
+        } catch (const Declined&) {
+            // Resume on the full jet when the initial forms do not close.
+        }
         for (unsigned cap = 8; cap <= max_cap; cap *= 2) {
-            if (st.build(df,cap,basis_cost))
-                return polynomial(saturate(st,f,series_cost));
+            if (closed || st.build(df,cap,basis_cost)) {
+                auto orders = polynomial(saturate(st,f,series_cost),static_cast<int>(st.basis.size()));
+                ++orders[-1];
+                return orders;
+            }
         }
     } catch (const Declined&) {
         // The budgets only choose between exact methods.
