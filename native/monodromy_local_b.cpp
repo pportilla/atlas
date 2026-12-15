@@ -1,5 +1,6 @@
 // Local Bernstein–Sato polynomials and nearby monodromy witnesses.
 #include "monodromy_local_b.hpp"
+#include "bernstein_factors.hpp"
 #include "monodromy_weyl.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
@@ -25,7 +26,7 @@ std::optional<Powers> coordinate_model(const Terms& f, const Row& point) {
         for (size_t j = 0; j < e.size(); ++j) m[j] -= powers[j];
         residual.emplace(std::move(m), c);
     }
-    if (monodromy_weyl::is_unit(residual, point)) {
+    if (bernstein::is_unit(residual, point)) {
         for (size_t j = 0; j < point.size(); ++j)
             if (point[j]) powers[j] = 0;
         return powers;
@@ -95,6 +96,11 @@ bool transverse_plane_root(const PlanePowers& models, const Q& alpha) {
 
 using Roots = std::map<Q, Z>;
 
+void add_coordinate_roots(Roots& orders, const Powers& powers) {
+    for (const Z& e : powers)
+        for (Z i = 1; i <= e; ++i) ++orders[-Q(i) / e];
+}
+
 Terms nonzero_input(const Terms& terms, size_t width) {
     Terms f;
     for (const auto& [powers, c] : terms) {
@@ -115,11 +121,75 @@ Roots reduced_roots(const Annihilator& ann, bool homogeneous, const Row& point) 
             throw std::logic_error("Expected rational linear Bernstein factors.");
         auto it = factor.find(Powers{0});
         const Q root = it == factor.end() ? Q(0) : Q(-it->second / factor.rbegin()->second);
-        const Z local = homogeneous ? power : ann.local_reduced_multiplicity(root, point, power);
+        const Z local = homogeneous ? power : ann.local_reduced_multiplicity(root, point);
         if (local) result[root] = local;
     }
     return result;
 }
+
+// For germs in independent coordinates the local polynomial is the
+// product of the local polynomials (Shi–Zuo). Keep each annihilator
+// alive for all requested roots, including the nearby eigenvalue test.
+struct LocalProduct {
+    struct Factor {
+        bernstein::Germ germ;
+        std::optional<Powers> axes;
+        std::unique_ptr<Annihilator> ann;
+
+        const Annihilator& annihilator() {
+            if (!ann) ann = std::make_unique<Annihilator>(germ.f, germ.point.size());
+            return *ann;
+        }
+    };
+    std::vector<Factor> parts;
+    bool separated = false;
+
+    LocalProduct(const Terms& f, const Row& point) {
+        auto groups = bernstein::independent_factors(f, point);
+        separated = !groups.empty();
+        if (groups.empty()) groups.push_back({f, point});
+        for (auto& g : groups) {
+            auto axes = coordinate_model(g.f, g.point);
+            parts.push_back({std::move(g), std::move(axes), nullptr});
+        }
+    }
+
+    Z order(const Q& root, bool presence_only = false) {
+        Z power = 0;
+        for (auto& part : parts) {
+            if (root >= 0 || root < -Z(part.germ.point.size())) continue;
+            if (part.axes) {
+                power += monomial_multiplicity(*part.axes, root);
+            } else {
+                if (root == -1) ++power;
+                if (presence_only && power) return 1;
+                power += part.annihilator().local_reduced_multiplicity(root, part.germ.point, presence_only);
+            }
+            if (presence_only && power) return 1;
+        }
+        return power;
+    }
+
+    Roots roots() {
+        Roots result;
+        for (auto& part : parts) {
+            if (part.axes) {
+                add_coordinate_roots(result, *part.axes);
+                continue;
+            }
+            const auto& [f, point] = part.germ;
+            const auto degree0 = local::total_degree(f.begin()->first);
+            const bool homogeneous = std::all_of(point.begin(), point.end(), [](const Q& q) { return !q; })
+                && std::all_of(f.begin(), f.end(), [&](const auto& term) {
+                    return local::total_degree(term.first) == degree0;
+                });
+            for (const auto& [root, power] : reduced_roots(part.annihilator(), homogeneous, point))
+                result[root] += power;
+            ++result[-1];
+        }
+        return result;
+    }
+};
 }  // namespace
 
 Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& roots,
@@ -151,32 +221,19 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
                 for (const Z& e : *powers)
                     if (e > 0) out["progressions"].append(e.get_str());
             } else {
-                for (const Z& e : *powers)
-                    for (Z i = 1; i <= e; ++i) ++orders[-Q(i) / e];
+                add_coordinate_roots(orders, *powers);
             }
         } else {
             for (auto& [root, power] : orders) power = monomial_multiplicity(*powers, root);
         }
     } else {
-        out["method"] = "weyl";
-        std::optional<Annihilator> ann;
+        LocalProduct product(f, point);
+        out["method"] = product.separated ? "tensor" : "weyl";
         if (complete) {
-            const auto degree0 = local::total_degree(f.begin()->first);
-            const bool homogeneous = std::all_of(point.begin(), point.end(), [](const Q& q) { return !q; })
-                && std::all_of(f.begin(), f.end(), [&](const auto& term) {
-                    return local::total_degree(term.first) == degree0;
-                });
-            ann.emplace(f, width);
-            orders = reduced_roots(*ann, homogeneous, point);
-            ++orders[-1];
+            orders = product.roots();
             for (const auto& [root, power] : orders) degree += power;
         } else {
-            for (auto& [root, power] : orders) {
-                if (root >= 0 || root < -Z(width)) continue;
-                if (!ann) ann.emplace(f, width);
-                power = ann->local_reduced_multiplicity(root, point);
-                if (root == -1) ++power;
-            }
+            for (auto& [root, power] : orders) power = product.order(root);
         }
     }
     if (complete) out["degree"] = degree.get_str();
@@ -196,7 +253,7 @@ Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width
     const Terms f = nonzero_input(terms, width);
     const auto model = coordinate_model(f, Row(width));
     const auto transverse = model ? PlanePowers{} : transverse_plane_powers(f, width);
-    std::optional<Annihilator> annihilator;
+    std::optional<LocalProduct> product;
     std::map<Q, Json::Value> by_residue;
     Json::Value result(Json::objectValue);
     for (const auto& value : values) {
@@ -221,8 +278,8 @@ Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width
                 decision["tested_roots"].append(alpha.get_str());
                 bool present = model ? monomial_multiplicity(*model, alpha) != 0 : transverse_plane_root(transverse, alpha);
                 if (!model && !present) {
-                    if (!annihilator) annihilator.emplace(f, width);
-                    present = annihilator->local_root(alpha);
+                    if (!product) product.emplace(f, Row(width));
+                    present = product->order(alpha, true) != 0;
                 }
                 if (present) {
                     decision["root"] = alpha.get_str();

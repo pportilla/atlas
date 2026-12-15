@@ -198,10 +198,10 @@ print(Q.multiplicities["-1/3"])            # 0
 ```
 
 - `.roots` gives the distinct roots found in increasing order as rational numbers. The complete result has `.complete` equal to `True`, with `.degree` and the factored string `.expression`. A restricted query leaves both fields at `None`.
-- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point and `.method` for the kernel path, either `coordinate` or `weyl`.
+- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point. The `.method` field reports `coordinate` for a coordinate product or smooth equation, `tensor` when removing units or separating independent variables simplifies the problem, and `weyl` for direct differential operator elimination.
 - For a coordinate monomial times a local unit of total monomial degree over 10000, a full result uses `.progressions`. Each entry $a$ stands for the product of $(s+j/a)$ from $j=1$ through $a$. Then `.roots` and `.multiplicities` are `None`. Query selected roots to read their orders without expanding the product.
 
-The command `./atlas algebra bernstein-sato --vars x,y --poly 'x*y*(x-y)' --roots=-1,-2/3` runs the same native calculation. With no root list the general method computes a global polynomial and then tests its roots locally. Querying selected values skips the global polynomial. Both methods can require large Gröbner bases. [Algorithm and correctness](../../native/resolution-algorithms.md#computing-local-bernstein-sato-multiplicities)
+The command `./atlas algebra bernstein-sato --vars x,y --poly 'x*y*(x-y)' --roots=-1,-2/3` runs the same native calculation. With no root list the general method computes a global polynomial and then tests its roots locally. A query starts with the selected values and switches to the shared global calculation if the separate reductions grow too large. Both methods can require large Gröbner bases. [Algorithm and correctness](../../native/resolution-algorithms.md#computing-local-bernstein-sato-multiplicities)
 
 ## Germs made of polynomial graphs
 

@@ -41,10 +41,11 @@ class BernsteinSatoTests(unittest.TestCase):
                                                  "roots": ["-1", "-5/6"], "point": ["1", "0"]})
 
     def test_exact_repeated_roots_require_more_than_two_layers(self):
-        # The three linear factors form a coordinate system, and each occurs twice.
+        # The cubic norm splits into three independent linear factors
+        # over the algebraic closure, but is irreducible over QQ.
         lines = self.both("""
             x, y, z = coordinates("x", "y", "z")
-            f = ((x+y)*(x-y)*(z+x))^2
+            f = (x^3+2*y^3+4*z^3-6*x*y*z)^2
             B = bernstein_sato(f)
             Q = bernstein_sato(f, roots=["-1/2", -1, "-3/2", 0])
             print(B.expression)
@@ -52,6 +53,41 @@ class BernsteinSatoTests(unittest.TestCase):
         """)
         self.assertEqual(lines[0], "(s+1)^3*(s+1/2)^3")
         self.assertEqual(json.loads(lines[1])["orders"], {"-1": 3, "-1/2": 3, "-3/2": 0, "0": 0})
+
+    def test_independent_spaces_after_mixing_and_translation(self):
+        lines = self.both("""
+            x,y,z,t = coordinates("x","y","z","t", coeffs=QQ)
+            f = ((x+y-3)^2+(z+t)^3)*((x-y+1)^2+(z-t)^3)
+            B = bernstein_sato((1+x)*f, point=[1, 2, 0, 0])
+            Q = bernstein_sato(f, roots=[-1,"-5/6","-7/6","-1/6"], point=[1,2,0,0])
+            print(B.expression, B.method)
+            print_json(orders=Q.multiplicities)
+        """)
+        self.assertEqual(lines[0], "(s+7/6)^2*(s+1)^2*(s+5/6)^2 tensor")
+        self.assertEqual(json.loads(lines[1])["orders"], {"-1": 2, "-5/6": 2, "-7/6": 2, "-1/6": 0})
+
+    def test_dependent_forms_share_a_slice(self):
+        # The third form is the sum of the first and twice the second.
+        # All three belong to one plane in the dual of the ambient space.
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            B = bernstein_sato((x-y)*(y+z)*(x+y+2*z))
+            print(B.method, B.expression)
+        """)
+        self.assertEqual(lines, ["tensor (s+4/3)*(s+1)^2*(s+2/3)"])
+
+    def test_local_coefficient_test_agrees_with_specialization(self):
+        session = new_session(None)
+        list(session.run('x,y=coordinates("x","y")'))
+        for source in ("y^2-x^3*(x-1)^4", "(y-x)^2-x^4*(x-1)^3"):
+            for point in ([0, 0], [1, 0] if source.startswith("y") else [1, 1]):
+                with self.subTest(source=source, point=point):
+                    candidates = ["-1", "-7/6", "-5/6", "-3/4", "-5/4", "-1/2"]
+                    list(session.run(f'B=bernstein_sato({source}, point={point})\n'
+                                     f'Q=bernstein_sato({source}, point={point}, roots={candidates})'))
+                    answer = session.variables["B"].multiplicities
+                    self.assertEqual(session.variables["Q"].multiplicities, {q: answer.get(q, 0) for q in candidates})
+                    self.assertEqual(sum(answer.values()), session.variables["B"].degree)
 
     def test_sums_of_two_powers(self):
         # Distinct weighted degrees give the reduced polynomial for a

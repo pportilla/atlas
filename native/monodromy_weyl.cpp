@@ -1,35 +1,38 @@
 // Exact left Gröbner bases for Bernstein–Sato polynomials and local root tests.
 #include "monodromy_weyl.hpp"
+#include "bernstein_factors.hpp"
 #include "device_rational.hpp"
+#include "primary_decomposition.hpp"
 #include <algorithm>
 #include <set>
 
 namespace atlas::monodromy_weyl {
 namespace {
 using namespace sparse_json;
+using bernstein::rational_power;
 
-Q rational_power(Q base, Z exponent) {
-    Q result = 1;
-    while (exponent > 0) {
-        if (mpz_odd_p(exponent.get_mpz_t())) result *= base;
-        exponent >>= 1;
-        if (exponent) base *= base;
-    }
-    return result;
-}
-
-// Ordered products u^a s^b x^i d^j, with [s,u]=u and [d_i,x_j]=delta_ij.
+// Ordered products u^a s^b d^j x^i, with [s,u]=u and [d_i,x_j]=delta_ij.
 // After eliminating u the remaining parameter is central.
 struct Monomial {
     Powers e;
     Z block, parameter, total;
+    bool operator_first = false;
 };
 struct Order {
     bool operator()(const Monomial& a, const Monomial& b) const {
+        if (a.operator_first != b.operator_first) return a.operator_first < b.operator_first;
         int c = cmp(a.block, b.block);
         if (c) return c < 0;
         c = cmp(a.parameter, b.parameter);
         if (c) return c < 0;
+        if (a.operator_first) {
+            // Compare d in graded reverse lexicographic order before x.
+            const size_t first_derivative = a.e.size()/2 + 1;
+            for (size_t j = a.e.size(); j-- > first_derivative;) {
+                c = cmp(a.e[j], b.e[j]);
+                if (c) return c > 0;
+            }
+        }
         c = cmp(a.total, b.total);
         if (c) return c < 0;
         for (size_t i = a.e.size(); i-- > 0;) {
@@ -70,6 +73,11 @@ public:
     size_t n;
     Mode mode;
     Z precision; // Taylor mode alone uses Q[s]/(s^precision).
+    // Only the Taylor computation has a work limit. If a batch of
+    // specialized reductions becomes large we switch to the exact
+    // shared basis for all roots. No root decision uses the budget.
+    size_t* remaining = nullptr;
+    struct UseGlobal {};
     Row point;
     Ring(size_t width, Mode order, Z k = 0) : n(width), mode(order), precision(std::move(k)) {}
     Powers one() const { return Powers(2 + 2*n); }
@@ -88,19 +96,30 @@ public:
             // the leading term by truncation kills the whole row.
             parameter = block;
             block = -e[1];
+        } else if (mode == Mode::Central) {
+            parameter = block;
+            block = e[1];
+            return {std::move(e), std::move(block), std::move(parameter), std::move(total), true};
         } else block = e[0];
         return {std::move(e), std::move(block), std::move(parameter), std::move(total)};
     }
 
-    // Normal order d^p x^q by Leibniz, and s^a u^b = u^b(s+b)^a.
+    // Move derivatives to the left using x d = d x - 1. This keeps
+    // left derivative multiples of polynomial rows sparse. For the
+    // graph generators use s^a u^b = u^b(s+b)^a.
     // Expand only axes with a nontrivial commutation.
     void multiply(Poly& out, const Powers& left, const Monomial& right, const Q& scale) const {
         const Powers& r = right.e;
-        if (mode == Mode::Taylor && left[1] + r[1] >= precision) return;
+        if (mode == Mode::Taylor) {
+            if (left[1] + r[1] >= precision) return;
+            const size_t cost = mpz_size(scale.get_num_mpz_t()) + mpz_size(scale.get_den_mpz_t());
+            if (*remaining < cost) throw UseGlobal{};
+            *remaining -= cost;
+        }
         Powers e = left;
         for (size_t j = 0; j < e.size(); ++j) e[j] += r[j];
         auto expand = [&](auto&& self, size_t i, const Q& coeff) -> void {
-            while (i < n && (!left[2+n+i] || !r[2+i])) ++i;
+            while (i < n && (!left[2+i] || !r[2+n+i])) ++i;
             if (i == n) {
                 add(out, monomial(e), coeff);
                 if (left[1] && r[0]) {
@@ -117,11 +136,11 @@ public:
             }
             self(self, i+1, coeff);
             const size_t x = 2+i, d = 2+n+i;
-            const Z& bound = std::min(left[d], r[x]);
+            const Z& bound = std::min(left[x], r[d]);
             Q c = coeff;
             for (Z k = 1; k <= bound; ++k) {
                 --e[x]; --e[d];
-                c *= (left[d] - k + 1) * (r[x] - k + 1);
+                c *= -(left[x] - k + 1) * (r[d] - k + 1);
                 c /= k;
                 self(self, i+1, c);
             }
@@ -150,6 +169,67 @@ public:
         }
         return remainder;
     }
+    // In the central order the operator monomial s^a d^b precedes
+    // every coordinate. Left multiplication by a polynomial can
+    // only change its coefficient and produce lower operator terms.
+    bool same_operator(const Powers& a, const Powers& b) const {
+        return a[1] == b[1] && std::equal(a.begin()+2+n, a.end(), b.begin()+2+n);
+    }
+    bool operator_divides(const Powers& a, const Powers& b) const {
+        if (a[1] > b[1]) return false;
+        for (size_t j = 2+n; j < a.size(); ++j) if (a[j] > b[j]) return false;
+        return true;
+    }
+    Terms leading_coefficient(const Poly& p) const {
+        Terms result;
+        const auto& op = p.rbegin()->first.e;
+        for (auto it = p.rbegin(); it != p.rend() && same_operator(it->first.e, op); ++it) {
+            const auto& e = it->first.e;
+            result.emplace(Powers(e.begin()+2, e.begin()+2+n), it->second);
+        }
+        return result;
+    }
+
+    Terms local_multiplier(const Poly& p, const std::vector<Poly>& gs, const Row& point) const {
+        const auto& op = p.rbegin()->first.e;
+        std::vector<Terms> ideal;
+        for (const auto& g : gs) {
+            if (!operator_divides(g.rbegin()->first.e, op)) continue;
+            auto coeff = leading_coefficient(g);
+            if (bernstein::is_unit(coeff, point)) return coeff;
+            ideal.push_back(std::move(coeff));
+        }
+        // The leading coefficient c reduces locally iff (ideal : c)
+        // contains a unit. Compute generators by dividing the elements
+        // of the intersection with (c) by c.
+        const auto c = leading_coefficient(p);
+        if (ideal.empty() || bernstein::is_unit(c, point)) return {};
+        for (const auto& v : primary::intersection_grevlex(ideal, {c}, n)) {
+            auto h = primary::divides(v, c, n);
+            if (!h) throw std::logic_error("Invalid polynomial intersection.");
+            if (bernstein::is_unit(*h, point)) return std::move(*h);
+        }
+        return {};
+    }
+
+    bool local_zero(Poly p, const std::vector<Poly>& gs, const Row& point) const {
+        while (!p.empty()) {
+            const auto h = local_multiplier(p, gs, point);
+            if (h.empty()) return false;
+            Poly product;
+            for (const auto& [e, c] : h) {
+                auto m = one();
+                std::copy(e.begin(), e.end(), m.begin()+2);
+                multiple(product, m, p, c);
+            }
+            auto q = normal_form(std::move(product), gs);
+            if (!q.empty() && same_operator(q.rbegin()->first.e, p.rbegin()->first.e))
+                throw std::logic_error("A local coefficient reduction did not descend.");
+            p = std::move(q);
+        }
+        return true;
+    }
+
     // A unit in the coefficient of lowest Taylor degree remains a
     // unit after adjoining the higher, nilpotent differential terms.
     bool taylor_unit(const Poly& p) const {
@@ -230,22 +310,53 @@ public:
 };
 } // namespace
 
-bool is_unit(const Terms& f, const Row& point) {
-    Q value = 0;
-    for (const auto& [e, c] : f) {
-        Q term = c;
-        for (size_t j = 0; term && j < point.size(); ++j)
-            if (e[j]) term *= rational_power(point[j], e[j]);
-        value += term;
-    }
-    return value != 0;
-}
-
 struct Annihilator::Data {
     size_t n;
     Poly f;
     std::vector<Poly> partials, operators;
+    std::vector<Poly> global_basis, columns;
+    Terms global;
     explicit Data(size_t width) : n(width), partials(width) {}
+
+    Z order_from_global(const Q& alpha, const Row& point) const {
+        Ring ring(n, Ring::Mode::Central);
+        const Terms linear{{Powers{0}, -alpha}, {Powers{1}, 1}};
+        std::vector<Terms> quotients;
+        for (;;) {
+            auto q = primary::divides(quotients.empty() ? global : quotients.back(), linear, 1);
+            if (!q) break;
+            quotients.push_back(std::move(*q));
+        }
+        // Strip a factor precisely when the smaller polynomial still
+        // kills the localized generator. The columns are normal forms,
+        // so their linear combination needs no initial reduction.
+        Z order = quotients.size();
+        for (const auto& q : quotients) {
+            Poly p;
+            for (const auto& [power, c] : q)
+                for (const auto& [m, v] : columns.at(power[0].get_ui())) add(p, m, c*v);
+            if (!ring.local_zero(std::move(p), global_basis, point)) break;
+            --order;
+        }
+        return order;
+    }
+
+    Z order_from_jets(const Q& alpha, const Row& point, bool presence_only) const {
+        // At precision k the first local relation occurs at min(k,e).
+        // If that value equals k the next lift distinguishes larger orders.
+        size_t remaining = 200000;
+        for (Z k = presence_only ? 1 : 2; ; k *= 2) {
+            Ring ring(n, Ring::Mode::Taylor, k);
+            ring.point = point;
+            ring.remaining = &remaining;
+            const auto gs = ring.basis(reduced_generators(ring, alpha));
+            Z order = k;
+            for (const auto& p : gs)
+                if (p.rbegin()->first.e[1] < order && ring.taylor_unit(p))
+                    order = p.rbegin()->first.e[1];
+            if (order < k || presence_only) return order;
+        }
+    }
 
     // Change the ordering and, in Taylor mode, translate s to alpha + s.
     std::vector<Poly> reduced_generators(const Ring& ring, const Q& alpha = 0) const {
@@ -363,10 +474,13 @@ Terms first_relation(const std::vector<Poly>& columns) {
 
 } // namespace
 
-Terms Annihilator::global_reduced_polynomial() const {
+const Terms& Annihilator::global_reduced_polynomial() const {
+    if (!data->global.empty()) return data->global;
     Ring ring(data->n, Ring::Mode::Central);
-    const auto gs = ring.basis(data->reduced_generators(ring));
-    std::vector<Poly> columns;
+    auto& gs = data->global_basis;
+    gs = ring.basis(data->reduced_generators(ring));
+    auto& columns = data->columns;
+    columns.clear();
     Poly p;
     add(p, ring.monomial(ring.one()), 1);
     auto s = ring.one();
@@ -376,7 +490,10 @@ Terms Annihilator::global_reduced_polynomial() const {
         columns.push_back(ring.normal_form(std::move(p), gs));
         if (columns.size() == next || columns.back().empty()) {
             auto relation = first_relation(columns);
-            if (!relation.empty()) return relation;
+            if (!relation.empty()) {
+                data->global = std::move(relation);
+                return data->global;
+            }
             next *= 2;
         }
         p.clear();
@@ -384,29 +501,15 @@ Terms Annihilator::global_reduced_polynomial() const {
     }
 }
 
-Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, const Z& bound) const {
-    // At precision k in t=s-alpha the first local relation occurs at
-    // min(k, multiplicity). Clearing a local denominator and reducing
-    // that polynomial times t^j forces a derivative-free leading
-    // layer nonzero at the point in at least one reducer. Lift only
-    // if the precision is exhausted and we have no global bound yet.
+Z Annihilator::local_reduced_multiplicity(const Q& alpha, const Row& point, bool presence_only) const {
     if (point.size() != data->n) throw std::invalid_argument("Invalid Bernstein point dimension.");
-    for (Z k = 2; ; k *= 2) {
-        if (bound > 0 && bound < k) k = bound;
-        Ring ring(data->n, Ring::Mode::Taylor, k);
-        ring.point = point;
-        const auto gs = ring.basis(data->reduced_generators(ring, alpha));
-        Z order = k;
-        for (const auto& p : gs)
-            if (p.rbegin()->first.e[1] < order && ring.taylor_unit(p))
-                order = p.rbegin()->first.e[1];
-        if (order < k || k == bound) return order;
+    if (data->global.empty()) {
+        try {
+            return data->order_from_jets(alpha, point, presence_only);
+        } catch (const Ring::UseGlobal&) {
+            global_reduced_polynomial();
+        }
     }
-}
-
-bool Annihilator::local_root(const Q& alpha) const {
-    // This test is used at the origin for the eigenvalue check.
-    if (data->f.begin()->first.total == 0) return false;
-    return alpha == -1 || local_reduced_multiplicity(alpha, Row(data->n), 1) != 0;
+    return data->order_from_global(alpha, point);
 }
 } // namespace atlas::monodromy_weyl

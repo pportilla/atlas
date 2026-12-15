@@ -1,0 +1,18 @@
+#pragma once
+
+#include "rational_sparse_json.hpp"
+
+namespace atlas::bernstein {
+
+struct Germ {
+    sparse_json::Terms f;
+    sparse_json::Row point;
+};
+
+// Discard local units and split off independent linear coordinate systems.
+// An empty list declines the optimization, leaving direct Weyl elimination.
+std::vector<Germ> independent_factors(const sparse_json::Terms& f, const sparse_json::Row& point);
+bool is_unit(const sparse_json::Terms& f, const sparse_json::Row& point);
+mpq_class rational_power(mpq_class base, mpz_class exponent);
+
+} // namespace atlas::bernstein
