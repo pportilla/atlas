@@ -500,6 +500,26 @@ For a coordinate monomial times a unit, with positive coordinate multiplicities 
 
 Before Weyl elimination, Atlas also looks at transverse plane curves. Write $f=F+w^a U$, where $F=f|_{w=0}$ and $a$ is the lowest positive power of the coordinate $w$. If $g^b$ exactly divides $F$ for an irreducible factor $g$ through the origin, and $g$ does not divide $U|_{w=0}$, then the smooth generic points of $w=g=0$ have transverse type $u^a+v^b$. There $dg$ is nonzero, and both $U$ and $F/g^b$ have local analytic roots of the required orders. Rescaling $w$ and $g$ by these roots gives the stated coordinates. For $a,b\ge2$, the roots $-(i/a+j/b)$ with $0<i<a$, $0<j<b$ occur in the transverse Bernstein–Sato polynomial. They also occur at the origin since a local Bernstein equation at the origin restricts to a neighbourhood meeting that stratum. Any candidate left undecided still passes to the Weyl test. [Weighted homogeneous isolated singularities and their Bernstein–Sato roots](https://arxiv.org/abs/1609.04801) · [Local root implementation](monodromy_local_b.cpp)
 
+### Critical components for the transverse search
+
+The [transverse composition search](monodromy.cpp) uses the components of
+$V(f,df)$ through the origin. Write $f=u\prod_i q_i^{a_i}$ with $u(0)\ne0$
+and $q_i$ distinct irreducible rational factors through the origin. The
+product rule gives the following local union
+
+$$
+\bigcup_{a_i>1}V(q_i)
+\ \cup\ \bigcup_{a_i=1}V(q_i,dq_i)
+\ \cup\ \bigcup_{i<j,\ a_i=a_j=1}V(q_i,q_j).
+$$
+
+The first union consists of hypersurfaces. For the search in codimension
+at least two, Atlas takes [minimal primes](primary_decomposition.cpp) of
+the other loci, discards components contained in the first union and
+removes containments between the remaining prime ideals. Each candidate
+map $h$ still has to satisfy the submersion test and the identity
+$f=G(h)$ with the full original equation, including its unit.
+
 ### Computing local Bernstein-Sato multiplicities
 
 The [native polynomial and root queries](monodromy_local_b.cpp) share the [left ideal implementation](monodromy_weyl.cpp). The graph computation above schedules critical pairs first by the sum of exponents of $u,s,\partial$ in their least common multiple. This computes low-order syzygies early. The monomial order still eliminates $u$.

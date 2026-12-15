@@ -598,6 +598,47 @@ std::vector<std::vector<size_t>> candidate_subsets(const primary::Basis& pool, s
     std::sort(subsets.begin(), subsets.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
     return subsets;
 }
+// Only the set of critical points on the zero fibre matters. Write the
+// germ as a unit times the product of its distinct prime powers. Away from
+// the repeated primes the product rule leaves the singular loci of single
+// factors and the pairwise intersections of distinct simple factors.
+// Each repeated prime is itself a component, of codimension one. Remove
+// every candidate contained in one before considering higher codimensions.
+using PrimeFrames = std::vector<std::pair<primary::Basis, primary::Basis>>;
+PrimeFrames critical_prime_candidates(const Terms& f, size_t n) {
+    const Powers origin(n);
+    primary::Basis simple, repeated;
+    for (auto& [g, m] : primary::factors(f, n)) {
+        if (g.count(origin)) continue;
+        (m == 1 ? simple : repeated).push_back(std::move(g));
+    }
+    PrimeFrames primes;
+    auto add = [&](const primary::Basis& locus) {
+        for (auto& prime : primary::minimal_primes(locus, n, true)) {
+            if (std::any_of(prime.begin(), prime.end(), [&](const Terms& g) { return g.count(origin); }))
+                continue;
+            if (std::any_of(repeated.begin(), repeated.end(),
+                            [&](const Terms& g) { return primary::member_lex(g, prime); }))
+                continue;
+            if (std::none_of(primes.begin(), primes.end(), [&](const auto& p) { return p.second == prime; }))
+                primes.emplace_back(primary::reduced(prime, n, false), std::move(prime));
+        }
+    };
+    for (size_t j = 0; j < simple.size(); ++j) {
+        const auto& g = simple[j];
+        primary::Basis locus{g};
+        bool smooth = false;
+        for (size_t i = 0; i < n; ++i) {
+            auto d = derivative(g, i);
+            if (d.count(origin)) { smooth = true; break; }
+            if (!d.empty()) locus.push_back(std::move(d));
+        }
+        if (!smooth) add(locus);
+        for (size_t i = 0; i < j; ++i) add({simple[i], g});
+    }
+    return primes;
+}
+
 // Search the critical components through the origin for a factorization
 // f = G(h_1,...,h_k) through k polynomials vanishing on a component of
 // codimension k. Candidates are the reduced generators of its prime and the
@@ -613,14 +654,17 @@ Json::Value transverse_compositions(const Terms& f, size_t n) {
         if (std::accumulate(e.begin(), e.end(), Z(0)) > 32) return rows;
     std::set<std::pair<primary::Basis, Terms>> emitted;
     try {
+        const auto primes = critical_prime_candidates(f, n);
+        if (primes.empty()) return rows;
         primary::Basis critical{f};
         for (size_t i = 0; i < n; ++i)
             if (auto d = derivative(f, i); !d.empty()) critical.push_back(std::move(d));
-        // Keep the minimal primes, which are the components of the critical locus.
-        std::vector<std::pair<primary::Basis, primary::Basis>> primes;
-        for (const auto& part : primary::decompose(critical, n, false))
-            if (std::none_of(primes.begin(), primes.end(), [&](const auto& p) { return p.first == part.prime; }))
-                primes.emplace_back(part.prime, primary::reduced(part.prime, n, true));
+        // The same partial derivatives serve every prime of the union.
+        // Defer factoring them until a positive-dimensional component
+        // actually needs a pool of candidate coordinates.
+        std::optional<primary::Basis> candidates;
+        // A singular locus can be contained in a pairwise intersection
+        // or conversely. Keep only the minimal primes of the whole union.
         auto contains = [](const primary::Basis& lex_basis, const primary::Basis& generators) {
             return std::all_of(generators.begin(), generators.end(),
                                [&](const Terms& g) { return primary::member_lex(g, lex_basis); });
@@ -628,7 +672,6 @@ Json::Value transverse_compositions(const Terms& f, size_t n) {
         for (const auto& [h, lex_prime] : primes) {
             if (std::any_of(primes.begin(), primes.end(), [&](const auto& other) {
                     return other.first != h && contains(lex_prime, other.first); })) continue;
-            if (std::any_of(h.begin(), h.end(), [&](const Terms& g) { return g.count(Powers(n)) != 0; })) continue;
             const int dim = primary::dimension_lex(lex_prime, n);
             if (dim < 1 || static_cast<size_t>(dim) + 2 > n) continue;
             const size_t k = n - static_cast<size_t>(dim);
@@ -637,10 +680,17 @@ Json::Value transverse_compositions(const Terms& f, size_t n) {
             for (const auto& g : h)
                 if (normalized.insert(lex_monic(g)).second) pool.push_back(g);
             const size_t generators = pool.size();
-            for (const auto& g : critical)
-                for (const auto& [factor, power] : primary::factors(g, n))
-                    if (normalized.insert(lex_monic(factor)).second && primary::member_lex(factor, lex_prime))
-                        factors.push_back(factor);
+            if (!candidates) {
+                candidates.emplace();
+                std::set<Terms> seen;
+                for (const auto& g : critical)
+                    for (auto& [factor, power] : primary::factors(g, n))
+                        if (seen.insert(lex_monic(factor)).second)
+                            candidates->push_back(std::move(factor));
+            }
+            for (const auto& factor : *candidates)
+                if (normalized.insert(lex_monic(factor)).second && primary::member_lex(factor, lex_prime))
+                    factors.push_back(factor);
             std::stable_sort(factors.begin(), factors.end(),
                              [](const Terms& a, const Terms& b) { return complexity(a) < complexity(b); });
             for (auto& g : factors) if (pool.size() < 10) pool.push_back(std::move(g));

@@ -288,6 +288,20 @@ class MonodromyTests(unittest.TestCase):
                 terms = parse(polynomial, names, bounded=False)
                 self.assertEqual(_transverse_compositions(terms, names), [])
 
+    def test_critical_components_with_units_and_repeated_divisors(self):
+        names = list("xyz")
+        # Two smooth factors meet along a curve. Its transverse germ
+        # retains the unit even though its critical set is unchanged.
+        source = "(1+z)*((x+y^2)^2-z^4)"
+        row, = _transverse_compositions(parse(source, names), names)
+        self.assertEqual(row["coordinates"], ["y^2+x", "z"])
+        self.assertEqual(row["transverse_germ"], "-u2^5-u2^4+u1^2*u2+u1^2")
+        self.assertEqual(row["expression"], "(1-T^4)/(1-T^2)")
+        # Here the singular curve of the simple factor lies in the
+        # repeated hypersurface, so it is absent from the minimal primes.
+        for source in ("(x+y^2)^2*(z^3+(x+y^2)^2)", "((x+y^2)^2-z^4)^3"):
+            self.assertEqual(_transverse_compositions(parse(source, names), names), [])
+
     def test_inconclusive_input_and_option_validation(self):
         with self.assertRaises(InputError):
             monodromy_zeta({"status": "inconclusive"})

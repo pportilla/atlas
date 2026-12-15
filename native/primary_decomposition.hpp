@@ -67,6 +67,8 @@ Polynomial substitute(const Polynomial& f, size_t axis, const Polynomial& image,
 std::optional<Components> split_comaximal(const Basis& rows, size_t width, bool lex);
 std::optional<Components> special_decomposition(const Basis& rows, size_t width, bool lex);
 Components decompose(const Basis& rows, size_t width, bool lex);
+// Minimal primes only. Containments are tested in lex order before conversion.
+std::vector<Basis> minimal_primes(const Basis& rows, size_t width, bool lex);
 using FractionMap = std::vector<std::pair<Polynomial,Polynomial>>;
 // Test inside the source coordinate ring, after clearing denominators which
 // have already been certified regular at this generic point.

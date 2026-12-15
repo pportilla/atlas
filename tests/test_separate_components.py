@@ -82,7 +82,9 @@ class SeparateStrictComponents(unittest.TestCase):
         for equation, names, planes, chi in cases:
             for engine, vertex, newton in routes:
               with self.subTest(planes=planes, variables=len(names), engine=engine):
-                with patch("engine.quick_budget.NEARBY_SHARE", 0.05):
+                # Exercise expiration independently of the speed of the
+                # minimal-prime computation on these linear factors.
+                with patch("engine.quick_budget.NEARBY_SHARE", 0):
                     request = {"polynomial": equation, "variables": names, "mode": "embedded",
                                "search": "quick", "compute": "cpu", "monodromy": True}
                     if newton:
@@ -101,7 +103,7 @@ class SeparateStrictComponents(unittest.TestCase):
                 for s in (Fraction(1), Fraction(2), Fraction(-1, 3), Fraction(5, 7), Fraction(3)):
                     self.assertEqual(value(expression, s), generic_arrangement_zeta(planes, len(names), s))
                 self.assertEqual(record["monodromy_check"]["status"], "verified")
-                # The optional search along the critical locus does not finish on these germs.
+                # The optional search reports its expired budget.
                 self.assertEqual(record["monodromy_zeta"]["nearby_search"]["status"], "stopped")
 
     def test_strata_of_two_planes_that_are_not_coordinates_are_counted(self):

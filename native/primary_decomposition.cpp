@@ -1143,6 +1143,16 @@ Components decompose(const Basis& rows, size_t n, bool lex) {
     return result;
 }
 
+std::vector<Basis> minimal_primes(const Basis& rows, size_t n, bool lex) {
+    RestoreMinimal restore;
+    minimal_only = true;
+    auto components = minimal_primes_of(decompose(rows, n, true));
+    std::vector<Basis> primes;
+    for (auto& item : components)
+        primes.push_back(lex ? std::move(item.prime) : basis(item.prime, n, 0));
+    return primes;
+}
+
 namespace {
 // A prime over a number field K is geometrically prime precisely when
 // X x_K X is irreducible. Over Qbar the Galois group acts transitively on
@@ -1414,16 +1424,11 @@ std::string operation(std::istream& input, const std::string& op) {
     // "minimal_primes": the minimal primes alone, each written as a prime
     // with an empty primary part. The containments that select them need
     // lex bases.
-    RestoreMinimal restore;
-    minimal_only = op == "minimal_primes";
-    auto result = decompose(generators,n,minimal_only || order=="lex");
-    if (minimal_only) {
-        result = minimal_primes_of(std::move(result));
-        for (auto& item : result) {
-            if (order != "lex") item.prime = basis(item.prime,n,0);
-            item.primary.clear();
-        }
-    }
+    Components result;
+    if (op == "minimal_primes") {
+        for (auto& prime : minimal_primes(generators, n, order == "lex"))
+            result.push_back({{}, std::move(prime)});
+    } else result = decompose(generators, n, order == "lex");
     out << result.size() << '\n';
     for (const auto& item : result) {
         out << item.primary.size() << ' ' << item.prime.size() << '\n';
