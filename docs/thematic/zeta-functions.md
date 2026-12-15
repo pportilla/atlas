@@ -316,7 +316,7 @@ print(Q.multiplicities["-1/3"])            # 0
 ```
 
 - `.roots` gives the distinct roots found in increasing order as rational numbers. The complete result has `.complete` equal to `True`, with `.degree` and the factored string `.expression`. A restricted query leaves both fields at `None`.
-- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point. The `.method` field reports `coordinate` for a coordinate product or smooth equation, `tensor` for simplification by units or independent variables, `power` for a single block with a common power, `brieskorn` for an isolated critical point solved by lattice saturation, `relative` for a finite projection to a line, and `weyl` for differential operator elimination.
+- `.equation` retains its input ring `.ambient`. Read `.point` for the evaluation point. The `.method` field reports `coordinate` for a coordinate product or smooth equation, `tensor` for simplification by units or independent variables, `power` for a single block with a common power, `brieskorn` for an isolated critical point solved by lattice saturation, `power-fibre` for coordinate powers with a mixed coefficient, `relative` for a finite projection to a line, and `weyl` for differential operator elimination.
 - For a coordinate monomial times a local unit of total monomial degree over 10000, a full result uses `.progressions`. Each entry $a$ stands for the product of $(s+j/a)$ from $j=1$ through $a$. Then `.roots` and `.multiplicities` are `None`. Query selected roots to read their orders without expanding the product.
 
 For an isolated critical point Atlas can use the Brieskorn lattice. It certifies a finite local Jacobian algebra, computes the action on the saturated lattice and reads the root orders from a minimal polynomial. This method also works when the polynomial has other critical points away from the marked point. [Finite computation and bounds](../../native/resolution-algorithms.md#isolated-critical-points)
@@ -325,10 +325,22 @@ For a critical curve Atlas can keep one coordinate as a parameter. It checks tha
 
 ```atlas
 t,y1,y2 = coordinates("t","y1","y2",coeffs=QQ)
-f = y1^3+y2^3+t^3*y1*y2
+f = y1^3+y2^3+(t+y1)^3*y1*y2
 B = bernstein_sato(f)
 Q = bernstein_point_quotient(f)
 print(B.method, B.degree, Q.expression)    # relative 13 (s+7/9)
+```
+
+For [coordinate powers over a coefficient](#coordinate-powers-over-a-coefficient),
+Atlas can compute the Bernstein polynomial using just the shift equations
+of the coefficient. It also computes the point quotient this way.
+[Power fibre calculation](../../native/resolution-algorithms.md#bernstein-calculation-for-coordinate-powers)
+
+```atlas
+f = y1^3+y2^3+t^3*y1*y2
+B = bernstein_sato(f)
+Q = bernstein_point_quotient(f)
+print(B.method, B.degree, Q.expression)    # power-fibre 13 (s+7/9)
 ```
 
 The command `./atlas algebra bernstein-sato --vars x,y --poly 'x*y*(x-y)' --roots=-1,-2/3` runs the same native calculation. When the lattice calculation is unavailable, the general method computes a global polynomial and tests its roots locally. A query for selected roots first tries local reductions and switches to the shared global calculation if they grow too large. Both elimination methods can require large Gröbner bases. [Algorithm and correctness](../../native/resolution-algorithms.md#computing-local-bernstein-sato-multiplicities)

@@ -1,11 +1,13 @@
 // Local Bernstein–Sato polynomials and nearby monodromy witnesses.
 #include "monodromy_local_b.hpp"
 #include "bernstein_factors.hpp"
+#include "bernstein_fibre.hpp"
 #include "bernstein_lattice.hpp"
 #include "monodromy_weyl.hpp"
 #include "local_monomial.hpp"
 #include "primary_decomposition.hpp"
 #include <algorithm>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -280,6 +282,111 @@ struct LocalProduct {
     }
 };
 
+// The coefficient is much smaller than the full germ. Cache the
+// equations of each shift and reuse the factor annihilators in the
+// presence of overlapping integral translates.
+struct FibreCoefficient {
+    std::optional<Powers> axes;
+    std::optional<LocalProduct> product;
+    std::optional<Roots> base;
+    std::map<unsigned long,Roots> cache;
+
+    FibreCoefficient(const Terms& f, const Row& point) : axes(coordinate_model(f,point)) {
+        if (!axes) product.emplace(f,point);
+    }
+
+    bool expandable() const {
+        Z total;
+        if (axes) for (const auto& k : *axes) total += k;
+        return total <= 100000;
+    }
+
+    const Roots& ordinary() {
+        if (!base) {
+            if (axes) add_coordinate_roots(base.emplace(),*axes);
+            else base = product->roots();
+        }
+        return *base;
+    }
+
+    Roots shifted(unsigned long h) {
+        const auto& b = ordinary();
+        if (h == 1) return b;
+        Roots result;
+        bool overlap = false;
+        for (const auto& [root,e] : b)
+            for (unsigned long j = 0; j < h; ++j)
+                if (!result.try_emplace(root-j,e).second) overlap = true;
+        if (!overlap) return result;
+
+        // Only a collision needs a lift. A block which was already
+        // a power g^m now uses the shift by mh for g.
+        result.clear();
+        for (auto& part : product->parts) {
+            if (part.axes) {
+                for (const auto& e : *part.axes)
+                    for (Z i=1; i<=h*e; ++i) ++result[-Q(i)/e];
+            } else {
+                const auto m = part.germ.power;
+                if (m > std::numeric_limits<unsigned long>::max()/h)
+                    throw std::overflow_error("Bernstein power shift too large.");
+                for (const auto& [root,e] :
+                     part.annihilator().local_power_multiplicities(m*h,part.germ.point))
+                    result[root*h] += e;
+            }
+        }
+        return result;
+    }
+
+    const Roots& reduced(unsigned long h) {
+        auto [it,fresh] = cache.try_emplace(h);
+        auto& table = it->second;
+        if (fresh) {
+            table = shifted(h);
+            for (unsigned long i=1; i<=h; ++i) {
+                auto p = table.find(-Q(i));
+                if (p == table.end()) throw std::logic_error("A Bernstein shift lacks a universal factor.");
+                if (--p->second == 0) table.erase(p);
+            }
+        }
+        return table;
+    }
+
+    Z order(unsigned long h, const Q& T) {
+        if (axes) {
+            if (T >= 0 || T < -Q(h)) return 0;
+            Z e;
+            for (const auto& k : *axes)
+                if (k && mpz_divisible_p(k.get_mpz_t(),T.get_den_mpz_t())) ++e;
+            return e;
+        }
+        const auto& table = reduced(h);
+        auto it = table.find(T);
+        Z e = it == table.end() ? Z(0) : it->second;
+        if (T.get_den() == 1 && T < 0 && T >= -Q(h)) ++e;
+        return e;
+    }
+};
+
+// The coefficient may be based at any zero. Fibre coordinates must
+// vanish at the point, which is exactly the critical section.
+std::optional<power_fibre::Model> fibre_at(const Terms& f, const Row& point, Row& marked) {
+    auto m = power_fibre::split(f,point.size());
+    if (!m) return {};
+    for (auto i : m->axes) if (point[i]) return {};
+    for (auto i : m->base) marked.push_back(point[i]);
+    if (bernstein::is_unit(m->coefficient,marked)) return {};
+    return m;
+}
+
+std::optional<Roots> fibre_orders(const Terms& f, const Row& point, const Roots* selected) {
+    Row marked;
+    auto model = fibre_at(f,point,marked);
+    if (!model) return {};
+    FibreCoefficient coefficient(model->coefficient,marked);
+    return power_fibre::polynomial(*model,coefficient,selected);
+}
+
 // A product in independent coordinate spaces gives a tensor product
 // over Q[s] before and after quotienting by the point ideals. Thus
 // the scalar ideal of the quotient is the sum of the factor ideals.
@@ -295,6 +402,22 @@ Roots point_orders(const Terms& f, const Row& point, std::string& method) {
         return monomial(*model,point.size());
     }
 
+    Row marked;
+    if (auto model = fibre_at(f,point,marked)) {
+        method = "power-fibre";
+        if (model->base.size()+model->axes.size() < point.size()) return {};
+        // In the zero coset the point ideal removes every nonconstant
+        // monomial. When all mixed exponents exceed one, the derivative
+        // at a smooth base point also removes the last generator.
+        bool omit_smooth = marked.size() == 1 &&
+            std::none_of(model->mixed.begin(),model->mixed.end(),[](const Z& a) { return a == 1; });
+        Roots result;
+        Q offset = power_fibre::shift(*model,Powers(model->axes.size()));
+        std::string base_method;
+        for (const auto& [root,e] : point_orders(model->coefficient,marked,base_method))
+            if (!omit_smooth || root != -1) result[model->gap*root-offset] = e;
+        return result;
+    }
     LocalProduct product(f,point);
     method = product.method;
     size_t variables = 0;
@@ -392,6 +515,10 @@ Json::Value bernstein_sato(const Terms& terms, size_t width, const Json::Value& 
         } else {
             for (auto& [root, power] : orders) power = monomial_multiplicity(*powers, root);
         }
+    } else if (auto fibre = fibre_orders(f,point,complete ? nullptr : &orders)) {
+        orders = std::move(*fibre);
+        out["method"] = "power-fibre";
+        if (complete) for (const auto& [root,e] : orders) degree += e;
     } else {
         LocalProduct product(f, point);
         if (complete) {
@@ -450,10 +577,19 @@ Json::Value local_eigenvalues(const sparse_json::Terms& terms, std::size_t width
             // Malgrange--Kashiwara identifies their exponentials with the
             // union of Milnor cohomology eigenvalues in the germ.
             Q alpha = residue - 1;
+            std::optional<Roots> fibre;
+            bool tried_fibre = false;
             for (std::size_t shift = 0; shift < width; ++shift, --alpha) {
                 decision["tested_roots"].append(alpha.get_str());
                 bool present = model ? monomial_multiplicity(*model, alpha) != 0 : transverse_plane_root(transverse, alpha);
-                if (!model && !present) {
+                if (!model && !present && !tried_fibre) {
+                    Roots queries;
+                    for (size_t j=shift; j<width; ++j) queries.emplace(alpha+shift-j,0);
+                    fibre = fibre_orders(f,Row(width),&queries);
+                    tried_fibre = true;
+                }
+                if (fibre) present = fibre->at(alpha) != 0;
+                else if (!model && !present) {
                     if (!product) product.emplace(f, Row(width));
                     present = product->order(alpha, true) != 0;
                 }

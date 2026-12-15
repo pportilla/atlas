@@ -1492,6 +1492,164 @@ Reduce $q_j P_j$ to zero, multiplying by local units as needed. Back substitutio
 
 At a root $z$ of the power polynomial, let $i$ and $l$ be the first and last indices with $b(mz+j)=0$ among $0\le j<m$. Localizing in $s$ at $mz$ makes $M_0=M_i$ and $M_{l+1}=M_m$. Translation of the parameter therefore computes the order by adding the orders of $q_j$ at $mz+i+j$ for $0\le j\le l-i$. Later terms through $m-1-i$ are zero at this argument. The greatest required index is at most the largest integral gap smaller than $m$ between two roots of $b$, taking zero if there is no such positive gap. This bounds the number of lifts even when the power is large.
 
+### Bernstein calculation for coordinate powers
+
+The [fibre solver](bernstein_fibre.hpp) uses the [same partition](power_fibre.hpp)
+as the [zeta integral](#coordinate-powers-over-a-resolved-coefficient).
+It works at $(x_0,0)$ where $f(x_0)=0$ for
+
+$$
+ F=f(x)y^\lambda+\sum_{i=1}^p c_i y_i^{K_i},\qquad
+ p\ge2,\quad c_i\ne0,\quad\lambda_i>0,\quad
+ \sigma=1-\sum_i\lambda_i/K_i>0.
+$$
+
+Rescaling $y$ and multiplying by a constant makes all $c_i=1$ over
+the algebraic closure. Use the polynomials $B_h(T)$ for shifts of
+the **coefficient** $f^T$ [computed above](#powers-and-quadratic-coordinates).
+For $0\le b_i<K_i-\lambda_i$ keep the representatives satisfying
+$\sum_i\lfloor(b_i+\lambda_i r)/K_i\rfloor<r$ for all positive integers
+$r$. The largest feasible $r$ before this strict test is computed by
+iterating the floor sum from its upper bound
+$\lfloor(\sum b_i/K_i)/\sigma\rfloor$. For a kept representative put
+
+$$
+ w_i=b_i+1,\qquad
+ A(r)=\sum_i\left\lceil(\lambda_i r-b_i)/K_i\right\rceil,\qquad
+ h=\min\{r\ge1:A(r)<r\}.
+$$
+
+Iterating $A(r)+1$ from one finds $h$, since the map is monotone
+and $A(r)<r$ for $r\ge p/\sigma$. A consistency check is
+$\sum_b h=\prod K_i$. To see this, on each cycle of $b\mapsto
+b-\lambda$ modulo the $K_i$, follow the two-sided walk with increment
+one minus the number of coordinates that wrap around. The drift is
+$\sigma$. The test on $b$ says precisely that the current value
+exceeds all past values, and $h$ is the time to the next such record.
+
+For each kept $b$ take the following polynomial, up to monic
+normalization, at $T=(s+\sum_i w_i/K_i)/\sigma$.
+
+$$
+ \frac{B_h(T)}{\prod_{j=1}^h(T+j)}
+ \prod_i\prod_{\substack{l\ge0\\w_i+lK_i\le\lambda_i h}}
+            \left(T+\frac{w_i+lK_i}{\lambda_i}\right)
+$$
+
+Each division is exact by evaluating the shift equation at $-j$.
+Take the lcm over $b$ and multiply by $s+1$ once. A selected order
+uses divisibility tests in the progressions. If a single $K_i$
+is too large for enumeration, the possible $T$ are among the
+translated coefficient roots and the indicated progressions through
+the height bound. The equation for $s$ then determines $b_i$ exactly.
+The separate order calculation for a monomial coefficient uses
+arbitrary precision exponents throughout.
+
+**Why the formula works.** Use the reduced Bernstein module with
+generator $v$ and extra relations $(F,\partial F)v=0$ as above.
+The Euler equations give $f y^\lambda v=y_i^{K_i}v=0$ because
+$\sigma\ne0$. All $y_i$ act locally nilpotently. Thus one may work
+with coefficients local in $x$ and polynomial in $y$, since every
+further local denominator is already invertible by a finite geometric
+series on each vector. The scalar minimal polynomial is unchanged
+by passing to the quotient by the images of $\partial_{y_i}$.
+Indeed a module with locally nilpotent $y_i$ is freely generated
+over the polynomial ring in the derivatives by the simultaneous
+kernel of the $y_i$. This follows by successively subtracting
+derivatives of kernel vectors starting at the highest nonzero
+$y_i$ power.
+
+Group $y$ degrees modulo the columns of $G=\operatorname{diag}(K_i)
+-\lambda\mathbf1^\top$. Each class has a unique nonnegative
+representative of smallest $\sum b_i/K_i$. A smaller one would be
+$b-Gk\ge0$ with $\sum k_i=r>0$, exactly the failed floor test.
+At $r=0$ only $k=0$ works once $b_i<K_i$. In particular the
+test at $r=1$ gives $b_i<K_i-\lambda_i$.
+
+Here are details of the operator reduction in one class.
+Expand $F^s$ in the terms indexed by $l\ge0$, with coefficient
+$(s)_{\underline{\sum l_i}} f^{s-\sum l_i}/l!$ and $y$ exponent
+$\lambda s+Gl$. The expansion is faithful after inverting $f$
+since each added monomial has positive weight $\sigma$.
+Use independent scalar variables $T=s-\sum l_i$ and
+$z_i=\lambda_i T+K_i l_i+w_i$. In the component of degree
+$b+Gl$ a shift $\delta=b+Gk$ comes from index $l-k$.
+Put $r=\sum k_i$ and $M_r=D_x[T] f^{T+r}$. Dividing out
+the common factorial coefficient identifies the contributions
+from operators of this shift with
+
+$$
+ c_k\prod_{\delta_i<0}(z_i)^{\overline{-\delta_i}}\,
+ M_r[z],\qquad
+ c_k=\frac{\prod_i(l_i)_{\underline{k_i}}}
+                 {(T+1)^{\overline r}} .
+$$
+
+Overlines denote rising factorials. Negative lengths mean the
+reciprocals given by the factorial recurrence. The extra polynomial
+for a negative shift is forced by the required derivatives.
+Every remaining polynomial multiplier in $T,z$ is available from
+$s$ and the $y$ Euler operators. Equality of these rational
+coefficient expressions is equivalent to an operator relation.
+For finitely many shifts, reindex from their componentwise minimum
+so the new factorial lengths in the numerator are nonnegative.
+The falling factorials then give precisely the zero coefficients
+at the edges of the series. In the derivative quotient all negative
+shifts disappear and the other terms are taken modulo the $z_i$,
+by moving derivatives to the left.
+
+For $\delta\ge0$, one has $r\ge0$ and $k_i\ge
+\lceil(\lambda_i r-b_i)/K_i\rceil\ge0$. At heights $r<h$ an
+available shift has equality everywhere. At height $h$ an extra
+increment gives a multiple of $y_i^{K_i}$. At $h-1$ all
+$\delta_i\ge\lambda_i$, since $A(h-1)=A(h)=h-1$.
+This is the first available height with that property.
+The relations from $F_{y_i}$ below $h$ cancel on substitution
+of $z=0$, since at $\delta_i=K_i-1$ the successive coefficient
+ratio is $-\lambda_i/K_i$.
+
+For clarity, localize at $T=-a$, $a>0$, and $z=0$. Put
+$u=T+a$ and let $q$ count the equalities $w_i+l K_i=\lambda_i a$
+with $l\ge0$. The coefficient of an available shift, up to units,
+has a numerator factor $z_i-u\lambda_i$ for each such index
+whose increment is taken. All these increments are forced when
+$r\ge a$. A denominator $u$ occurs exactly when $a$ is an integer
+and $r\ge a$. If $q>0$ in this situation, one may cancel that
+denominator before projection. Lower one of the counted $k_i$
+to $l$ and transfer the excess to another coordinate. This gives
+a negative shift at $i$, replacing $z_i-u\lambda_i$ by $z_i$
+up to units and leaving all other local factors unchanged.
+Subtract this discarded contribution. No further relation is
+lost because evaluation at $z=0$ over the fraction field kills
+every discarded shift. Thus the available terms project to
+$M_0$, except when $a$ is integral and $q=0$, where they give
+$M_0+u^{-1}M_a$. In that exception all $M_r$ for $r\ge a$
+equal $M_a$ locally. The extra summand is killed by arbitrarily
+high shifts containing a pure power.
+
+The Jacobian relations at $h-1$ and the pure powers at $h$
+therefore kill $u^{q-[a\in\mathbf Z]}M_h$ for $a\le h$,
+and $M_h$ for $a>h$. For $a=h$ one has $q=0$ and the
+derivatives of $f$ are included in $u^{-1}M_h$ by differentiation.
+At an integer $a>h$ with $q=0$ the additional intersection
+$M_0\cap u^{-1}M_a$ lies in $M_{a-1}\subseteq M_h$.
+Indeed a coefficient operator on $f^{T+a}$ divisible by $u$
+on evaluation has constant term divisible by $u$, and each
+derivative on the right extracts $u$. Later relations lie in
+the same submodules by the forced increments and the inclusions
+$M_{r+1}\subset M_r$. For $a\le0$ every nonnegative shift has
+unit factorial factors locally and $M_0=M_h$. Reading off the
+annihilator now gives exactly the displayed polynomial.
+
+For the point quotient only $b=0$ survives. All nonconstant
+monomials are killed, leaving the point polynomial of $f$ at
+$T=(s+\sum_i 1/K_i)/\sigma$. The extra intersection above at
+$a=1,q=0$ also kills the partial derivatives of $f$. This can
+remove the factor for a smooth univariate coefficient when
+all $\lambda_i>1$. In higher dimension a smooth coefficient
+already has trivial point quotient. Any unused coordinate
+also gives the constant polynomial one.
+
 ### Restricting equations to a graph
 
 For a row linear in a coordinate, written $av+b$, its locus in $D(a)$ is the

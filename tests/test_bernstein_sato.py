@@ -382,11 +382,91 @@ Q = bernstein_point_quotient(f, point=[1,-2,0,0,0])
             self.assertNotEqual(script.returncode, 0)
             self.assertIn(message, script.stderr)
 
+    def test_power_fibre_and_independent_coordinate_shear(self):
+        # The shear x -> x+y invokes the relative calculation directly.
+        for f in ("x^3*y*z+y^3+z^3", "x*y^2*z+y^4+z^5",
+                  "x*y^2*z^2+y^5+z^4", "x^2*y*z^2+y^2+z^5"):
+            with self.subTest(f=f):
+                lines = self.both(f"""
+                    x,y,z = coordinates("x","y","z")
+                    f = {f}
+                    g = {f.replace("x","(x+y)")}
+                    B = bernstein_sato(f)
+                    G = bernstein_sato(g)
+                    Q = bernstein_point_quotient(f)
+                    H = bernstein_point_quotient(g)
+                    print(B.method, G.method, Q.method, H.method)
+                    print(B.expression == G.expression, Q.expression == H.expression)
+                    print(bernstein_sato(f, roots=G.roots).multiplicities == G.multiplicities)
+                """)
+                self.assertEqual(lines, ["power-fibre relative power-fibre relative", "True True", "True"])
+
+    def test_power_fibre_integral_overlap(self):
+        # The roots -1/2 and -3/2 of the coefficient overlap under a
+        # shift. The four-variable elimination checks the resulting order.
+        from engine.monodromy import _request
+        from engine.point_geometry import encode_terms
+        from engine.polynomial import parse
+
+        def compute(f):
+            terms = encode_terms(parse(f,list("xyzw")))
+            return _request("bernstein_sato", width=4, terms=terms)
+
+        fast = compute("(x^4+w^4)*y*z+y^3+z^3")
+        direct = compute("((x+y)^4+w^4)*y*z+y^3+z^3")
+        self.assertEqual((fast["method"],direct["method"]), ("power-fibre","weyl"))
+        self.assertEqual(fast["multiplicities"], direct["multiplicities"])
+        self.assertEqual(fast["multiplicities"]["-7/6"], "1")
+
+    def test_power_fibre_multiple_axes_and_unused_coordinate(self):
+        lines = self.both("""
+            x,y,z,w,t = coordinates("x","y","z","w","t")
+            f = (x^2+w^3)*y*z*t+y^6+z^8+t^10
+            B = bernstein_sato(f)
+            Q = bernstein_point_quotient(f)
+            print(B.method, B.degree, B.multiplicities["-1"], Q.expression)
+            g = (x^2+w^3)^2*y*z+y^6+z^10
+            G = bernstein_sato(g)
+            print(G.method, G.degree, bernstein_point_quotient(g).expression)
+            print_json(orders=bernstein_sato(g, roots=["-103/180","-19/30",-2,-7]).multiplicities)
+        """)
+        self.assertEqual(lines[:2], ["power-fibre 579 4 (s+647/720)", "power-fibre 156 1"])
+        self.assertEqual(json.loads(lines[2])["orders"], {"-103/180":1, "-19/30":1, "-2":1, "-7":0})
+
+    def test_power_fibre_at_another_zero_of_the_coefficient(self):
+        lines = self.both("""
+            x,y,z = coordinates("x","y","z")
+            f = x^2*(x-3)^3*y*z+y^4+z^6
+            B = bernstein_sato(f, point=[3,0,0])
+            Q = bernstein_point_quotient(f, point=[3,0,0])
+            g = x^3*y*z+y^4+z^6
+            print(B.method, Q.method, B.expression == bernstein_sato(g).expression)
+            print(Q.expression == bernstein_point_quotient(g).expression)
+        """)
+        self.assertEqual(lines, ["power-fibre power-fibre True", "True"])
+
+    def test_power_fibre_large_exponents(self):
+        k = 2**64+15
+        for equation, alpha in (
+                (f"x^2*y*z+y^4+z^{k}", Fraction(5*k+4, 8*k)),
+                (f"x^{k}*y*z+y^4+z^6", Fraction(5*k+7, 12*k))):
+            with self.subTest(equation=equation):
+                lines = self.both(f"""
+                    x,y,z = coordinates("x","y","z")
+                    f = ({2**100+39}/7)*({equation})
+                    B = bernstein_sato(f, roots=[-1,"{-alpha}","-1/4"])
+                    Q = bernstein_point_quotient(f)
+                    print(B.method, Q.method, Q.expression)
+                    print_json(orders=B.multiplicities)
+                """)
+                self.assertEqual(lines[0], f"power-fibre power-fibre (s+{alpha})")
+                self.assertEqual(json.loads(lines[1])["orders"], {"-1":3, str(-alpha):1, "-1/4":0})
+
     def test_relative_bernstein_orders_and_point_quotient(self):
         # The independent operator elimination gives a triple root at -1.
         lines = self.both("""
             x,y,z = coordinates("x","y","z")
-            f = y^3+z^3+x^3*y*z
+            f = y^3+z^3+(x+y)^3*y*z
             B = bernstein_sato(f)
             A = bernstein_sato(f, roots=["-1","-7/9","-4/9"])
             Q = bernstein_point_quotient(f)
@@ -417,7 +497,7 @@ Q = bernstein_point_quotient(f, point=[1,-2,0,0,0])
     def test_relative_derivative_words(self):
         lines = self.both("""
             x,y,z = coordinates("x","y","z")
-            f = y^4+z^5+x*y^2*z
+            f = y^4+z^5+(x+y)*y^2*z
             B = bernstein_sato(f)
             Q = bernstein_point_quotient(f)
             print(B.method, B.degree, Q.expression)
