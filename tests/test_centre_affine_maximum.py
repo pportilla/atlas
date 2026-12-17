@@ -9,6 +9,17 @@ from engine.native_library import replay_scope
 
 
 class AffineCentreMaximum(TestCase):
+    def test_linear_jets_at_a_translated_point_and_a_missing_direction(self):
+        x, y, z, w = axes = np.symbols("x y z w")
+        a, b, c, t = point = x-2, y+1, z, w-3
+        for f in ((2**97+1)*a*b+c*t, (a+b)**2+c*t+b**3):
+            with self.subTest(f=f):
+                args = axes, (), 4, (f,), [], [point], {}, []
+                with patch.dict(os.environ, ATLAS_LINEAR_ALGEBRA="0"):
+                    reference = centres.maximum(*args)
+                self.assertEqual(centres.maximum(*args), reference)
+                self.assertEqual(reference[2], point)
+
     def test_earlier_nonlinear_contact_at_translated_points_and_permuted_axes(self):
         x, y, z = variables = np.symbols("x y z")
         origin = (x-2, y+3, z-5)

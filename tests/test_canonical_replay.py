@@ -1,5 +1,7 @@
 from copy import deepcopy
 import json
+from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +16,34 @@ class CanonicalReplayTests(unittest.TestCase):
     def setUpClass(cls):
         cls.request = dict(polynomial="(x+y)^2+z^3+x^3", variables=list("xyz"), search="quick")
         cls.record = json.loads(json.dumps(resolve(cls.request)))
+
+    def test_smooth_strict_transform_with_a_multiple_exceptional_trace(self):
+        from engine.resolution_zetas import replay_zetas
+
+        atlas = Path(__file__).resolve().parents[1] / "atlas"
+        f = "w*(x*z-y^2)^2+x^4*y+(x*z-y^2)*z^3+w^6"
+        for mode, axes in (("embedded", "x,y,z,w"), ("intrinsic", "z,y,x,w")):
+            with self.subTest(mode=mode):
+                command = [atlas, "resolve", "--vars", axes, f, "--mode", mode, "--quick", "--json"]
+                if mode == "embedded":
+                    command.append("--zetas-only")
+                saved = json.loads(subprocess.check_output(command, timeout=40))
+                self.assertEqual(saved["status"], "resolved")
+                self.assertEqual(saved["steps"][0]["invariant"], ["5", "0", "1", "0", "1", "0", "1", "0", "oo"])
+                self.assertIn("shared boundary divisor", {step["rule"] for step in saved["steps"]})
+                self.assertEqual(saved["dual_complex"]["status"], "complete")
+                if mode == "intrinsic":
+                    self.assertEqual(dual_complex(saved), saved["dual_complex"])
+                else:
+                    check = saved["monodromy_check"]
+                    self.assertEqual(check["status"], "verified")
+                    self.assertEqual({p["value"]: p["eigenvalue_order"] for p in check["poles"]},
+                                     {"-1": 1, "-19/24": 24, "-253/324": 324})
+                    replay = replay_zetas(dict(record=saved, zetas=["topological", "monodromy"]))
+                    self.assertEqual(replay["monodromy_zeta"]["expression"],
+                                     "(1-T^24)*(1-T^324)/((1-T^6)*(1-T^36))")
+                    self.assertEqual(replay["topological_zeta"]["expression"],
+                                     saved["topological_zeta"]["expression"])
 
     def test_missing_and_repeated_pivots_fail_in_both_modes(self):
         self.assertEqual(self.record["engine"], "canonical-blowups")

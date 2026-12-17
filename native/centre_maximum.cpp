@@ -15,6 +15,7 @@
 #include "chart_expr.hpp"
 #include "membership_certificate.hpp"
 #include "finite_locus.hpp"
+#include "local_monomial.hpp"
 #include "point_jet.hpp"
 #include "groebner.hpp"
 #include "device_rational.hpp"
@@ -3236,6 +3237,35 @@ V isolated_points(const V& request) {
     return true;
 }
 
+// On affine space without a boundary, independent affine-linear jets
+// below order d cut out a single reduced point. At an order-d point
+// their linear parts are (d-1)-st partials of the initial form. Thus the
+// tangent form needs all the parameters. Each maximal contact removes
+// one parameter and the initial coefficients still need all the others:
+// a missing direction would also annihilate the original tangent form.
+// The successive residual orders are therefore one, then infinity.
+// Use whole linear equations, not linearizations, to certify the locus
+// on the entire chart. The caller has already checked it is nonempty.
+std::optional<V> linear_jet_point(const Variables& variables, const Ideal& jets, unsigned order) {
+    Ideal linear;
+    for (const auto& g : jets)
+        if (atlas::local::max_total_degree(g.terms()) == 1) linear.push_back(g);
+    if (linear.size() < variables.size()) return {};
+    const Ideal point = ideal_basis(variables, linear);
+    if (!rational_point(variables, point)) return {};
+    Invariant value;
+    for (size_t i = 0; i < variables.size(); ++i) {
+        value.push_back({false, Q(i == 0 ? order : 1)});
+        value.push_back({false, Q(0)});
+    }
+    value.push_back({true, Q(0)});
+    V out;
+    out["value"] = invariant_row(value);
+    out["key"] = V(Json::arrayValue);
+    out["centre"] = json_rows(variables, point);
+    return out;
+}
+
 // engine/centres.py `maximum`.
 V maximum(const V& request) {
     Variables original;
@@ -3371,6 +3401,11 @@ V maximum(const V& request) {
         std::vector<Ideal> live_pieces;
         for (const auto& w : pieces_live) if (!frame.empty(joined(locus, w))) live_pieces.push_back(w);
         if (settings->record) record_dimensions(frame, locus, pieces_live, order);
+        if (order > 1 && !request["order_only"].asBool() && !live_pieces.empty() && strict.size() == 1 &&
+            chart.empty() && divisors.empty() && away.empty() && dimension == original.size() &&
+            atlas::certificate::enabled()) {
+            if (auto point = linear_jet_point(original, locus, order)) return *point;
+        }
         State state;
         state.frame = piece.frame;
         for (const auto& g : own) state.coll.push_back({Exponents{}, g, Q(long(order))});

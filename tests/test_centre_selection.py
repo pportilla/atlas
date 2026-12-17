@@ -4,12 +4,30 @@ from itertools import combinations
 from random import Random
 import unittest
 
-from engine.centre_weights import level_weights, maximum_indices, surface_maxima
+from engine.centre_weights import centre_rows, level_weights, maximum_indices, surface_maxima
 from engine.centres import _intersection
 from engine import native_polynomial as np
 
 
 class CentreSelection(unittest.TestCase):
+    def test_shared_divisor_requires_containment_and_transversality_on_every_chart(self):
+        x, y, z, w = axes = np.symbols("x y z w")
+
+        def chart(f):
+            return dict(width=4, ambient=[], strict=centre_rows(axes, [f]),
+                        failures=[["F", "strict", "H"]],
+                        divisors={"H": centre_rows(axes, [x]), "F": centre_rows(axes, [y])})
+
+        def choose(*charts):
+            return level_weights("boundary_pair", (), pair=["H", "F"], charts=charts)
+
+        good = chart(x+y*z)
+        self.assertEqual(choose(None, good), [None, centre_rows(axes, [y, x])])
+        self.assertIsNone(choose(good, chart(x+z**2)))
+        tangent = chart(y+x**2)
+        tangent["failures"].append(["strict", "F"])
+        self.assertIsNone(choose(good, tangent))
+
     def test_global_maximum_agrees_with_exact_padded_order(self):
         rng = Random(28)
         huge = 2**130 + 1

@@ -347,20 +347,50 @@ Json::Value strict_surface(const Json::Value& request) {
     return selected;
 }
 
+// In higher dimension, keep the first exceptional H as the sole old
+// divisor on the smooth strict transform S. Immediately after blowing up
+// a centre of order > 1 for H|S, the newest F can share a divisor on
+// S with H. Where S contains H intersect F and is transverse to F,
+// the centre is Cartier on S. Blowing it up leaves S unchanged, replaces
+// that part of F|S by the new trace, and subtracts one copy from H|S.
+// Keep the birth of F on S.
+Json::Value trace_pair(const Json::Value& history) {
+    if (history.size() < 2) return {};
+    const auto& first = history[0][1];
+    if (!first.isNull() && (first.empty() || Q(first[0].asString()) <= 1)) return {};
+    for (Json::ArrayIndex i = 1; i < history.size(); ++i) {
+        const auto& value = history[i][1];
+        if (value.size() < 3 || value[0] != "1" || value[1] != "1") return {};
+    }
+    const auto& last = history[history.size()-1];
+    if (last[1][2] == "inf" || Q(last[1][2].asString()) <= 1) return {};
+    Json::Value pair(Json::arrayValue);
+    pair.append(history[0][0]);
+    pair.append(last[0]);
+    return pair;
+}
+
 // A pair of exceptional divisors in a normal crossings boundary cuts a
-// smooth curve. If it lies on the smooth strict surface, the three cannot
-// meet transversely there. Take the same pair on every affected chart.
+// smooth codimension-two centre. If it lies on the strict transform,
+// the three cannot meet transversely there. Take the same pair on
+// every affected chart.
 // Checking containment in the chart ideal also works on polynomial graphs.
-Json::Value boundary_pair(const Json::Value& charts) {
+Json::Value boundary_pair(const Json::Value& charts, const Json::Value& pair) {
     using Pair = std::pair<std::string, std::string>;
     std::map<Pair, std::vector<unsigned>> candidates;
     for (unsigned i = 0; i < charts.size(); ++i) {
         for (const auto& group : charts[i]["failures"]) {
             auto labels = names(group);
-            if (labels.size() != 3) continue;
             const auto strict = std::find(labels.begin(), labels.end(), "strict");
             if (strict == labels.end()) continue;
             labels.erase(strict);
+            if (!pair.empty()) {
+                // F must be transverse to S at every owned point.
+                if (labels.size() == 1 && labels[0] == pair[1].asString()) return {};
+                if (std::find(labels.begin(), labels.end(), pair[0].asString()) == labels.end() ||
+                    std::find(labels.begin(), labels.end(), pair[1].asString()) == labels.end()) continue;
+            }
+            if (labels.size() != 2) continue;
             candidates[std::minmax(labels[0], labels[1])].push_back(i);
         }
     }
@@ -402,7 +432,7 @@ Json::Value boundary_pair(const Json::Value& charts) {
 Json::Value level_weights(const Json::Value& request) {
     const auto op = request["operation"].asString();
     const auto weights = read_row(request["weights"]);
-    if (op == "boundary_pair") return boundary_pair(request["charts"]);
+    if (op == "boundary_pair") return boundary_pair(request["charts"], request["pair"]);
     if (op == "separate_curves") {
         // Avoid forming all the Jacobian minors of a large reducible
         // curve. The graph stage also prefers separate parts at four
@@ -549,6 +579,8 @@ Json::Value level_weights(const Json::Value& request) {
         for (Json::ArrayIndex i=0; i<charts.size(); ++i)
             if (!charts[i].isNull() && (phase!="order" || !singular || surfaces[i].isNull())) selected.append(i);
         Json::Value result;
+        if (phase == "order" && request["dimension"].asInt() > 3 && !singular)
+            result["pair"] = trace_pair(request["history"]);
         result["phase"] = phase;
         result["charts"] = std::move(selected);
         result["surfaces"] = std::move(surfaces);

@@ -57,6 +57,20 @@ def cells(found):
 
 @unittest.skipIf(_kernel() is None, "Build the native kernel with make.")
 class ComponentsFromTheTrace(unittest.TestCase):
+    def test_distinct_branches_of_a_face_in_different_owned_opens(self):
+        x, y, z, w = axes = npoly.symbols("x y z w")
+        c = lb.Chart(axes, (x+y+z*(z-1),), (("A",1,1,(x,)), ("B",1,1,(y,)), ("C",1,1,(w,))),
+                     (), (), tuple((v.name, v) for v in axes), ())
+        counts = {frozenset(key): (2 if "AB" in key else 1) for key in ("A","B","C","AB","AC","BC","ABC")}
+
+        def match(*charts):
+            return counted_boundary(counts, {}, 4, True, False, projection_charts=charts)
+
+        left, right = replace(c, region=(z,)), replace(c, region=(z-1,))
+        self.assertFalse(match(left, right)["reason"])
+        self.assertTrue(match(left, left)["reason"])
+        self.assertTrue(match(left, replace(right, removed=((z-1,),)))["reason"])
+
     def test_projection_must_separate_all_sheets_on_the_owned_cut(self):
         counts = {frozenset(key): n for key, n in (("A", 2), ("B", 1), ("AB", 2))}
 

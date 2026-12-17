@@ -310,6 +310,138 @@ bool separated_by_projection(const Value& charts, const Names& labels, const Key
     return false;
 }
 
+// In a smooth ambient chart let the face be given by coordinate axes
+// u = 0 and a linear factor h of the restricted hypersurface. Its generic
+// order on sum u^a c_a is min (|a| + ord_h c_a), since u,h are independent
+// parameters. Unlike chart coordinates, pullbacks of the original functions
+// have the same generic order in every open meeting this component.
+Z face_order(const atlas::local::Polynomial& f, const Key& axes,
+             const atlas::local::Polynomial& h, unsigned width) {
+    using namespace atlas::local;
+    std::map<Powers,Polynomial> coefficients;
+    for (const auto& [e,c] : f) {
+        Powers a, p=e;
+        for (auto j : axes) { a.push_back(p[j]); p[j]=0; }
+        coefficients[a].emplace(std::move(p),c);
+    }
+    Z best=-1;
+    for (auto& [a,g] : coefficients) {
+        Z order=total_degree(a);
+        while (best<0 || order<best) {
+            atlas::check_deadline();
+            auto quotient=atlas::primary::divides(g,h,width);
+            if (!quotient) { best=order; break; }
+            g=std::move(*quotient);
+            ++order;
+        }
+    }
+    return best;
+}
+
+// Two pullbacks can have equal orders while their initial forms cancel.
+// Test differences of quadratic monomials only within each order group.
+// The first entries fix the groups, so equal vectors always compare the
+// very same functions of the original coordinates.
+std::vector<Z> face_orders(const atlas::local::Basis& maps, const Key& axes,
+                           const atlas::local::Polynomial& branch) {
+    using namespace atlas::local;
+    const unsigned width=maps.size();
+    std::vector<Z> orders;
+    for (const auto& f : maps) orders.push_back(face_order(f,axes,branch,width));
+    std::map<Z,Basis> groups;
+    for (unsigned i=0;i<width;++i) for (unsigned j=0;j<=i;++j) {
+        auto& group=groups[orders[i]+orders[j]];
+        auto product=atlas::primary::multiply(maps[i],maps[j]);
+        for (const auto& previous : group) {
+            Polynomial difference=product;
+            for (const auto& [e,c] : previous)
+                if ((difference[e]-=c)==0) difference.erase(e);
+            orders.push_back(face_order(difference,axes,branch,width));
+        }
+        group.push_back(std::move(product));
+    }
+    return orders;
+}
+
+// Witness the different components of a split face even when no one
+// chart owns the whole cut. Only use ordinary ambient opens with a
+// rational point of the cut and a unique simple linear branch there.
+bool separated_by_orders(const Value& charts, const Names& labels, const Key& face,
+                         unsigned extra, unsigned n, unsigned width) {
+    using namespace atlas::local;
+    namespace ideal = atlas::primary;
+    if (charts.empty() || width>8 || !atlas::certificate::enabled()) return false;
+    std::set<std::vector<Z>> signatures;
+    Names coordinates;
+    try {
+        ideal::CertificateBudget budget(16384);
+        for (const auto& chart : charts) {
+            atlas::check_deadline();
+            if (chart["width"].asUInt()!=width || chart["maps"].size()!=width || chart["ambient"].size()!=1 ||
+                chart["theta"].asInt()>=0 || chart["coordinates"].size()!=width) continue;
+            std::map<std::string,const Value*> ideals;
+            for (const auto& row : chart["components"])
+                if (!row[2].asBool()) ideals.emplace(row[0].asString(),&row[1]);
+            if (!ideals.count(labels[extra])) continue;
+            Key axes;
+            Basis cut;
+            for (auto j : face) {
+                auto it=ideals.find(labels[j]);
+                if (it==ideals.end() || it->second->size()!=1) break;
+                auto f=decode_row((*it->second)[0].asString(),width);
+                if (f.size()!=1 || max_total_degree(f)!=1) break;
+                const auto& e=f.begin()->first;
+                const auto axis=std::find(e.begin(),e.end(),1)-e.begin();
+                if (std::find(axes.begin(),axes.end(),axis)!=axes.end()) break;
+                axes.push_back(axis);
+                cut.push_back(std::move(f));
+            }
+            if (axes.size()!=face.size()) continue;
+            auto section=decode_row(chart["ambient"][0].asString(),width);
+            for (auto it=section.begin();it!=section.end();) {
+                if (std::any_of(axes.begin(),axes.end(),[&](auto j){return it->first[j]!=0;}))
+                    it=section.erase(it);
+                else ++it;
+            }
+            if (section.empty() || section.size()>64 || max_total_degree(section)>16) continue;
+            for (const auto& row : *ideals.at(labels[extra])) cut.push_back(decode_row(row.asString(),width));
+            for (const auto& row : chart["owned"]) cut.push_back(decode_row(row.asString(),width));
+            if (coordinates.empty()) coordinates=names(chart["coordinates"]);
+            if (coordinates!=names(chart["coordinates"])) continue;
+            Basis maps;
+            for (const auto& row : chart["maps"]) {
+                auto f=decode_row(row.asString(),width);
+                if (f.empty() || f.size()>64 || max_total_degree(f)>256) break;
+                maps.push_back(std::move(f));
+            }
+            if (maps.size()!=width) continue;
+            const auto factors=ideal::factors(section,width);
+            for (const auto& [branch,m] : factors) {
+                if (m!=1 || max_total_degree(branch)!=1) continue;
+                cut.push_back(branch);
+                const auto point=ideal::reduced(cut,width,true);
+                cut.pop_back();
+                if (atlas::finite_section::box_size(point,width)!=1) continue;
+                auto contains=[&](const Value& rows) {
+                    for (const auto& row : rows)
+                        if (!ideal::member_lex(decode_row(row.asString(),width),point)) return false;
+                    return true;
+                };
+                const auto& holes=chart["holes"];
+                if (std::any_of(holes.begin(),holes.end(),contains)) continue;
+                if (std::any_of(factors.begin(),factors.end(),[&](const auto& other) {
+                        return other.first!=branch && ideal::member_lex(other.first,point);
+                    })) continue;
+                signatures.insert(face_orders(maps,axes,branch));
+                if (signatures.size()==n) return true;
+            }
+        }
+    } catch (const std::runtime_error&) {
+        // An optional witness can always defer to exact gluing.
+    }
+    return false;
+}
+
 // Each inclusion of strata gives a Galois-equivariant map on their
 // geometric components. A transitive target forces equal fibre sizes.
 // Between orbits of the same size the map is therefore a bijection.
@@ -381,7 +513,8 @@ void match_conjugate_components(Intersections& data, const Value& request) {
             if (k == 1) continue;
             if (n % k) return;
             if (transitive.count(face)) transitive_face = true;
-            else if (n!=k || !separated_by_projection(witnesses,data.labels,face,cut[j],n)) return;
+            else if (n!=k || (!separated_by_projection(witnesses,data.labels,face,cut[j],n) &&
+                     !(data.intrinsic && separated_by_orders(witnesses,data.labels,face,cut[j],n,dimension+1)))) return;
             matched[face] = k;
             faces.push_back(std::move(face));
         }

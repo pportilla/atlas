@@ -56,7 +56,7 @@ from .binomial_kernel import exceptional_data, separating_forms
 from .blowup_ideal import (blowup_charts, empty_locus, ideal_basis, ideal_subset, radical_subset, saturate,
                            smooth_locus)
 from .affine_kernel import frame_function, frame_linear, pullbacks
-from .centre_weights import (centre_rows, centre_search, component_ideal_product, cover_products, level_weights,
+from .centre_weights import (centre_rows, centre_search, component_ideal_product, cover_products, invariant_row, level_weights,
                              maximum_indices, order_fields, ordered_parts, surface_maxima)
 from .centres import GiveUp, maximum, singular_order
 from .groebner import colon, groebner
@@ -623,6 +623,25 @@ class _Direct:
         pass
 
 
+def _boundary_pair(current, failures, surfaces, pair=None):
+    """Ask the kernel for the common intersection on every affected chart."""
+    from .kernel import exprs
+    charts = []
+    for chart, (over, _), surface in zip(current, failures, surfaces):
+        if not over or surface is None:
+            charts.append(None)
+            continue
+        variables = chart.variables
+        charts.append(dict(width=len(variables), ambient=centre_rows(variables, chart.ambient),
+                           strict=centre_rows(variables, surface), failures=list(over),
+                           divisors={label: centre_rows(variables, ideal)
+                                     for label, _, _, ideal in chart.components if not _is_strict(label)}))
+    centres = level_weights("boundary_pair", (), charts=charts, pair=pair)
+    if centres is not None:
+        return [None if rows is None else exprs(chart.variables, rows)
+                for chart, rows in zip(current, centres, strict=True)]
+
+
 class _Canonical:
     """The complete rule. While the strict transform X is singular at a
     point where normal crossings fail, the centre is the locus where the
@@ -638,8 +657,9 @@ class _Canonical:
     # far from a centre keeps the equations it had.
     name, stages, retains = "complete", 150, True
 
-    def __init__(self, components, *, shared_curves=True):
+    def __init__(self, components, *, shared_curves=True, shared_divisors=True):
         self.shared_curves = shared_curves
+        self.shared_divisors = shared_divisors
         self._loci, self._steps = {}, {}
         # For each exceptional divisor, the invariant of the centre that created it
         # (None for those given at the start), and the divisors in order of creation.
@@ -660,7 +680,10 @@ class _Canonical:
                                        for i, (label, _, _, ideal) in enumerate(chart.components) if _is_strict(label)],
                                strict_labels=[[_is_strict(label) for label in key] for key in over],
                                failures=[centre_rows(variables, ideal) for ideal in over.values()]))
-        return level_weights("canonical_phase", (), phase=self.mode, dimension=dimension, charts=charts)
+        history = [[label, None if value is None else invariant_row(value[:3])]
+                   for label, value in self.records.items()] if self.shared_divisors else []
+        return level_weights("canonical_phase", (), phase=self.mode, dimension=dimension, charts=charts,
+                             history=history)
 
     def _locus(self, chart, bad, dimension, deadline):
         """The largest value of the invariant at the points of the chart where
@@ -726,11 +749,17 @@ class _Canonical:
     def choose(self, current, failures, dimension, deadline):
         phase = self._phase(current, failures, dimension)
         self.mode = phase["phase"]
+        pair = phase.get("pair")
+        if pair or self.mode == "surface":
+            surfaces = [None if index is None else chart.components[index][3]
+                        for chart, index in zip(current, phase["surfaces"])]
+        if pair:
+            centres = _boundary_pair(current, failures, surfaces, pair)
+            if centres is not None:
+                return centres, {"rule": "shared boundary divisor", "value": self.records[pair[1]]}
         if self.mode == "surface":
             from .surface import NoModel
             try:
-                surfaces = [None if index is None else chart.components[index][3]
-                            for chart, index in zip(current, phase["surfaces"])]
                 return self._on_surface(current, failures, surfaces, deadline)
             except (NoModel, NoSurfaceStep):
                 # The invariant from here on, with the divisors present as the given ones.
@@ -800,8 +829,8 @@ class _Order(_Canonical):
     # each time: the rule is not converging, and the next rule gets the time.
     RUNAWAY = 6
 
-    def __init__(self, components, *, boundary_centres=True, atlas=False, isolated_origin=False):
-        super().__init__(components)
+    def __init__(self, components, *, boundary_centres=True, atlas=False, isolated_origin=False, shared_divisors=True):
+        super().__init__(components, shared_divisors=shared_divisors)
         self.isolated_origin = isolated_origin
         self.boundary_centres = boundary_centres
         # Choose the strategy once, on the initial atlas.
@@ -964,21 +993,9 @@ class _Order(_Canonical):
     def _on_surface(self, current, failures, surfaces, deadline=None):
         if self.separate and all(surface is not None or not over
                                  for surface, (over, _) in zip(surfaces, failures)):
-            from .kernel import exprs
-            charts = []
-            for chart, (over, _), surface in zip(current, failures, surfaces):
-                if not over or surface is None:
-                    charts.append(None)
-                    continue
-                variables = chart.variables
-                charts.append(dict(width=len(variables), ambient=centre_rows(variables, chart.ambient),
-                                   strict=centre_rows(variables, surface), failures=list(over),
-                                   divisors={label: centre_rows(variables, ideal)
-                                             for label, _, _, ideal in chart.components if not _is_strict(label)}))
-            centres = level_weights("boundary_pair", (), charts=charts)
+            centres = _boundary_pair(current, failures, surfaces)
             if centres is not None:
-                return [None if rows is None else exprs(chart.variables, rows)
-                        for chart, rows in zip(current, centres, strict=True)], {"rule": "shared boundary curve"}
+                return centres, {"rule": "shared boundary curve"}
         return super()._on_surface(current, failures, surfaces, deadline)
 
     def choose(self, current, failures, dimension, deadline):

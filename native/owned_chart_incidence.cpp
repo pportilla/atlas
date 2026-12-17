@@ -265,6 +265,23 @@ struct Chart {
         return primary::dimension_lex(closed,width)<d;
     }
 
+    // Cheap dimension bound before factoring the section. If the owned
+    // part is in a coordinate d-plane, a single nonzero restriction
+    // cuts its dimension below d. No component is then owned here.
+    bool lower_on_axes(const Rows& whole,int d) {
+        if (whole.size()>width-d || owned.size()==fibre.size()) return false;
+        const auto equations=decode(append(whole,owned));
+        std::set<size_t> axes;
+        for (const auto& f:equations) if (f.size()==1) {
+            const auto& e=f.begin()->first;
+            if (total_degree(e)==1) axes.insert(std::find(e.begin(),e.end(),1)-e.begin());
+        }
+        if (axes.size()!=width-d) return axes.size()>width-d;
+        for (const auto& f:equations) for (const auto& [e,c]:f)
+            if (std::none_of(axes.begin(),axes.end(),[&](size_t j){return e[j]!=0;})) return true;
+        return false;
+    }
+
     // Over each point of a finite base, a*u^m + v^q*B(u) is absolutely
     // irreducible if a and B(0) are nonzero and gcd(m,q)=1. As a polynomial
     // in v it is primitive, and the u-adic valuation of each root is m/q.
@@ -414,7 +431,12 @@ struct Chart {
                 else ++it;
             }
         }
-        return primary::reduced(equations,width,true);
+        auto basis=primary::reduced(equations,width,true);
+        // A monomial equation kills a multiple in one division. Try it
+        // before expanding high powers through another row of the basis
+        // when checking the fibre and ownership equations.
+        std::stable_partition(basis.begin(),basis.end(),[](const auto& g){return g.size()==1;});
+        return basis;
     }
 
     V count(const Rows& whole,const std::vector<unsigned>& subset,bool& over) {
@@ -461,6 +483,10 @@ struct Chart {
             return item;
         }
         if (d<0) return item;
+        if (!ambient.empty() && !field_degree && lower_on_axes(whole,d)) {
+            item["here"]=item["rational"]="0";
+            return item;
+        }
         if (flat_ambient && field_degree && std::all_of(subset.begin(),subset.end(),[&](auto j){return coordinate[j];})) {
             item["here"]=item["rational"]=owns(lex)?field_degree->get_str():"0";
             return item;

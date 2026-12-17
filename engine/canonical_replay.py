@@ -45,14 +45,18 @@ def canonical_outputs(record, polynomial, *, complex, intrinsic, integrals):
                 raise InvalidChart("The canonical record has inconsistent local unit data.")
         components = strict_components(axes, equation, factors, separate=separate)
         order_rules = {"maximal order", "maximal order with boundary"}
-        if rules & order_rules and rules <= order_rules | {"invariant", "surface", "complete", "shared boundary curve"}:
+        canonical = {"invariant", "surface", "complete", "shared boundary curve", "shared boundary divisor"}
+        shared_divisors = "shared boundary divisor" in rules
+        if rules & order_rules and rules <= order_rules | canonical:
             # Recompute the certificate from the source equation. A saved
             # chart cannot authorize discarding components off the fibre.
             from .kernel import finite_tjurina
             rule = _Order(components, boundary_centres="maximal order with boundary" in rules,
+                          shared_divisors=shared_divisors,
                           isolated_origin=bool(finite_tjurina(axes, equation)))
-        elif rules <= {"invariant", "surface", "complete", "shared boundary curve"}:
-            rule = _Canonical(components, shared_curves="shared boundary curve" in rules)
+        elif rules <= canonical:
+            rule = _Canonical(components, shared_curves="shared boundary curve" in rules,
+                              shared_divisors=shared_divisors)
         elif rules == {"direct"}:
             rule = _Direct()
         elif rules == {"repeated tangent"}:

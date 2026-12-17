@@ -173,6 +173,25 @@ The mathematics (which curves and points are centres, and why the procedure ends
 - *Vanishing on $X'$.* A function $f$ is zero on $X'$ when it lies in the ideal of the rows; it is not zero on $X'$ when, for integer values $a$ of the two coordinates, the ideal of the points of $X$ over $a$ together with $t\,u f-1$ is not the unit ideal (a point of $X'$ with $f\ne0$ exists). Only when neither holds is the basis of $(\text{rows})+(tu-1)$ computed.
 - *Emptiness on $X'$ and closures.* $V(I)\cap\{u\ne0\}$ is empty exactly when $I+(tu-1)$ is the unit ideal, and $u$ may be replaced by its normal form modulo $I$; likewise $I:u^\infty=I:\bar u^\infty$ for $\bar u\equiv u \bmod I$. The large function $u$ never enters a Gröbner basis.
 
+### A shared exceptional divisor on a smooth strict transform
+
+In ambient dimension greater than three, suppose the first exceptional
+divisor $H$ is the only old divisor on the smooth strict transform $S$.
+After a centre with residual order greater than one, let $F$ be the
+newest exceptional divisor. Atlas checks that $F$ is transverse to $S$
+over the owned fibre and that $H\cap F$ is contained in $S$ on every
+chart with this triple failure. The containment test is ideal membership
+in the ambient chart, before restricting to the fibre.
+
+The centre $H\cap F$ is smooth and has normal crossings with the boundary.
+On $S$ it is locally the Cartier divisor cut out by $F$. Its blowup
+leaves $S$ unchanged and replaces this trace of $F$ by the new exceptional
+trace, with the same birth data on $S$. The strict transform of $H$
+loses one copy of the trace. Repeating the test removes fixed copies
+before the next invariant calculation. Saved records identify this step
+as `shared boundary divisor` so earlier records replay with their original
+centre rule. [Centre selection](centre_weights.cpp)
+
 <a id="94-euler-characteristics-of-strata-strata-eulercpp"></a>
 
 ### Euler characteristics of strata (`strata`, [euler.cpp](euler.cpp))
@@ -324,6 +343,16 @@ Intersecting with only the points assigned to this chart could cut a
 centre along the overlap with a sibling chart. Without the isolated-germ
 certificate the whole curve through the working set may be needed.
 [Stepwise construction](../engine/centres.py) · [Comparison tests](../tests/test_near_locus.py)
+
+On affine space with no boundary, let $m>1$ be the attained maximal order.
+If the affine-linear equations among the partials of orders below $m$
+cut out one reduced point, they certify the whole maximal locus. Their
+linear parts come from the derivatives of order $m-1$, so the degree-$m$
+tangent form depends on every direction. After each maximal contact, the
+initial coefficients still depend collectively on all remaining directions
+since a missing direction would annihilate the original form. The invariant
+is therefore $(m,0,1,0,\ldots,1,0,\infty)$. This avoids expanding the
+coefficient ideals on successive hypersurfaces of contact.
 
 The order of the strict transform is independent of the choice of smooth local coordinates. When computing only this first entry of the invariant, Atlas can work directly on the ambient chart. This avoids introducing graph equations for the exceptional divisors and saturating by the additional frame minors. The full invariant still uses coordinates adapted to the divisors. [Frame selection](centre_maximum.cpp)
 
@@ -507,6 +536,18 @@ For example, on the intrinsic resolution of $x^2-2y^2+z^6+w^6+v^6=0$, two diviso
 If a permutation remains undetermined, Atlas discards the tentative matching. Missing counts, marked coefficient fields and incompatible multiplicities also defer to the existing incidence checks and exact chart gluing. When these checks cannot certify a proposed resolution, the [exhaustive search](../docs/thematic/resolution-pipeline.md#what-the-exhaustive-search-can-certify) continues enumerating finite certificates and revisiting them with increasing resources. [Matching](atlas_incidence.cpp) · [Gluing](chart_gluing.cpp)
 
 ### Matching across several rational orbits
+
+For an intrinsic face with coordinate equations $u=0$, a simple linear
+factor $h$ of the restricted strict transform defines a branch. On an
+ordinary ambient blowup chart the order of $\sum_a u^a c_a$ along this
+branch is $\min_a(|a|+\operatorname{ord}_h c_a)$. These orders on pullbacks
+of the input coordinates agree across charts on the same component.
+Differences of quadratic monomials of equal order can distinguish branches
+when the coordinate orders alone agree. Atlas checks for an owned rational
+point of the cut on each branch, outside all other factors. If the face
+and cut both have $n$ components, $n$ distinct order vectors prove a
+bijection even when different charts own the points. Ambiguous cases
+remain subject to the gluing checks. [Incidence](atlas_incidence.cpp)
 
 Suppose a face and its cut each have $n$ geometric components over the origin. On an ordinary blowup chart a coordinate projection with finite image on the face is constant on the part of each component in the chart. Indeed that part is an open subset of an irreducible variety. If the projection takes $n$ distinct values on the owned cut, each value witnesses a different component of both strata. This proves bijectivity without inferring transitivity. The same consistency checks on cycles and the same normal crossings checks still apply.
 
