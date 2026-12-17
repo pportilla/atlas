@@ -607,7 +607,12 @@ def _intrinsic_product(charts, dimension, canonical_cover=False):
     if boundary["status"] != "complete":
         return None
     dimensions = incidence("product_dimensions", base=[v["dimension"] for v in boundary["vertices"]], free=free)
-    return {**boundary, "vertices": [{**v, "dimension": d} for v,d in zip(boundary["vertices"], dimensions)]}
+    # The product divisors are not contracted curves, even when their
+    # factors on a surface have a normal degree.
+    fields = dict(genus=None, self_intersection=None) if dimension == 3 else {}
+    vertices = [{**{k: value for k, value in v.items() if k not in ("genus", "self_intersection")},
+                 **fields, "dimension": d} for v, d in zip(boundary["vertices"], dimensions)]
+    return {**boundary, "vertices": vertices}
 
 
 def _support_crossings(chart, dimension):
@@ -689,17 +694,29 @@ def _boundary_complex(charts, dimension, intrinsic, *, incomplete_repair, canoni
     # Restricting one ambient divisor to the strict transform can produce
     # several branches that intersect each other, even when there is only
     # one ambient label in the chart.
+    transverse = True
     if intrinsic and dimension >= 2 and not reason:
         for c in charts:
             owned = _owned_fibre(c)
-            if _own_failures(owned, dimension, {})[0] and not _support_crossings(owned, dimension):
-                reason = "The local branches of the restricted exceptional divisors need separate incidences."
-                break
+            if _own_failures(owned, dimension, {})[0]:
+                transverse = False
+                if not _support_crossings(owned, dimension):
+                    reason = "The local branches of the restricted exceptional divisors need separate incidences."
+                    break
+    need_pieces = False
+    if intrinsic and dimension == 2 and not reason and not incomplete_repair and vertices:
+        from .chart_gluing_kernel import chart_complex
+        weighted = chart_complex(ambient_charts, None, None, dimension, True,
+                                 counted=(vertices, edges, counts, orbits, transverse))
+        if weighted is None:
+            need_pieces = True
+        else:
+            vertices = weighted
     if incomplete_repair:
         reason = _INCOMPLETE_REPAIR
         edges = []
-    elif reason:
-        if (intrinsic and canonical_cover and ambient_dimension == 3 and len(canonical_steps) == 1 and not marked
+    elif reason or need_pieces:
+        if (reason and intrinsic and canonical_cover and ambient_dimension == 3 and len(canonical_steps) == 1 and not marked
                 and hasattr(_kernel(), "atlas_single_curve_abi")):
             from .chart_gluing_kernel import chart_input
             from .kernel_json import kernel_json
@@ -712,6 +729,10 @@ def _boundary_complex(charts, dimension, intrinsic, *, incomplete_repair, canoni
                               canonical_cover=canonical_cover)
         if glued is not None:
             return glued
+    if intrinsic and dimension == 2:
+        for vertex in vertices:
+            vertex.setdefault("genus", None)
+            vertex.setdefault("self_intersection", None)
     return {"status": "partial" if reason else "complete", "convention": convention, "vertices": vertices,
             "cells": edges or [], **({"reason": reason} if reason else {})}
 

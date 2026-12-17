@@ -9,6 +9,7 @@
 #include "local_io.hpp"
 #include "rational_sparse_json.hpp"
 #include "toric_graph_candidates.hpp"
+#include "surface_curves.hpp"
 #include <flint/fmpq.h>
 #include <flint/fmpz_mat.h>
 #include <flint/fmpz_poly.h>
@@ -517,7 +518,14 @@ JsonValue evaluate(const JsonValue& input) {
                 if (intrinsic) strict_incidence.observe(orbit,a,b);
                 else incidence.observe(orbit,a);
             }
-            if (!integrals) continue;
+            // A coordinate divisor is not a vertex, but its intersection
+            // points with an exceptional curve enter the principal characters.
+            bool coordinate=need_incidence && intrinsic && n==4 && orbit.size()==2 && orbit.front()<n && b.size()>1;
+            if (coordinate && strict_incidence.section({g.initial({orbit.back()}),f.initial({orbit.back()})}).size()>1) {
+                strict_incidence.observe(orbit,a,b);
+                coordinate=false;
+            }
+            if (!integrals && !coordinate) continue;
             const int d=remaining.size();
             auto [it,fresh]=characteristics.try_emplace({{a,b},d});
             if (fresh) {
@@ -532,6 +540,8 @@ JsonValue evaluate(const JsonValue& input) {
                 it->second={(d%2==0?-vp:vp),(d%2==0?mixed:-mixed)};
             }
             auto [ambient,intersection]=it->second;
+            if (coordinate) strict_incidence.coordinate_points[label(orbit.back())][orbit.front()]+=intersection;
+            if (!integrals) continue;
             Face exceptional; for(int i:orbit) if(i>=n) {exceptional.push_back(i);used.insert(i);}
             contributions[exceptional]+=ambient-intersection;
             exceptional.push_back(-1);contributions[exceptional]+=intersection;

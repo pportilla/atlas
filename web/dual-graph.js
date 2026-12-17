@@ -149,7 +149,7 @@ function drawGraph(vertices, cells, branches, toggleVertex, registerHighlight) {
   const { points, adj } = layout;
 
   const everyVertexHas = (key) => ids.every((id) => isNumeric(record.get(id)[key]));
-  const weightKey = everyVertexHas("self_intersection") ? "self_intersection" : null;
+  const showGenus = (v) => isNumeric(v.genus) && v.genus > 0;
   const sizeKey = ["total_multiplicity", "multiplicity", "ambient_order"].find(everyVertexHas) || null;
   const arrows = new Map();
   for (const branch of branches) {
@@ -205,7 +205,9 @@ function drawGraph(vertices, cells, branches, toggleVertex, registerHighlight) {
     const group = svgElement("g", { class: "vertex", transform: "translate(" + x + "," + y + ")", tabindex: "0", role: "button", "aria-pressed": "false" });
     const facts = [id];
     if (v.label && String(v.label) !== id) facts.push(String(v.label));
-    if (weightKey) facts.push("self-intersection " + signed(v[weightKey]));
+    const weighted = isNumeric(v.self_intersection);
+    if (weighted) facts.push("self-intersection " + signed(v.self_intersection));
+    if (isNumeric(v.genus)) facts.push("genus " + v.genus);
     if (sizeKey) facts.push(sizeKey.replaceAll("_", " ") + " " + v[sizeKey]);
     group.append(svgElement("title", {}, facts.join(", ")));
 
@@ -255,8 +257,8 @@ function drawGraph(vertices, cells, branches, toggleVertex, registerHighlight) {
     const upright = taken.length > 0 && along(90);
     const nameSlot = place(along(0) ? ["S", "SE", "SW", "N", "E", "W", "NE", "NW"]
       : upright ? ["E", "W", "SE", "NE", "S", "N", "SW", "NW"]
-        : weightKey ? ["S", "SE", "SW", "E", "W", "N", "NE", "NW"] : ["S", "N", "E", "W", "SE", "SW", "NE", "NW"]);
-    const weightSlot = weightKey ? place(upright ? ["W", "E", "NW", "SW", "N", "S", "NE", "SE"]
+        : weighted ? ["S", "SE", "SW", "E", "W", "N", "NE", "NW"] : ["S", "N", "E", "W", "SE", "SW", "NE", "NW"]);
+    const weightSlot = weighted ? place(upright ? ["W", "E", "NW", "SW", "N", "S", "NE", "SE"]
       : ["N", "NW", "NE", "W", "E", "S", "SW", "SE"], nameSlot) : null;
 
     group.append(svgElement("circle", { class: "hit", r: 15 }), svgElement("circle", { class: "ring", r: 9 }),
@@ -275,7 +277,8 @@ function drawGraph(vertices, cells, branches, toggleVertex, registerHighlight) {
     group.append(name);
     if (weightSlot) {
       const w = SLOTS[weightSlot];
-      group.append(svgElement("text", { class: "weight", x: w.x, y: w.y, "text-anchor": w.anchor }, signed(v[weightKey])));
+      const weight = signed(v.self_intersection) + (showGenus(v) ? " [" + v.genus + "]" : "");
+      group.append(svgElement("text", { class: "weight", x: w.x, y: w.y, "text-anchor": w.anchor }, weight));
     }
     const toggle = () => toggleVertex(id);
     group.addEventListener("click", toggle);
@@ -304,10 +307,15 @@ function drawGraph(vertices, cells, branches, toggleVertex, registerHighlight) {
     key.append(item);
   };
   const n = () => el("i", "", "n");
-  if (weightKey) {
+  if (vertices.some(v => isNumeric(v.self_intersection))) {
     const symbol = el("span", "m");
     symbol.append(n());
     entry(symbol, "self-intersection");
+    if (vertices.some(showGenus)) {
+      const genus = el("span", "m");
+      genus.append("[", el("i", "", "g"), "]");
+      entry(genus, "positive genus");
+    }
   }
   if (sizeKey) {
     const symbol = el("span", "m");

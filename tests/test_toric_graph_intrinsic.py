@@ -14,6 +14,7 @@ class IntrinsicGraphSections(unittest.TestCase):
         record = resolve_graph(["x", "y", "z"], "x^2+y^2+z^2", graph, mode="intrinsic")
         dual = record["dual_complex"]
         self.assertEqual([vertex["dimension"] for vertex in dual["vertices"]], [1])
+        self.assertEqual([(v["self_intersection"], v["genus"]) for v in dual["vertices"]], [(-2, 0)])
         self.assertEqual(dual["cells"], [])
         self.assertEqual(graph_complex(record), dual)
 

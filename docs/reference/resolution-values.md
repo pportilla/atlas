@@ -115,12 +115,22 @@ print(C.pullback(f).multiplicity(E.equation_in(C)))             # 6
 
 The last line checks $N=6$ directly. The factor $u$ divides the total transform exactly six times.
 
+For the cone over a smooth plane cubic, the vertex of the dual graph represents an elliptic curve.
+
+```atlas
+S = ring("a", "b", "c")
+Y = resolve(a^3 + b^3 + c^3, mode="intrinsic")
+D = Y.dual_complex.vertices[0]
+print(D.self_intersection, D.genus)   # -3 1
+```
+
 | Field or method | Value |
 | --- | --- |
 | `E.id` | The divisor's ID, such as `"E3"`. |
 | `E.dimension` | The dimension of the component. |
 | `E.total_multiplicity` | The multiplicity $N$ of the divisor in the total transform. |
-| `E.self_intersection` | The self-intersection of an exceptional curve on a surface, when Atlas records it. |
+| `E.self_intersection` | The degree of the normal bundle of the exceptional curve on the resolved surface, when available. |
+| `E.genus` | The geometric genus of the smooth exceptional curve, when available. [Curve data and conventions](../thematic/resolution-records.md#chart-and-complex-conventions) |
 | `E.nu` | The numerical datum $\nu$, on divisors of a weighted resolution. For every method, both $N$ and $\nu$ appear in `Z.topological_zeta.numerical_data`. |
 | `E.charts` | The charts on which the divisor has a local equation. |
 | `E.equation_in(C)` | The local equation on chart `C`, when it is a single polynomial. |

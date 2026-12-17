@@ -261,7 +261,7 @@ function complexData(vertices, cells, charts, branches, dual) {
   }
 
   const vertexTable = foldedSection(side, "0-dimensional cells · vertices", vertices.length, true, "vertices", "h4");
-  const keys = columnsOf(vertices, ["total_multiplicity", "multiplicity", "ambient_order", "self_intersection", "genus", "dimension"], ["id", "label"]);
+  const keys = columnsOf(vertices, ["self_intersection", "genus", "total_multiplicity", "multiplicity", "ambient_order", "dimension"], ["id", "label"]);
   const countCharts = chartCount.size > 0;
   const rows = [];
   vertexTable.body.append(table(["Divisor", ...keys.map((key) => key === "dimension" ? "Divisor dimension" : labelFor(key)), ...(countCharts ? ["Charts"] : [])], vertices, (v, index, tr) => {
@@ -279,6 +279,9 @@ function complexData(vertices, cells, charts, branches, dual) {
     if (v.label && String(v.label) !== id) first.append(" ", el("span", "helper", String(v.label)));
     return [first, ...keys.map((key) => valueNode(key, v[key])), ...(countCharts ? [String(chartCount.get(id) || "—")] : [])];
   }, vertices.length <= 24 ? 24 : 12));
+  if (vertices.some(v => v.self_intersection === null || v.genus === null)) {
+    vertexTable.body.append(el("p", "helper", "A dash marks an unavailable value. Curves that extend beyond the fibre over the origin have no local self-intersection number."));
+  }
   selectionViews.push((id) => {
     for (const tr of rows) {
       tr.classList.toggle("selected", tr.dataset.id === id);

@@ -221,6 +221,11 @@ def _calculate(record, polynomial, charts, *, saved, intrinsic, integrals, compl
         boundary = {"status": "complete", "vertices": [{"id": "E1", "dimension": n-1-int(intrinsic)}], "cells": [],
                     "convention": ("Exceptional divisor on the smooth strict transform" if intrinsic else
                                    "Ambient exceptional divisor") + " in the germ over the origin over Qbar."}
+        if intrinsic and n == 3:
+            from .kernel_json import kernel_json
+            from .polynomial import integer_text
+            boundary["vertices"][0].update(kernel_json("atlas_torus_sections", "ordinary_curve",
+                                                        degree=integer_text(numbers["E1"][0])))
         answer.update(cells=[], dual_complex=boundary)
     if integrals:
         # All projective opens have passed the crossing test. Their strict

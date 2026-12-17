@@ -128,6 +128,10 @@ _PAGES = {
         "record": ("{n}.record contains the saved incidence data.", "{n}.record.vertices\n{n}.record.cells", _COMPLEX_DOC),
     },
 }
+_CURVE_FIELDS = {
+    "genus": "the geometric genus of this exceptional curve",
+    "self_intersection": "the self-intersection of this curve on the resolved surface",
+}
 _GENERIC = {"resolution": Resolution, "chart": Chart, "divisor": Divisor, "branch": Branch}
 _SETUP = {Resolution: ("R", ""), Chart: ("C", 'C = R.chart("B3.u")\n'),
           Divisor: ("E", 'E = R.divisor("E3")\n'), Branch: ("b", "b = R.branches[0]\n")}
@@ -140,6 +144,8 @@ def resolution_topics(variables):
     topics = set()
     for name, kind in owners.items():
         topics.update(f"{name}.{field}" if field else name for field in _PAGES[kind])
+        if kind is Divisor and name in variables:
+            topics.update(f"{name}.{key}" for key in _CURVE_FIELDS if key in variables[name]._record)
         if kind is Resolution and name in variables and "generators" in variables[name]._record:
             topics.discard(f"{name}.polynomial")
             topics.add(f"{name}.ideal")
@@ -248,6 +254,10 @@ def _component_card(value, field, summary, example, context, variables):
         context["id"] = value.id
         context["kind"] = {Chart: "chart", Branch: "branch", Divisor: "exceptional divisor"}[type(value)]
         summary = "{n} is {kind} {id} of {origin}."
+        if isinstance(value, Divisor):
+            for key in _CURVE_FIELDS:
+                if key in value._record:
+                    example += "\n{n}." + key
     if isinstance(value, Divisor) and field in ("", "ideal_in", "equation_in"):
         chart = _divisor_chart(value, context["n"], field, variables)
         if chart:
@@ -286,6 +296,9 @@ def resolution_help(topic, variables):
         kind = DualComplex
         value = resolution.dual_complex if resolution else None
     page = _PAGES[kind].get(field)
+    if kind is Divisor and value is not None and field in _CURVE_FIELDS and field in value._record:
+        description = _CURVE_FIELDS[field]
+        page = ("{n}." + field + " gives " + description + " when available.", "{n}." + field, _COMPLEX_DOC)
     if value is not None and kind is Resolution and "generators" in value._record and field == "ideal":
         page = ("{n}.ideal is the source ideal in {ring}.", "{n}.ideal.parent\n{n}.ideal.generators",
                 "docs/thematic/prime-resolution.md#resolve-an-affine-ideal")

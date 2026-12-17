@@ -1,5 +1,6 @@
 // Curves on the strict transform in a verified regular three-dimensional fan.
 #include "local_io.hpp"
+#include "surface_curves.hpp"
 #include <json/json.h>
 #include <algorithm>
 #include <array>
@@ -110,6 +111,7 @@ struct Surface {
     std::map<Curve,unsigned> curves;
     std::map<std::string,std::vector<unsigned>> groups;
     std::vector<std::string> parents;
+    std::vector<Polynomial> local_factors;
     std::set<unsigned> visible;
     std::map<std::pair<unsigned,unsigned>,mpz_class> counts;
     std::map<std::pair<std::string,unsigned>,std::optional<std::vector<Factor>>> factor_cache;
@@ -146,7 +148,11 @@ struct Surface {
                 }
                 auto [curve,added]=curves.emplace(std::move(key),parents.size());
                 auto id=curve->second;
-                if (added) {parents.push_back(name); groups[name].push_back(id);}
+                if (added) {
+                    parents.push_back(name);
+                    groups[name].push_back(id);
+                    local_factors.push_back(factor);
+                }
                 if (parents.at(id)!=name || std::find(pieces.begin(),pieces.end(),id)!=pieces.end()) return false;
                 pieces.push_back(id);
                 ideals.push_back(axis_row(i)); ideals.push_back(encode_row(factor));
@@ -191,7 +197,7 @@ struct Surface {
         if (!coordinates.empty()) chart_sections.append(std::move(local));
         return true;
     }
-    Value complex() const {
+    Value complex(const atlas::surface::Fan& fan) const {
         Value result;
         result["status"]="complete";
         result["convention"]="Exceptional divisor on the smooth strict transform in the germ over the origin over Qbar.";
@@ -208,6 +214,13 @@ struct Surface {
                 if (!parent.emplace(name,label).second) return {};
                 Value vertex;vertex["id"]=name;vertex["dimension"]=1;vertices.append(std::move(vertex));
             }
+        }
+        std::map<std::string,Value*> by_name;
+        for (auto& vertex : vertices) by_name[vertex["id"].asString()]=&vertex;
+        for (const auto& [key,id] : curves) if (visible.count(id)) {
+            auto& vertex=*by_name.at(names[id]);
+            if (key.second<0) fan.section(vertex,parents[id],1,&local_factors[id]);
+            else fan.coordinate(vertex,key.first,key.second);
         }
         if (!chart_sections.isNull()) {
             auto& charts=result["chart_sections"]=Value(Json::arrayValue);
@@ -262,6 +275,6 @@ Json::Value fan_surface_complex(const Json::Value& input) {
         // a geometric certificate this kernel cannot establish.
         return {};
     }
-    return surface.complex();
+    return surface.complex(surface::Fan(input));
 }
 }

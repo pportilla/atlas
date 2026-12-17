@@ -117,14 +117,14 @@ class CanonicalReplayTests(unittest.TestCase):
         dual = dual_complex(intrinsic)
         self.assertEqual(dual, intrinsic["dual_complex"])
         self.assertEqual((dual["status"], dual["vertices"], dual["cells"]),
-                         ("complete", [dict(dimension=1, id="B1")], []))
+                         ("complete", [dict(dimension=1, id="B1", genus=None, self_intersection=None)], []))
         with self.assertRaises(InvalidChart):
             dual_complex(dict(intrinsic, mode="embedded"))
 
         # Before mode-specific stopping the origin solver serialized this entire
         # three-blowup cover for intrinsic requests too.
         legacy = dict(embedded, mode="intrinsic")
-        self.assertEqual(dual_complex(legacy)["vertices"], [dict(dimension=1, id="B3")])
+        self.assertEqual(dual_complex(legacy)["vertices"], [dict(dimension=1, id="B3", genus=None, self_intersection=None)])
         for saved in intrinsic, legacy:
             replay = replay_zetas(dict(record=saved, zetas=request["zetas"]))
             for kind in request["zetas"]:

@@ -1,6 +1,7 @@
 // Orbit sections of a verified regular fan in the nonnegative orthant.
 #include "rational_sparse_json.hpp"
 #include "local_io.hpp"
+#include "surface_curves.hpp"
 
 #include <algorithm>
 #include <map>
@@ -237,7 +238,11 @@ Value plan(const Value& request) {
     if (intrinsic && common && relative && !closed_sections) {
         Value result;
         result["complex"] = single_coordinate_section(charts, labels, n);
-        if (!result["complex"].isNull()) return result;
+        if (!result["complex"].isNull()) {
+            // A single affine coordinate piece has no second endpoint.
+            if (n==3) atlas::surface::unweighted(result["complex"]["vertices"][0]);
+            return result;
+        }
     }
     // In an embedded SNC atlas with internal rays, every pure exceptional
     // intersection V(F) lies over the origin. Its strict section is a
@@ -480,6 +485,31 @@ Value glue(const Value& request) {
     }
     auto result = cells(sections, incidence["labels"], incidence["dimension"].asUInt(), true);
     if (result.isNull() || !request.isMember("charts")) return result;
+    if (incidence["dimension"].asUInt()==3) {
+        atlas::surface::Fan fan(request);
+        std::map<std::string,unsigned> rays;
+        for (const auto& chart : request["charts"])
+            for (const auto& pair : chart["boundary"])
+                rays[pair[1].asString()] = chart["rays"][pair[0].asUInt()].asUInt();
+        unsigned index=0;
+        for (const auto& [face,section] : sections) if (face.size()==1) {
+            const auto label=incidence["labels"][face[0]].asString();
+            // The closures in a split character family have the same class.
+            // Compute its numerical data once, even for large orbits.
+            if (section.count > 0) {
+                Value data;
+                fan.section(data, label, section.count);
+                for (Z k = 0; k < section.count; ++k) {
+                    auto& vertex = result["vertices"][index++];
+                    vertex["self_intersection"] = data["self_intersection"];
+                    vertex["genus"] = data["genus"];
+                }
+            }
+            for (unsigned j : section.coordinates)
+                fan.coordinate(result["vertices"][index++], rays.at(label), j);
+        }
+    }
+    if (!request.isMember("directions")) return result;
     result["chart_sections"] = chart_sections(request, sections, incidence["labels"]);
     if (result["chart_sections"].isNull()) return {};
     return result;
@@ -538,6 +568,12 @@ bool projection_matches(const Value& input) {
 
 Value compute(const Value& request) {
     const auto op = request["operation"].asString();
+    if (op == "ordinary_curve") {
+        const Z d(request["degree"].asString(),10);
+        Value result;
+        atlas::surface::weights(result,(d-1)*(d-2)/2,-d);
+        return result;
+    }
     if (op == "projection") return projection_matches(request);
     if (op == "binomial_sheets") return binomial_sheets(request);
     if (op == "surface") return atlas::fan_surface_complex(request);

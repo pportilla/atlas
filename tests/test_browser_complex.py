@@ -3,6 +3,25 @@ from tests.browser_support import BrowserCase, expect
 
 
 class ComplexBrowserTests(BrowserCase):
+    def test_intrinsic_surface_curve_columns_and_graph(self):
+        page = self.page
+        page.goto(self.url)
+        page.locator("#polynomial").fill("x*y^3+z^5")
+        page.locator("#variables").fill("x,y,z")
+        page.get_by_label("Intrinsic", exact=True).check()
+        page.locator("#zeta").uncheck()
+        page.locator("#topological").uncheck()
+        page.locator("#run").click()
+        panel = page.locator("#panel-complex")
+        expect(panel.locator(".vertex .weight")).to_have_text(["−3", "−2"], timeout=30000)
+        expect(panel.locator(".vertex title").first).to_contain_text("genus 0")
+        panel.get_by_role("button", name="Data", exact=True).click()
+        table = panel.locator(".complex-data table").first
+        expect(table.locator("th:nth-child(-n+3)")).to_have_text(["Divisor", "Self-intersection", "Genus"])
+        expect(table.locator("tbody tr td:nth-child(2)")).to_have_text(["−3", "−2", "—"])
+        expect(table.locator("tbody tr td:nth-child(3)")).to_have_text(["0", "0", "—"])
+        expect(panel.get_by_text("A dash marks", exact=False)).to_be_visible()
+
     def test_cell_dimensions_intersections_and_face_ids(self):
         # Each of the four divisors has dimension 3. It represents a 0-cell
         # of the dual complex. Two distinct edges have the same vertex set.

@@ -2,6 +2,8 @@
 // service requests to the existing absolute decomposition, Euler and SNC
 // kernels. All geometric decisions and the ordered face map are made here.
 #include "chart_transition.hpp"
+#include "surface_curves.hpp"
+#include "curve_intersection.hpp"
 #include "component_partition.hpp"
 #include "local_io.hpp"
 #include "local_monomial.hpp"
@@ -111,13 +113,14 @@ struct Chart {
     std::vector<Basis> holes;
     std::vector<std::pair<std::string, Basis>> strict, boundary;
     int theta, parent;
+    unsigned field_degree;
     // Each prime can be used as a parent face and in many removed-open tests.
     std::map<Basis, Ring> rings;
     std::map<Basis, Basis> grevlex;
     explicit Chart(const V &x)
         : width(x["width"].asUInt()), ambient(parse(x["ambient"], width)), owned(parse(x["owned"], width)),
           projections(parse(x["maps"], width)), repair_map(parse(x["repair"], width)),
-          theta(x["theta"].asInt()), parent(x["parent"].asInt()) {
+          theta(x["theta"].asInt()), parent(x["parent"].asInt()), field_degree(x.get("field_degree", 1).asUInt()) {
         for (const auto &name : x["coordinates"])
             names.push_back(name.asString());
         for (const auto &hole : x["holes"])
@@ -1052,6 +1055,21 @@ struct Driver {
     }
     void ambient_complex();
     void intrinsic_complex();
+    mpz_class curve_euler(unsigned i, const Basis &locus) {
+        // Eliminate redundant pullbacks before Euler projection when this
+        // simplifies the equations. Dense Groebner bases can be much more
+        // expensive to project than the original sparse equations.
+        const auto &reduced = charts[i].canonical(locus);
+        auto terms = [](const Basis &ideal) {
+            size_t count = 0;
+            for (const auto &f : ideal)
+                count += f.size();
+            return count;
+        };
+        return euler(i, terms(reduced) < terms(locus) ? reduced : locus);
+    }
+    void curve_weights(V &vertex, const Group &pieces, unsigned copies = 1);
+    V counted_curves(const V &request);
     V complex() {
         if (dimension < 0)
             throw Incomplete{};
@@ -1171,6 +1189,157 @@ bool smooth_on(size_t width, int dimension, const Basis &carrier, const Basis &o
     return reply && std::string(reply.get()) == "yes\n";
 }
 
+// For a contracted curve E and any nonzero base coordinate h on its
+// sheet, div(h) = m E + R has degree zero on E. Hence E^2 = -(R.E)/m.
+// Local equations can change between charts. The chosen base coordinate
+// and its order must agree, and only the owned points contribute.
+void Driver::curve_weights(V &vertex, const Group &pieces, unsigned copies) {
+    atlas::surface::unweighted(vertex);
+    Group owned;
+    mpz_class chi = 0;
+    std::map<std::string, mpz_class> costs;
+    for (const auto &[s, p] : pieces) {
+        auto &c = charts[s.first];
+        if (c.projections.empty() || !c.contains(p, c.projections))
+            return;
+        auto locus = append(p, c.owned);
+        if (!present(s.first, locus))
+            continue;
+        owned.emplace_back(s, p);
+        chi += euler(s.first, locus);
+        for (size_t j = 0; j < c.names.size(); ++j)
+            costs[c.names[j]] += max_total_degree(c.projections[j]) + c.projections[j].size();
+    }
+    if (owned.empty() || chi % copies != 0)
+        return;
+    chi /= copies;
+    if (chi > 2 || chi % 2 != 0)
+        return;
+    std::vector<std::pair<mpz_class, std::string>> order;
+    for (const auto &[name, cost] : costs)
+        order.emplace_back(cost, name);
+    std::sort(order.begin(), order.end());
+    for (const auto &[cost, name] : order) {
+        mpz_class m = 0, total = 0;
+        bool valid = true;
+        for (const auto &[s, p] : owned) {
+            auto &c = charts[s.first];
+            const auto it = std::find(c.names.begin(), c.names.end(), name);
+            const auto *strict = lookup(c.strict, s.second);
+            if (!strict || it == c.names.end() || !c.field_degree) {
+                valid = false;
+                break;
+            }
+            auto part =
+                atlas::surface::intersect_pullback(c.width, append(c.ambient, *strict), p,
+                                                   c.projections[it - c.names.begin()], c.owned, c.holes);
+            if (!part || !part->order || (m && m != part->order) || part->length % c.field_degree != 0) {
+                valid = false;
+                break;
+            }
+            m = part->order;
+            total += part->length / c.field_degree;
+        }
+        m *= copies;
+        if (valid && total > 0 && total % m == 0) {
+            atlas::surface::weights(vertex, 1 - chi / 2, -total / m);
+            return;
+        }
+    }
+}
+
+// The incidence counts certify disjoint compact curves for each label,
+// after reduction where necessary. Compute on the union when the counts
+// determine each member, without adjoining a large splitting field.
+V Driver::counted_curves(const V &request) {
+    std::map<std::string, mpz_class> discrepancies, chi;
+    for (const auto &row : request["orders"]) {
+        mpz_class a = mpz_class(row[2].asString()) - 1 - mpz_class(row[1].asString());
+        if (discrepancies.emplace(row[0].asString(), a).first->second != a)
+            return {};
+    }
+    const bool transverse = request["transverse"].asBool();
+    V result = request["vertices"];
+    std::map<std::string, V *> vertices;
+    for (auto &vertex : result)
+        vertices[vertex["id"].asString()] = &vertex;
+    std::map<std::string, Names> members;
+    std::map<std::string, std::string> parent;
+    std::set<std::string> transitive;
+    for (const auto &row : request["counts"]) {
+        auto label = row[0].asString();
+        const mpz_class count(row[1].asString());
+        if (count == 1 || row[2] == 1)
+            transitive.insert(label);
+        for (mpz_class j = 1; j <= count; ++j) {
+            auto id = count == 1 ? label : label + "." + j.get_str();
+            if (!vertices.count(id) || !parent.emplace(id, label).second)
+                return {};
+            members[label].push_back(id);
+        }
+    }
+    if (parent.size() != vertices.size())
+        return {};
+    std::map<std::string, Group> pieces;
+    for (unsigned i = 0; i < charts.size(); ++i) {
+        auto &c = charts[i];
+        for (const auto &[strict, surface] : c.strict)
+            for (const auto &[label, boundary] : c.boundary)
+                if (members.count(label)) {
+                    auto curve = append(append(c.ambient, surface), boundary);
+                    auto locus = append(curve, c.owned);
+                    if (!present(i, locus))
+                        continue;
+                    if (!transverse || discrepancies.at(label) == -1) {
+                        auto support = c.canonical(curve);
+                        if (!transverse)
+                            support = primary::radical_lex(support, c.width);
+                        pieces[label].push_back({{i, strict}, std::move(support)});
+                    } else
+                        chi[label] += curve_euler(i, locus);
+                }
+    }
+    std::map<std::string, mpz_class> neighbours;
+    for (const auto &edge : request["edges"]) {
+        const auto &ends = edge["vertices"];
+        if (ends.size() != 2)
+            return {};
+        for (unsigned j = 0; j < 2; ++j)
+            neighbours[ends[j].asString()] += discrepancies.at(parent.at(ends[1 - j].asString()));
+    }
+    for (const auto &[label, ids] : members) {
+        const mpz_class denominator = 1 + discrepancies.at(label);
+        if (!transverse || !denominator) {
+            // Non-reduced restrictions need their own orders. Adjunction
+            // also leaves the square undetermined at discrepancy -1.
+            if (!transitive.count(label))
+                return {};
+            V value;
+            curve_weights(value, pieces[label], ids.size());
+            if (value["genus"].isNull())
+                return {};
+            for (const auto &id : ids)
+                for (const auto *key : {"genus", "self_intersection"})
+                    (*vertices.at(id))[key] = value[key];
+            continue;
+        }
+        // Equal genus follows from conjugacy or from the maximum possible
+        // total Euler characteristic, which forces every curve to be rational.
+        mpz_class twice = 2 * mpz_class(ids.size()) - chi[label];
+        if ((twice != 0 && !transitive.count(label)) || twice % (2 * ids.size()) != 0)
+            return {};
+        mpz_class genus = twice / (2 * ids.size());
+        for (const auto &id : ids) {
+            // (K_S+E).E = 2g-2, with K_S = sum (nu-1-N) E.
+            mpz_class numerator = 2 * genus - 2 - neighbours[id];
+            if (numerator % denominator != 0)
+                return {};
+            atlas::surface::weights(*vertices.at(id), genus, numerator / denominator);
+        }
+    }
+    return result;
+}
+
 void Driver::intrinsic_complex() {
     Group pieces;
     std::map<Piece, std::set<std::string>> labels;
@@ -1272,6 +1441,8 @@ void Driver::intrinsic_complex() {
                 id += "_";
             used.insert(id);
             vertex(id, ambient);
+            if (dimension == 2)
+                curve_weights(vertices[vertices.size() - 1], components[j]);
             for (const auto &[s, p] : components[j]) {
                 if (!local.count(s))
                     section_order.push_back(s);
@@ -1686,6 +1857,8 @@ V preflight(const V &q) {
 V exercise(const V &request, Callback callback) {
     Driver runner(request, callback);
     try {
+        if (request["operation"] == "counted_curves")
+            return runner.counted_curves(request);
         if (request["operation"] == "groups") {
             Group pieces;
             for (const auto &p : request["pieces"]) {
@@ -1779,6 +1952,7 @@ V single_curve(const V &input) {
     V vertex, result;
     vertex["id"] = label;
     vertex["dimension"] = 1;
+    atlas::surface::unweighted(vertex);
     result["vertices"] = array();
     result["vertices"].append(std::move(vertex));
     result["cells"] = array();

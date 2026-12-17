@@ -69,8 +69,18 @@ struct Arrangement {
         V row;
         row["id"] = name;
         row["dimension"] = intrinsic ? 1 : 2;
-        if (intrinsic)
+        if (intrinsic) {
             row["ambient_divisor"] = ambient;
+            // Each plane is blown up once at zero. Blowing up its Cartier
+            // lines afterwards is an isomorphism on that sheet.
+            if (ambient == "E1") {
+                row["genus"] = 0;
+                row["self_intersection"] = -1;
+            } else {
+                row["genus"] = V();
+                row["self_intersection"] = V();
+            }
+        }
         vertices.append(row);
     }
     void edge(const std::string &a, const std::string &b) {

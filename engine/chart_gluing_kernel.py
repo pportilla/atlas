@@ -9,6 +9,7 @@ from .affine_kernel import _sparse_expression, rational_factor_rows, sparse_term
 from .local_blowups import _is_strict, _own_failures, _present
 from .blowup_ideal import smooth_locus
 from .groebner import groebner
+from .kernel_json import decode_curve_data
 from .native_library import _library
 from .polynomial import encode_sparse_row, integer_text
 
@@ -38,6 +39,7 @@ def chart_input(chart):
                 holes=[rows(axes, z) for z in chart.removed], maps=rows(axes, tuple(f for _,f in chart.coordinates)),
                 coordinates=[str(name) for name,_ in chart.coordinates],
                 theta=axes.index(chart.coefficient_field[0]) if chart.coefficient_field else -1,
+                field_degree=chart.coefficient_field[2] if chart.coefficient_field else 1,
                 parent=chart.repair_projection[0] if chart.repair_projection else -1,
                 repair=rows(axes, chart.repair_projection[1]) if chart.repair_projection else (),
                 components=[(name, rows(axes, ideal), _is_strict(name)) for name, _, _, ideal in chart.components])
@@ -71,7 +73,7 @@ def operation(payload, handle, *, symbol="atlas_chart_gluing"):
 
 
 def chart_complex(charts, overlap, transition, dimension=0, intrinsic=False, *, character=None, absolute=False,
-                  pieces=None, global_boundary_labels=False):
+                  pieces=None, global_boundary_labels=False, counted=None):
     from .absolute_sections import absolute_primes
     from .atlas_gluing import _NeedsSplittingField, _geometric_primes
     from .constructible_euler import euler_characteristic
@@ -80,7 +82,8 @@ def chart_complex(charts, overlap, transition, dimension=0, intrinsic=False, *, 
     def target_basis(i, equations):
         return groebner(equations,charts[i].variables)
 
-    transition = cache(transition)
+    if transition is not None:
+        transition = cache(transition)
 
     def handle(task):
         op, i = task["op"], task["i"]
@@ -132,10 +135,19 @@ def chart_complex(charts, overlap, transition, dimension=0, intrinsic=False, *, 
 
     payload = dict(charts=[chart_input(c) for c in charts], dimension=dimension, intrinsic=intrinsic,
                    absolute=absolute, operation="complex", global_boundary_labels=global_boundary_labels)
+    if counted is not None:
+        vertices, edges, counts, orbits, transverse = counted
+        payload.update(operation="counted_curves", transverse=transverse, vertices=vertices, edges=edges,
+                       counts=[(next(iter(key)), integer_text(n), orbits.get(key)) for key,n in counts.items()
+                               if len(key) == 1],
+                       orders=[(name, integer_text(m), integer_text(nu)) for c in charts
+                               for name, m, nu, _ in c.components if not _is_strict(name)])
     if pieces is not None:
         payload.update(operation="groups",pieces=[(i, label or "", rows(charts[i].variables, prime))
                                                   for (i,label),prime in pieces])
     result = operation(payload,handle)
+    if intrinsic and dimension == 2:
+        decode_curve_data(result)
     if result is None or pieces is None:
         return result
     return [dict(pieces[k] for k in group) for group in result]

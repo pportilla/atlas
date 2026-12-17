@@ -254,6 +254,31 @@ struct IntrinsicGraphIncidence {
         }
         return id(cone,it->second.at(index));
     }
+    std::map<std::string,std::map<int,Z>> coordinate_points;
+    void curve_weights(JsonValue& vertices,const Fan& fan) {
+        // Every pair section is transverse. Include the coordinate rays,
+        // and assign each point to the sheet it actually meets.
+        auto degrees=coordinate_points;
+        for (const auto& [cone,pair]:intersections) if (cone.size()==2)
+            for (size_t j=0; j<sections.at(pair).size(); ++j)
+                for (int k=0; k<2; ++k) if (cone[k]>=fan.n)
+                    ++degrees[restriction({cone[k]},pair,j)][cone[1-k]];
+        for (auto& vertex:vertices) {
+            const int r=vertex["ray_index"].asInt();
+            auto& d=degrees[vertex["id"].asString()];
+            // The divisor of each character has degree zero. All added
+            // rays are internal and the other sheets of D_r are disjoint.
+            Z sum=0;
+            for (const auto& [j,m]:d) sum+=m*fan.rays[j][0];
+            if (sum%fan.rays[r][0]!=0) throw std::logic_error("Nonintegral graph intersection.");
+            d[r]=-sum/fan.rays[r][0];
+            // Adjunction twice, for the graph and its strict hypersurface.
+            Z twice=2+d[r];
+            for (const auto& [j,m]:d) twice-=m*(1+g.minima[j]+f.minima[j]);
+            if (twice%2!=0) throw std::logic_error("Nonintegral graph genus.");
+            atlas::surface::weights(vertex,twice/2,d[r]);
+        }
+    }
     JsonValue complex(const Fan& fan) {
         JsonValue out;
         out["status"]="complete";
@@ -261,6 +286,7 @@ struct IntrinsicGraphIncidence {
         out["vertices"]=JsonValue(Json::arrayValue);
         out["cells"]=JsonValue(Json::arrayValue);
         for (const auto& [cone,pair]:intersections) {
+            if (cone.front()<fan.n) continue;
             const auto& pieces=sections.at(pair);
             for (size_t i=0;i<pieces.size();++i) {
                 JsonValue row;
@@ -290,6 +316,7 @@ struct IntrinsicGraphIncidence {
                 }
             }
         }
+        if (fan.n==4) curve_weights(out["vertices"],fan);
         for (const auto& pair:marks) out["root_families"][pair.second.symbol]=pair.second.description;
         return out;
     }

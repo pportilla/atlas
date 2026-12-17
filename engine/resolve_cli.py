@@ -137,10 +137,15 @@ def show(r, *, zetas_only=False):
                 print(f"  {pole['value']} (pole order {pole['order']}): eigenvalue order {pole['eigenvalue_order']}, "
                       f"{witness}")
         return
-    dual=r['dual_complex'];print(f"\nDual complex ({dual['status']}): {dual['convention']}")
-    weighted=bool(dual['vertices']) and all('genus' in v and 'self_intersection' in v for v in dual['vertices'])
-    print("  Vertices:", ', '.join(v['id']+(f" (genus {v['genus']}, self-intersection {v['self_intersection']})"
-                                            if weighted else '') for v in dual['vertices']) or 'none')
+    dual = r["dual_complex"]
+    print(f"\nDual complex ({dual['status']}): {dual['convention']}")
+
+    def describe_vertex(v):
+        if v.get("genus") is None or v.get("self_intersection") is None:
+            return v["id"]
+        return f"{v['id']} (genus {v['genus']}, self-intersection {v['self_intersection']})"
+
+    print("  Vertices:", ", ".join(map(describe_vertex, dual["vertices"])) or "none")
     if dual.get('reason'): print(" ", dual['reason'])
     if r.get('invariants'):
         inv=r['invariants']

@@ -193,7 +193,7 @@ def section_complex(chart_terms, dimension, intrinsic, *, common_source=False, e
             polynomial = format_poly(dict(character[1]), ["T"])
             families[name] = {"degree": count, "polynomial": polynomial, "direction": list(character[0]),
                               "definition": f"{name}_j is root j of {polynomial} = 0, ordered by real then imaginary part, starting at 1."}
-    payload = {}
+    payload = dict(charts=charts, rays=inputs["rays"]) if intrinsic and dimension == 3 else {}
     if local_coordinates is not None:
         payload = dict(charts=charts, rays=inputs["rays"],
                        directions=[list(map(integer_text, key[0])) if key else [] for key in characters])

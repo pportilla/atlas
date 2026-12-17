@@ -41,7 +41,7 @@ atlas> Z.monodromy_zeta.expression
 (1-T^6)/((1-T^2)*(1-T^3))
 ```
 
-`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. In a script, `print_json(record=Z.record)` writes the same JSON as `./atlas resolve --json`.
+`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections, genera and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. In a script, `print_json(record=Z.record)` writes the same JSON as `./atlas resolve --json`.
 
 Reading a zeta function from a saved record replays its certificate against the equation. If the record lacks the embedded data, for example an intrinsic or inconclusive record, Atlas starts a fresh embedded calculation from the recorded equation and coordinates. Over HTTP, `POST /api/zetas` does the same for a record you send. [Replay zeta functions over HTTP](../reference/http-and-compute.md#replay-zeta-functions)
 
@@ -92,6 +92,10 @@ atlas> Z.branches[0].meets
 
 When the singular locus of the germ is a curve or a surface, some exceptional divisors leave the fibre over the origin. The complex describes them in the germ along that fibre. Normal crossings make every intersection of divisors smooth near the fibre, so its components there are the connected components of its part inside the fibre. A divisor that returns to the fibre along two disjoint curves has two vertices, although one equation defines it on each chart. The record names them with a suffix, such as `B2.1` and `B2.2`.
 
+For an intrinsic surface resolution, each **0-dimensional cell** represents a curve $E$ on the smooth resolved surface $S$. The vertex fields `self_intersection` and `genus` give $E^2$ on this particular model and the geometric genus $g(E)$. The genus belongs to the individual curve. The geometric genus $p_g$ of the singularity is a separate invariant. For a curve that extends beyond the origin fibre, the germ does not specify a complete curve or its normal degree. Atlas records unavailable values as `null` in JSON and displays a dash in the table. Genus zero appears as `0`. The graph labels show self-intersection followed by the genus in brackets when positive. For example, `−4 [3]` describes a genus-three curve with self-intersection $-4$.
+
+For example, the blowup of an ordinary surface point of multiplicity $d$ gives a smooth plane curve of degree $d$ with normal bundle $\mathcal O_E(-1)$. Its self-intersection is $-d$ and its genus is $(d-1)(d-2)/2$. More generally, Atlas uses adjunction $(K_S+E)\cdot E=2g(E)-2$ and the chart data. It can also compute $E^2$ from the divisor $mE+R$ of a pulled-back function, since $mE^2+R\cdot E=0$ on a compact curve. Replaying a saved surface atlas recomputes these values from the verified geometry.
+
 The numeric suffix of an unnamed geometric component is local to the
 record. Changing the presentation of a chart can change the order in
 which Atlas encounters these components. When comparing two intrinsic
@@ -131,8 +135,8 @@ modification can occupy one step. Its `fan.rays` gives vectors and each
 maximal cone in `fan.cones` lists zero-based indices into these rays.
 Other steps may instead give the centre's ideal on each relevant chart
 and the chart's history. Each complex owns its vertices, cells and
-codimension-one face references. Genus and self-intersection appear when
-Atlas records them. Repeated edges with the same endpoints can represent
+codimension-one face references. In a surface record, each entry of
+`intrinsic.dual_complex.vertices` includes `self_intersection` and `genus`. Repeated edges with the same endpoints can represent
 different intersection points.
 
 The local Milnor algebra supplies the isolated or non-isolated label.

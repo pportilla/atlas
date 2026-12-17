@@ -92,6 +92,11 @@ class PointAtlas(unittest.TestCase):
             from engine.strata import rational_chart_outputs, resolution_strata
             from engine.topological import topological_zeta
             from engine.monodromy import monodromy_zeta
+            # Require the point atlas here. A sum or fibre certificate
+            # can otherwise supply the companion zetas without charts.
+            from unittest.mock import patch
+            patch('engine.separated_zetas.separated_record', return_value=None).start()
+            patch('engine.fibre_zetas.fibre_record', return_value=None).start()
             names = list('xyz')
             for f, k in [('x*y+z^3',3),('x^2+y^2+z^5',5),('x*y+z^6',6),('x^7+y^2-z^2',7)]:
                 p = parse(f,names)
@@ -241,7 +246,9 @@ class PointAtlas(unittest.TestCase):
                 archived = dict(variables=names, atlas=charts)
                 _, result = point_outputs(archived, p, intrinsic=True)
                 self.assertEqual(result["strata"], record["topological_zeta"]["strata"])
-                self.assertEqual(result["dual_complex"]["vertices"], [{"id":"E1", "dimension":1}])
+                degree = 2 if f.startswith("x^2") else 3
+                self.assertEqual(result["dual_complex"]["vertices"],
+                                 [dict(id="E1", dimension=1, genus=degree - 2, self_intersection=-degree)])
 
     def test_ordinary_strata_with_zero_euler_characteristic(self):
         # A smooth plane cubic is elliptic (χ=0); a smooth quadric surface

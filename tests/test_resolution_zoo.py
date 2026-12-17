@@ -69,12 +69,18 @@ def intrinsic_leaf_signature(model):
     parents = {centre["id"] for step in model["steps"] for centre in step.get("centers", ())}
     degree = Counter(v for cell in graph["cells"] for v in cell["vertices"])
     leaves = {}
+    vertices = []
     for vertex in graph["vertices"]:
         name = vertex["id"]
         parent, _, index = name.rpartition(".")
         if (parent in parents and index.isdecimal() and degree[name] == 1
-                and vertex == {"id": name, "dimension": 1}):
-            leaves[name] = parent
+                and vertex.get("dimension") == 1
+                and vertex.keys() <= {"id", "dimension", "genus", "self_intersection"}):
+            leaves[name] = (parent, tuple((key, vertex[key]) for key in ("genus", "self_intersection")
+                                          if key in vertex))
+            vertices.append(dict(id=name, dimension=1))
+        else:
+            vertices.append(vertex)
     slots, attachments = [], Counter()
     for cell in graph["cells"]:
         ends = cell["vertices"]
@@ -85,7 +91,7 @@ def intrinsic_leaf_signature(model):
             attachments[leaves[ends[side]], side, ends[1-side]] += 1
         else:
             slots.append(cell)
-    return {**graph, "cells": slots}, attachments
+    return {**graph, "vertices": vertices, "cells": slots}, attachments
 
 
 def check_record_presentation(test, archived, current):
@@ -187,6 +193,37 @@ class ResolutionZooTests(unittest.TestCase):
         self.assertTrue(validator.is_valid(partial))
         del partial["zeta"]["topological"]["reason"]
         self.assertFalse(validator.is_valid(partial))
+
+    def test_intrinsic_surface_intersection_matrices(self):
+        # The intersection matrix of any collection of contracted curves
+        # on a smooth surface is negative definite. Test the negative
+        # by symmetric elimination over QQ, counting repeated edges.
+        for record in self.records.values():
+            if record["dimension"] != 2:
+                continue
+            with self.subTest(record=record["id"]):
+                graph = record["intrinsic"]["dual_complex"]
+                matrix = {}
+                for v in graph["vertices"]:
+                    if v["self_intersection"] is None:
+                        self.assertIsNone(v["genus"])
+                        self.assertIn("Non-isolated", record["labels"])
+                    else:
+                        self.assertGreaterEqual(v["genus"], 0)
+                        matrix[v["id"]] = {v["id"]: Fraction(-v["self_intersection"])}
+                for edge in graph["cells"]:
+                    i, j = edge["vertices"]
+                    if i in matrix and j in matrix:
+                        matrix[i][j] = matrix[j][i] = matrix[i].get(j, 0) - 1
+                while matrix:
+                    k = min(matrix, key=lambda i: len(matrix[i]))
+                    row = matrix.pop(k)
+                    pivot = row.pop(k)
+                    self.assertGreater(pivot, 0, k)
+                    for i, a in row.items():
+                        del matrix[i][k]
+                        for j, b in row.items():
+                            matrix[i][j] = matrix[i].get(j, 0) - a * b / pivot
 
     def test_index_and_exact_equations(self):
         entries = self.index["entries"]
