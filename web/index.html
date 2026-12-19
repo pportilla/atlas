@@ -23,6 +23,7 @@
     <div class="page masthead-inner">
       <a class="wordmark" href="/" aria-label="Atlas home"><pre class="ascii-art" aria-hidden="true"><!--atlas:wordmark--></pre></a>
       <h1 class="workspace-name">Resolution</h1>
+      <button type="button" class="button" id="import-json">Import JSON</button>
       <a class="output-jump" href="#output">View results <span aria-hidden="true">↓</span></a>
     </div>
   </header>
@@ -90,12 +91,12 @@
       <section id="output" class="output-pane" tabindex="-1" aria-label="Resolution output">
         <div class="history-tools">
           <h2>Results</h2>
-          <button type="button" class="button" id="load-resolutions">
+          <button type="button" class="button" id="load-resolutions" title="Open one or more resolution JSON files">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
               <path d="M2 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v3M2 19l3-8h17l-3 8H2Z"/>
             </svg>
-            Load resolutions
+            Import resolutions
           </button>
           <input type="file" id="resolution-files" accept=".json,application/json" multiple hidden>
         </div>
@@ -106,7 +107,7 @@
         <div id="workspace-logo">
           <pre class="ascii-art welcome-map" aria-hidden="true"><!--atlas:map--></pre>
           <p class="welcome-title">Welcome to Atlas.</p>
-          <p class="welcome-hint">Enter a polynomial and press Resolve, or load one or more saved JSON files.</p>
+          <p class="welcome-hint">Enter a polynomial and press Resolve, or choose Import resolutions to open saved JSON files.</p>
         </div>
         <article id="result" hidden aria-label="Selected resolution">
           <details class="result-head" open>

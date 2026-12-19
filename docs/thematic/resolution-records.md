@@ -6,9 +6,9 @@ This chapter shows how to save a record and compute from it later, how the embed
 
 ## Save and load resolutions in the browser
 
-Run `./atlas serve` and open the address it prints. Each completed row in **Results** has a **Save JSON** button. It saves that row, even when a different row is open. If you compute another zeta function, save again to include it in the file.
+Run `./atlas serve` and open the address it prints. Each completed row in **Results** has a **Download JSON** button to the right of the mode and status. It saves that row, even when a different row is open. If you compute another zeta function, download again to include it in the file.
 
-Choose **Load resolutions** and select one or more JSON files. A single resolution opens immediately. A batch appears at the top of the list in selection order, with the filenames visible. Open any row to inspect its graph, charts and steps. Atlas keeps existing rows, including searches in progress. If a file is unreadable, Atlas names it and loads the other valid files.
+Choose **Import resolutions** above the results and select one or more JSON files. On a small screen you can also use **Import JSON** at the top of the page. A single resolution opens immediately. A batch appears at the top of the list in selection order, with the filenames visible. Open any row to inspect its graph, charts and steps. Atlas keeps existing rows, including searches in progress. If a file is unreadable, Atlas names it and loads the other valid files.
 
 You can try this with the [embedded](../../examples/xy2z3-t6-embedded.json) and [intrinsic](../../examples/xy2z3-t6-intrinsic.json) records of the same equation.
 
@@ -16,7 +16,7 @@ Loading reads the files in the current page. It does not submit a search or veri
 
 ## Resolution JSON format
 
-One UTF-8 JSON file holds **one complete result object** with `schema_version` equal to `1`. **Save JSON** and `./atlas resolve --json` use this format directly. For a completed HTTP search it is the value of `result`, and for `print_json(record=Z.record)` it is the value of `record`. The browser also accepts those two wrappers and extracts just the result when saving. Job IDs, polling state and page settings stay outside the record.
+One UTF-8 JSON file holds **one complete result object** with `schema_version` equal to `1`. **Download JSON** and `./atlas resolve --json` use this format directly. For a completed HTTP search it is the value of `result`, and for `print_json(record=Z.record)` it is the value of `record`. The browser also accepts those two wrappers and extracts just the result when saving. Job IDs, polling state and page settings stay outside the record.
 
 The [version 1 JSON Schema](../reference/resolution-record-v1.schema.json) describes the common structure. A structural check alone cannot certify the mathematics.
 
@@ -69,7 +69,7 @@ atlas> Z.monodromy_zeta.expression
 (1-T^6)/((1-T^2)*(1-T^3))
 ```
 
-`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections, genera and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. For command-line replay of a script's `print_json(record=Z.record)` output, extract the `record` value or open the file in the browser and choose **Save JSON**.
+`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections, genera and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. For command-line replay of a script's `print_json(record=Z.record)` output, extract the `record` value or open the file in the browser and choose **Download JSON**.
 
 Reading a zeta function from a saved record replays its certificate against the equation. If the record lacks the embedded data, for example an intrinsic or inconclusive record, Atlas starts a fresh embedded calculation from the recorded equation and coordinates. Over HTTP, `POST /api/zetas` does the same for a record you send. [Replay zeta functions over HTTP](../reference/http-and-compute.md#replay-zeta-functions)
 

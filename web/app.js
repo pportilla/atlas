@@ -1271,7 +1271,7 @@ function refreshRun(run) {
   run.status.textContent = stateLabel(run);
   if (run.state === "completed" && run.result && !run.save) {
     $("workspace-logo").hidden = true;
-    run.save = action("Save JSON", () => saveResolution(run));
+    run.save = action("Download JSON", () => saveResolution(run));
     run.save.classList.add("export");
     run.save.setAttribute("aria-describedby", "run-source-" + run.number);
     run.header.append(run.save);
@@ -1451,13 +1451,19 @@ async function submitRun(request) {
   }
 }
 
+function revealResults() {
+  const output = $("output");
+  if (matchMedia("(max-width: 820px)").matches || output.getBoundingClientRect().top < 0) {
+    output.scrollIntoView({block: "start"});
+  }
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   submitRun(getRequest());
-  if (matchMedia("(max-width: 820px)").matches && opened) {
-    opened.toggle.focus({preventScroll: true});
-    opened.node.scrollIntoView({block: "start"});
-  }
+  if (!opened || !$("form-error").hidden) return;
+  if (matchMedia("(max-width: 820px)").matches) opened.toggle.focus({preventScroll: true});
+  revealResults();
 });
 
 /* ---------- Resolution files ---------- */
@@ -1467,7 +1473,8 @@ function saveResolution(run) {
   const address = URL.createObjectURL(blob);
   const link = el("a");
   link.href = address;
-  link.download = "resolution-atlas-" + run.result.mode + "-" + run.number + ".json";
+  const suffix = runs.length > 1 ? "-" + run.number : "";
+  link.download = "resolution-atlas-" + run.result.mode + suffix + ".json";
   document.body.append(link);
   link.click();
   link.remove();
@@ -1547,8 +1554,8 @@ function savedRequest(record) {
 }
 
 const fileInput = $("resolution-files");
-const loadButton = $("load-resolutions");
-loadButton.addEventListener("click", () => fileInput.click());
+const loadButtons = [$("load-resolutions"), $("import-json")];
+for (const button of loadButtons) button.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", async () => {
   const files = Array.from(fileInput.files);
   fileInput.value = "";
@@ -1556,7 +1563,7 @@ fileInput.addEventListener("change", async () => {
   const errors = $("load-errors");
   errors.hidden = true;
   errors.replaceChildren();
-  loadButton.disabled = true;
+  for (const button of loadButtons) button.disabled = true;
   const loaded = [];
   try {
     // Read one file at a time so only one extra copy of a large atlas is live.
@@ -1576,7 +1583,8 @@ fileInput.addEventListener("change", async () => {
     $("announcements").textContent = "Loaded " + plural(loaded.length, "resolution", "resolutions") + ".";
   } finally {
     errors.hidden = !errors.childElementCount;
-    loadButton.disabled = false;
+    for (const button of loadButtons) button.disabled = false;
+    revealResults();
   }
 });
 

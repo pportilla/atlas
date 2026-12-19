@@ -21,7 +21,7 @@ class ResolutionFileBrowserTests(BrowserCase):
         self.runs = self.page.locator(".resolution-run")
 
     def load(self, *files):
-        button = self.page.get_by_role("button", name="Load resolutions", exact=True)
+        button = self.page.get_by_role("button", name="Import resolutions", exact=True)
         with self.page.expect_file_chooser() as picker:
             button.click()
         self.assertTrue(picker.value.is_multiple())
@@ -29,9 +29,40 @@ class ResolutionFileBrowserTests(BrowserCase):
 
     def save(self, row):
         with self.page.expect_download() as downloaded:
-            row.get_by_role("button", name="Save JSON", exact=True).click()
+            row.locator(".run-header").get_by_role("button", name="Download JSON", exact=True).click()
         self.assertTrue(downloaded.value.suggested_filename.endswith(".json"))
         return json.loads(downloaded.value.path().read_bytes())
+
+    def test_import_is_present_on_arrival_and_download_sits_beside_the_result(self):
+        importer = self.page.get_by_role("button", name="Import resolutions", exact=True)
+        expect(importer).to_be_in_viewport()
+        self.page.locator("#run").click()
+        row = self.runs.first
+        expect(row.locator(".run-status")).to_have_text("Resolved")
+        status = row.locator(".run-status").bounding_box()
+        download = row.get_by_role("button", name="Download JSON", exact=True)
+        expect(download).to_be_in_viewport()
+        box = download.bounding_box()
+        self.assertGreaterEqual(box["x"], status["x"] + status["width"])
+        self.assertAlmostEqual(box["y"] + box["height"] / 2, status["y"] + status["height"] / 2, delta=2)
+        row.locator(".run-toggle").click()
+        expect(row.locator(".run-body")).to_be_hidden()
+        with self.page.expect_download() as result:
+            download.click()
+        self.assertEqual(result.value.suggested_filename, "resolution-atlas-embedded.json")
+        expect(importer).to_be_in_viewport()
+
+    def test_mobile_shortcut_imports_before_scrolling_past_the_form(self):
+        self.page.set_viewport_size({"width": 320, "height": 700})
+        shortcut = self.page.get_by_role("button", name="Import JSON", exact=True)
+        expect(shortcut).to_be_in_viewport()
+        with self.page.expect_file_chooser() as picker:
+            shortcut.click()
+        picker.value.set_files([ROOT / "examples" / f"xy2z3-t6-{mode}.json" for mode in ("embedded", "intrinsic")])
+        expect(self.runs).to_have_count(2)
+        for row in self.runs.all():
+            expect(row.get_by_role("button", name="Download JSON")).to_be_in_viewport()
+        self.assertFalse(self.posts)
 
     def test_batch_keeps_selection_order_and_each_collapsed_row_saves_its_own_record(self):
         self.page.locator("#run").click()
@@ -136,7 +167,7 @@ class ResolutionFileBrowserTests(BrowserCase):
         self.page.route("**/api/searches/live", lambda route: route.fulfill(json=job))
         self.page.locator("#run").click()
         expect(self.runs.last).to_have_attribute("data-state", "running")
-        expect(self.runs.last.get_by_role("button", name="Save JSON")).to_have_count(0)
+        expect(self.runs.last.get_by_role("button", name="Download JSON")).to_have_count(0)
         finished = dict(job, state="completed", result=resolve(request))
         self.load(json_file("previous-job.json", finished))
         expect(self.runs).to_have_count(2)

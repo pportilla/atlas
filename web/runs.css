@@ -1,6 +1,12 @@
 .history-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .history-tools h2 { font: 600 1rem/1.4 var(--font-text); }
 .history-tools .button, .run-header .button { color: var(--brand); }
+#import-json { display: none; }
+#load-resolutions, #import-json { color: var(--brand); border-color: var(--brand); background: var(--brand-wash); min-height: 36px; }
+#load-resolutions:hover:enabled, #import-json:hover:enabled { color: var(--paper); background: var(--brand); }
+@media (max-width: 820px) {
+  #import-json { display: inline-flex; align-self: center; }
+}
 #load-errors li + li { margin-top: 5px; }
 #runs { display: grid; border-top: 1px solid var(--rule-strong); }
 #runs:empty { display: none; }
@@ -12,7 +18,7 @@
 .run-header { display: flex; align-items: center; }
 .run-header:has([aria-expanded="true"]) { background: var(--wash); }
 .run-heading { margin: 0; flex: 1; min-width: 0; }
-.run-header .export { margin-right: 10px; padding: 5px 9px; white-space: nowrap; }
+.run-header .export { margin-right: 10px; min-height: 30px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
 .run-toggle {
   display: flex; align-items: center; gap: 12px;
   width: 100%; min-height: 49px; padding: 10px 12px;

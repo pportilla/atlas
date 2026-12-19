@@ -75,7 +75,7 @@ Repeat the second command to check progress. A `completed` job has a `result`. R
 | `GET /api/searches/current` | The most recently submitted `job`, or `null` if there is none. |
 | `DELETE /api/searches/{id}` | The state of the job after asking Atlas to cancel it. |
 
-Submission to `/api/searches` defaults to `"search": "exhaustive"`. Use `"auto"` to try quick resolution first, or `"quick"` for a bounded background search. The server runs up to two jobs at once and queues the rest in submission order. It retains finished jobs for 30 minutes. Save `result` if you need the record later. In the workspace, **Save JSON** downloads this object and **Load resolutions** opens one or more saved files. [Save and load resolutions in the browser](../thematic/resolution-records.md#save-and-load-resolutions-in-the-browser)
+Submission to `/api/searches` defaults to `"search": "exhaustive"`. Use `"auto"` to try quick resolution first, or `"quick"` for a bounded background search. The server runs up to two jobs at once and queues the rest in submission order. It retains finished jobs for 30 minutes. Save `result` if you need the record later. In the workspace, **Download JSON** downloads this object and **Import resolutions** opens one or more saved files. [Save and load resolutions in the browser](../thematic/resolution-records.md#save-and-load-resolutions-in-the-browser)
 
 ## Replay zeta functions
 
