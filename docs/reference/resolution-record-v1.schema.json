@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Atlas resolution record, version 1",
+  "description": "One result from atlas resolve --json. Methods can add fields, including their own replay certificates. This schema describes structure only.",
+  "type": "object",
+  "required": ["schema_version", "status", "mode", "variables", "charts", "steps", "dual_complex"],
+  "oneOf": [
+    {
+      "required": ["polynomial"],
+      "properties": {"variables": {"minItems": 1}, "scope": {"const": "germ_at_origin"}},
+      "not": {"anyOf": [{"required": ["generators"]}, {"required": ["prime"]}]}
+    },
+    {
+      "required": ["generators"],
+      "not": {"anyOf": [{"required": ["polynomial"]}, {"required": ["origin"]}]},
+      "if": {"required": ["prime"]},
+      "then": {"properties": {"scope": {"const": "at_prime"}}},
+      "else": {"properties": {"scope": {"const": "global_affine"}}}
+    }
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "status": {"enum": ["resolved", "inconclusive", "zetas_computed", "partial", "unsupported"]},
+    "mode": {"enum": ["embedded", "intrinsic"]},
+    "variables": {"$ref": "#/$defs/strings", "uniqueItems": true},
+    "polynomial": {"$ref": "#/$defs/text"},
+    "generators": {"$ref": "#/$defs/strings"},
+    "prime": {"$ref": "#/$defs/strings"},
+    "origin": {"type": "array", "items": {"const": 0}},
+    "base_field": {"$ref": "#/$defs/text"},
+    "geometric_field": {"type": ["string", "null"]},
+    "engine": {"$ref": "#/$defs/text"},
+    "summary": {"type": "string"},
+    "charts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/named",
+        "properties": {
+          "coordinates": {"$ref": "#/$defs/strings"},
+          "projective_coordinates": {"$ref": "#/$defs/strings"},
+          "map": {"type": "object"},
+          "exceptional": {"$ref": "#/$defs/divisors"},
+          "ambient_components": {"$ref": "#/$defs/divisors"}
+        }
+      }
+    },
+    "steps": {"$ref": "#/$defs/rows"},
+    "branches": {"$ref": "#/$defs/rows"},
+    "dual_complex": {
+      "type": "object",
+      "required": ["status", "vertices", "cells"],
+      "properties": {
+        "status": {"enum": ["complete", "partial", "unavailable"]},
+        "vertices": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["vertices"],
+            "properties": {
+              "vertices": {"$ref": "#/$defs/strings"},
+              "faces": {"$ref": "#/$defs/strings"},
+              "dimension": {"type": "integer"}
+            }
+          }
+        }
+      }
+    },
+    "monodromy_zeta": {"$ref": "#/$defs/output"},
+    "topological_zeta": {"$ref": "#/$defs/output"},
+    "monodromy_check": {"$ref": "#/$defs/output"}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "strings": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "rows": {"type": "array", "items": {"type": "object"}},
+    "divisors": {
+      "type": "array",
+      "items": {"type": "object", "properties": {"ideal": {"$ref": "#/$defs/strings"}}}
+    },
+    "named": {"type": "object", "required": ["id"], "properties": {"id": {"$ref": "#/$defs/text"}}},
+    "output": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"$ref": "#/$defs/text"},
+        "nearby_strata": {"$ref": "#/$defs/rows"},
+        "poles": {"$ref": "#/$defs/rows"}
+      }
+    }
+  }
+}

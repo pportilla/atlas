@@ -55,8 +55,6 @@
 .resolution #result { scroll-margin-top: 16px; }
 .resolution .result-head p { margin-top: .5rem; overflow-wrap: anywhere; }
 .resolution #result-diagnostic { color: var(--ink-soft); font-size: 14px; }
-.record-export { padding-top: 9px; border-top: 1px solid var(--rule); text-align: right; }
-.record-export .link { text-decoration: underline; }
 
 .resolution .graph { width: 100%; }
 .resolution .graph-scroll { padding: 12px; background: var(--wash); }

@@ -1,3 +1,7 @@
+.history-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.history-tools h2 { font: 600 1rem/1.4 var(--font-text); }
+.history-tools .button, .run-header .button { color: var(--brand); }
+#load-errors li + li { margin-top: 5px; }
 #runs { display: grid; border-top: 1px solid var(--rule-strong); }
 #runs:empty { display: none; }
 .resolution-run {
@@ -5,14 +9,16 @@
   border-bottom: 1px solid var(--rule-strong);
   overflow-wrap: anywhere;
 }
-.run-heading { margin: 0; }
+.run-header { display: flex; align-items: center; }
+.run-header:has([aria-expanded="true"]) { background: var(--wash); }
+.run-heading { margin: 0; flex: 1; min-width: 0; }
+.run-header .export { margin-right: 10px; padding: 5px 9px; white-space: nowrap; }
 .run-toggle {
   display: flex; align-items: center; gap: 12px;
   width: 100%; min-height: 49px; padding: 10px 12px;
   color: var(--ink); text-align: left;
   background: transparent;
 }
-.run-toggle[aria-expanded="true"] { background: var(--wash); }
 .run-toggle:hover { background: var(--wash); }
 .run-toggle:focus-visible { outline-offset: -3px; }
 .run-chevron {
@@ -21,10 +27,10 @@
   transform: rotate(-45deg);
 }
 .run-toggle[aria-expanded="true"] .run-chevron { transform: rotate(45deg) translateY(-2px); }
-.run-equation {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 500 22px/1.5 var(--font-math);
-}
+.run-source { flex: 1; min-width: 0; }
+.run-equation, .run-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-equation { font: 500 22px/1.5 var(--font-math); }
+.run-file { color: var(--ink-soft); font: 400 13px/1.4 var(--font-text); }
 .run-equation .m { font-size: 1em; }
 .run-mode, .run-status {
   flex: 0 0 auto; font: 550 13px/1.35 var(--font-text);
@@ -47,9 +53,18 @@
 .run-actions { column-gap: 18px; }
 .run-actions .button:hover { color: var(--brand-deep); }
 .run-body #result .result-head { padding: 4px 0 12px; }
-@media (max-width: 580px) {
-  .run-toggle { gap: 8px; padding: 10px; }
+@media (max-width: 580px), (min-width: 821px) and (max-width: 990px) {
+  .run-toggle {
+    display: grid; grid-template-columns: 7px auto minmax(0, 1fr);
+    gap: 2px 8px; padding: 10px;
+  }
+  .run-chevron { grid-row: span 2; }
+  .run-source { grid-column: span 2; }
+  .run-header .export { margin-right: 6px; padding-inline: 7px; }
   .run-equation { font-size: 18px; }
   .run-mode, .run-status { font-size: 12px; }
   .run-body { padding: 10px; }
+}
+@media print {
+  .history-tools, #load-errors { display: none; }
 }

@@ -88,13 +88,25 @@
       </div>
 
       <section id="output" class="output-pane" tabindex="-1" aria-label="Resolution output">
+        <div class="history-tools">
+          <h2>Results</h2>
+          <button type="button" class="button" id="load-resolutions">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v3M2 19l3-8h17l-3 8H2Z"/>
+            </svg>
+            Load resolutions
+          </button>
+          <input type="file" id="resolution-files" accept=".json,application/json" multiple hidden>
+        </div>
         <p id="announcements" class="visually-hidden" aria-live="polite"></p>
+        <ul class="error" id="load-errors" role="alert" hidden></ul>
 
         <div id="runs" aria-label="Resolution history"></div>
         <div id="workspace-logo">
           <pre class="ascii-art welcome-map" aria-hidden="true"><!--atlas:map--></pre>
           <p class="welcome-title">Welcome to Atlas.</p>
-          <p class="welcome-hint">Enter a polynomial and press Resolve. Each run gets a row here that you can open to follow the search.</p>
+          <p class="welcome-hint">Enter a polynomial and press Resolve, or load one or more saved JSON files.</p>
         </div>
         <article id="result" hidden aria-label="Selected resolution">
           <details class="result-head" open>
@@ -106,7 +118,6 @@
           <section class="section folded" id="panel-zeta"></section>
           <section class="section folded" id="panel-steps"></section>
           <section class="section folded" id="panel-charts"></section>
-          <footer class="record-export"><button class="link export" type="button" id="export" disabled>Download JSON</button></footer>
         </article>
       </section>
     </div>
