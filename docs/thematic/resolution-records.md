@@ -4,6 +4,34 @@ Every resolution that Atlas computes is a record, a JSON document with the chart
 
 This chapter shows how to save a record and compute from it later, how the embedded and intrinsic modes differ, how to read charts and dual complexes, and how the Resolution Zoo stores its catalogue. The [cusp tutorial](../tutorial/resolving-a-cusp.md) works through a resolution at the prompt, and [Zeta functions and the monodromy conjecture](zeta-functions.md) explains the zeta functions. Every field is listed in [Resolution objects and zeta functions](../reference/resolution-values.md).
 
+## Save and load resolutions in the browser
+
+Run `./atlas serve` and open the address it prints. Each completed row in **Results** has a **Download JSON** button to the right of the mode and status. It saves that row, even when a different row is open. If you compute another zeta function, download again to include it in the file.
+
+Choose **Import resolutions** above the results and select one or more JSON files. On a small screen you can also use **Import JSON** at the top of the page. A single resolution opens immediately. A batch appears at the top of the list in selection order, with the filenames visible. Open any row to inspect its graph, charts and steps. Atlas keeps existing rows, including searches in progress. If a file is unreadable, Atlas names it and loads the other valid files.
+
+You can try this with the [embedded](../../examples/xy2z3-t6-embedded.json) and [intrinsic](../../examples/xy2z3-t6-intrinsic.json) records of the same equation.
+
+Loading reads the files in the current page. It does not submit a search or verify the saved claims. Reloading the page clears these local rows, so keep the files. If you request a missing zeta function, Atlas sends the selected record to [the replay endpoint](../reference/http-and-compute.md#replay-zeta-functions). Complex zeta functions are available for rational polynomial germs.
+
+## Resolution JSON format
+
+One UTF-8 JSON file holds **one complete result object** with `schema_version` equal to `1`. **Download JSON** and `./atlas resolve --json` use this format directly. For a completed HTTP search it is the value of `result`, and for `print_json(record=Z.record)` it is the value of `record`. The browser also accepts those two wrappers and extracts just the result when saving. Job IDs, polling state and page settings stay outside the record.
+
+The [version 1 JSON Schema](../reference/resolution-record-v1.schema.json) describes the common structure. A structural check alone cannot certify the mathematics.
+
+| Fields | Meaning |
+| --- | --- |
+| `variables`, `polynomial` or `generators` | Ordered source coordinates and either a polynomial germ or the ordered generators of an ideal. Preserve `scope`, `prime`, `origin` and field data when present. |
+| `mode`, `status` | The mode is `embedded` or `intrinsic`. A completed calculation can be `resolved`, `inconclusive` or `zetas_computed`. Only the first reports a resolution. |
+| `steps`, `charts`, `dual_complex` | The recorded construction, affine charts and incidences. Arrays can be empty. Read the complex's own `status` to distinguish a complete, partial or unavailable complex. |
+| `monodromy_zeta`, `topological_zeta`, `monodromy_check` | Optional outputs, each with its own status. |
+| `engine`, `certificate`, `atlas`, `embedded_companion` and other method-specific fields | Evidence and metadata vary by method. Retain all fields, including ones your reader does not display, so replay can use them. |
+
+Preserve array order and JSON types. Exact rationals such as `"-5/6"` are strings. An integer such as a multiplicity can have thousands of digits. Use an arbitrary-precision JSON reader for these integers. Converting them through a floating-point number can silently change the record. New optional fields are compatible with version 1. An incompatible change requires a new version.
+
+The [Resolution Zoo catalogue](#resolution-zoo-catalogue) has its own schema. A catalogue entry, a search request or an array of records cannot replace a resolution file.
+
 ## Save and replay the cusp
 
 From the repository directory, resolve the cusp $y^2=x^3$ in embedded mode with both zeta functions and save the record.
@@ -41,7 +69,7 @@ atlas> Z.monodromy_zeta.expression
 (1-T^6)/((1-T^2)*(1-T^3))
 ```
 
-`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections, genera and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. In a script, `print_json(record=Z.record)` writes the same JSON as `./atlas resolve --json`.
+`Z.dual_complex` keeps everything recorded during the resolution, including self-intersections, genera and multiplicities when they are known. `recompute_dual_complex(Z)` rebuilds the incidences from the charts alone and returns new vertices with the data that this replay recovers. For command-line replay of a script's `print_json(record=Z.record)` output, extract the `record` value or open the file in the browser and choose **Download JSON**.
 
 Reading a zeta function from a saved record replays its certificate against the equation. If the record lacks the embedded data, for example an intrinsic or inconclusive record, Atlas starts a fresh embedded calculation from the recorded equation and coordinates. Over HTTP, `POST /api/zetas` does the same for a record you send. [Replay zeta functions over HTTP](../reference/http-and-compute.md#replay-zeta-functions)
 

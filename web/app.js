@@ -97,7 +97,7 @@ function isMath(key, text) {
     && /^[\w\s+\-*/^().,=]*$/.test(text) && !/[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(text);
 }
 function labelFor(key) {
-  return LABELS[key] || key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return Object.hasOwn(LABELS, key) ? LABELS[key] : key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }
 function centerCharts(list) {
   const wrap = el("span", "eqs");
@@ -421,7 +421,7 @@ function showZeta(data) {
   for (const text of [zeta.convention, zeta.formula]) {
     if (typeof text !== "string" || !text) continue;
     convention.append(" = ");
-    if (ZETA_CONVENTION[text] && variable === "T") {
+    if (Object.hasOwn(ZETA_CONVENTION, text) && variable === "T") {
       const pretty = el("span");
       pretty.innerHTML = ZETA_CONVENTION[text];
       convention.append(pretty);
@@ -583,6 +583,7 @@ function showMonodromyCheck(section, data) {
 
 function stepMethod(step, data) {
   let method = step.method || step.type;
+  if (step.operation === "ordinary_blowup") method = "ordinary blowup";
   if (!method && Array.isArray(step.center) && step.parent_chart && step.exceptional_id) method = "point blowup";
   if (method === "blowup" && Array.isArray(step.center_ray_indices)) method = "toric coordinate blowup";
   if (method === "blowup" && (step.kind || step.center) && data.engine === "canonical-blowups") {
@@ -626,7 +627,7 @@ function stepCenter(step, data, chartCoordinates, repair) {
       block.append(el("span", "", label.replace(/^./, c => c.toUpperCase())));
     }
   }
-  const ideal = step.center_ideal || step.generators || step.ideal;
+  const ideal = step.operation === "ordinary_blowup" ? step.centre : step.center_ideal || step.generators || step.ideal;
   if (ideal?.length) block.append(locus(ideal));
   if (step.center_charts?.length) {
     const [first, ...rest] = step.center_charts;
@@ -681,8 +682,9 @@ function showSteps(data) {
   panel.replaceChildren();
   const steps = (Array.isArray(data.steps) ? data.steps : []).filter((step) => step && typeof step === "object");
   if (!steps.length) {
-    if (data.status === "resolved" && Array.isArray(data.steps)) {
-      foldedSection(panel, "Resolution steps", 0).body.append(el("p", "", "The identity map resolves this germ."));
+    if (data.status === "resolved" && Array.isArray(data.steps) && data.charts?.length) {
+      foldedSection(panel, "Resolution steps", 0).body.append(el("p", "", data.generators
+        ? "The identity map resolves this variety." : "The identity map resolves this germ."));
     }
     return;
   }
@@ -816,7 +818,9 @@ function chartContent(chart, data) {
   if (Array.isArray(chart.ambient_ideal) && chart.ambient_ideal.length) {
     row("Ambient chart", equationList(chart.ambient_ideal));
   }
-  if (chart.ambient_total_transform !== undefined) {
+  if (Array.isArray(chart.ambient_total_transform)) {
+    row("Total transform", equationList(chart.ambient_total_transform));
+  } else if (chart.ambient_total_transform !== undefined) {
     row("Total transform", foldable(typeset(chart.ambient_total_transform), String(chart.ambient_total_transform).length));
   }
   if (chart.pullback_factor !== undefined) row("Pullback factor", typeset(chart.pullback_factor));
@@ -959,7 +963,7 @@ function showResult(run) {
   const diagnostic = result.diagnostic?.description || result.diagnostic?.fast_path_limit;
   // When a time budget ends, the description begins with the summary: show it once.
   const repeated = diagnostic && result.summary && diagnostic.startsWith(result.summary);
-  const summary = result.status === "resolved" || repeated ? "" : result.summary || result.reason;
+  const summary = (result.status === "resolved" && result.charts?.length) || repeated ? "" : result.summary || result.reason;
   $("result-summary").textContent = summary || "";
   $("result-summary").hidden = !summary;
   $("result-diagnostic").textContent = diagnostic || "";
@@ -970,7 +974,6 @@ function showResult(run) {
   showTopological(result);
   showSteps(result);
   showCharts(result);
-  $("export").disabled = false;
 }
 
 /* ---------- The input ---------- */
@@ -1171,25 +1174,37 @@ function stateLabel(run) {
   })[run.state] || run.state;
 }
 
-function makeRun(request, restored = false) {
+function makeRun(request, {restored = false, result, fileName} = {}) {
+  const number = ++serial;
   const node = el("article", "resolution-run");
+  const header = el("div", "run-header");
   const heading = el("h2", "run-heading");
   const toggle = el("button", "run-toggle");
   toggle.type = "button";
+  const source = el("span", "run-source");
+  source.id = "run-source-" + number;
   const equation = el("span", "run-equation");
-  const source = request.polynomial;
-  equation.append(source.length <= 180 ? typeset(source, " = 0") : source.slice(0, 180) + "…");
-  const mode = el("span", "run-mode", request.mode);
+  const input = result || request;
+  const expression = input.polynomial ?? "V(" + input.generators.join(", ") + ")";
+  equation.append(expression.length <= 180 ? typeset(expression, input.polynomial ? " = 0" : "") : expression.slice(0, 180) + "…");
+  source.append(equation);
+  if (fileName) {
+    const file = el("span", "run-file", "Loaded from " + fileName);
+    file.title = file.textContent;
+    source.append(file);
+  }
+  const mode = el("span", "run-mode", input.mode);
   const status = el("span", "run-status");
   const body = el("div", "run-body");
-  body.id = "run-body-" + (++serial);
+  body.id = "run-body-" + number;
   body.hidden = true;
   toggle.setAttribute("aria-controls", body.id);
   toggle.setAttribute("aria-expanded", "false");
   const arrow = el("span", "run-chevron");
   arrow.setAttribute("aria-hidden", "true");
-  toggle.append(arrow, equation, mode, status);
+  toggle.append(arrow, source, mode, status);
   heading.append(toggle);
+  header.append(heading);
   const message = el("p", "run-message");
   message.setAttribute("role", "status");
   const controls = el("div", "run-actions");
@@ -1198,9 +1213,19 @@ function makeRun(request, restored = false) {
   const blowups = el("span", "run-blowups");
   const elapsed = el("span", "run-elapsed");
   progress.append(stage, blowups, elapsed);
+  if (fileName) {
+    const info = el("p", "helper");
+    if (result.base_field) info.append(fieldName(result.base_field));
+    info.append(tuple(result.variables, "[", "]"));
+    if (result.prime) info.append(" · At prime ", tuple(result.prime));
+    else if (result.generators) info.append(" · Global affine");
+    info.append(" · Loaded without verifying the certificate.");
+    body.append(info);
+  }
   body.append(message, progress, controls);
-  node.append(heading, body);
-  const run = {request, node, toggle, body, message, controls, status, progress, stage, blowups, elapsed, state: "submitting",
+  node.append(header, body);
+  const run = {number, request, result, fileName, node, header, toggle, body, message, controls, status, progress, stage, blowups, elapsed,
+               state: result ? "completed" : "submitting",
                pendingZeta: null, warning: "", connectionWarning: "", timer: null};
   if (restored) {
     $("runs").append(node);
@@ -1216,6 +1241,7 @@ function makeRun(request, restored = false) {
 
 function openRun(run) {
   if (opened) {
+    opened.save?.removeAttribute("id");
     opened.toggle.setAttribute("aria-expanded", "false");
     opened.body.hidden = true;
     report.hidden = true;
@@ -1224,14 +1250,34 @@ function openRun(run) {
   if (!run) return;
   run.toggle.setAttribute("aria-expanded", "true");
   run.body.hidden = false;
-  writeAddress(run.request);
+  // A file is local to this tab. An equation link would submit a new search on reload.
+  if (!run.fileName) writeAddress(run.request);
+  else if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   refreshRun(run);
-  if (run.result) showResult(run);
+  if (!run.result) return;
+  try {
+    showResult(run);
+  } catch (error) {
+    if (!run.fileName) throw error;
+    // A malformed method-specific field must not leave another row's data visible.
+    report.hidden = true;
+    run.error = "Unable to display the saved data in " + run.fileName + ".";
+    refreshRun(run);
+  }
 }
 
 function refreshRun(run) {
   run.node.dataset.state = run.state;
   run.status.textContent = stateLabel(run);
+  if (run.state === "completed" && run.result && !run.save) {
+    $("workspace-logo").hidden = true;
+    run.save = action("Download JSON", () => saveResolution(run));
+    run.save.classList.add("export");
+    run.save.setAttribute("aria-describedby", "run-source-" + run.number);
+    run.header.append(run.save);
+  }
+  // Keep the selected resolution's existing download target.
+  if (run === opened && run.save) run.save.id = "export";
   const active = activeStates.has(run.state);
   const wasFocused = document.activeElement?.parentNode === run.controls ? document.activeElement.textContent : null;
   run.controls.replaceChildren();
@@ -1247,7 +1293,7 @@ function refreshRun(run) {
     cancel.disabled = run.state === "cancelling";
     run.controls.append(cancel);
   }
-  if (["resolved", "inconclusive", "zetas_computed"].includes(run.result?.status)) {
+  if (run.request && ["resolved", "inconclusive", "zetas_computed"].includes(run.result?.status)) {
     for (const {key, label} of zetaChoices) {
       const zeta = run.result[key + "_zeta"];
       const legacyMonodromy = key === "monodromy" && zeta?.status === "computed" && !Array.isArray(zeta.nearby_strata);
@@ -1258,7 +1304,7 @@ function refreshRun(run) {
       run.controls.append(button);
     }
   }
-  if (run.result?.can_search && run.request.search !== "exhaustive") {
+  if (run.request && run.result?.can_search && run.request.search !== "exhaustive") {
     // An exhaustive search has no time budget.
     const {seconds, ...request} = run.request;
     run.controls.append(action("Start exhaustive search", () => submitRun({...request, search: "exhaustive"})));
@@ -1298,10 +1344,7 @@ function updateJob(run, job) {
   run.progressData = job.progress;
   run.elapsedMs = job.elapsed_ms;
   run.connectionWarning = "";
-  if (job.result) {
-    run.result = job.result;
-    $("workspace-logo").hidden = true;
-  }
+  if (job.result) run.result = job.result;
   if (job.request) run.request = normalizeRequest(job.request);
   // Avoid replacing a focused cancel control on every poll.
   if (run.state !== previous || run.error || !run.controls.childElementCount || run.message.textContent.startsWith("Reconnecting")) {
@@ -1358,13 +1401,15 @@ async function computeZeta(run, key) {
   const zetas = [key];
   try {
     let fields;
-    try {
-      const job = await requestJSON("/api/searches/" + run.id + "/zetas", "POST", {zetas});
-      fields = job.result;
-    } catch (error) {
-      if (error.status !== 404) throw error;
-      fields = await requestJSON("/api/zetas", "POST", {record: run.result, zetas});
+    if (run.id) {
+      try {
+        const job = await requestJSON("/api/searches/" + run.id + "/zetas", "POST", {zetas});
+        fields = job.result;
+      } catch (error) {
+        if (error.status !== 404) throw error;
+      }
     }
+    if (!fields) fields = await requestJSON("/api/zetas", "POST", {record: run.result, zetas});
     Object.assign(run.result, fields);
     if (opened === run) {
       showZeta(run.result);
@@ -1406,30 +1451,145 @@ async function submitRun(request) {
   }
 }
 
+function revealResults() {
+  const output = $("output");
+  if (matchMedia("(max-width: 820px)").matches || output.getBoundingClientRect().top < 0) {
+    output.scrollIntoView({block: "start"});
+  }
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   submitRun(getRequest());
-  if (matchMedia("(max-width: 820px)").matches && opened) {
-    opened.toggle.focus({preventScroll: true});
-    opened.node.scrollIntoView({block: "start"});
-  }
+  if (!opened || !$("form-error").hidden) return;
+  if (matchMedia("(max-width: 820px)").matches) opened.toggle.focus({preventScroll: true});
+  revealResults();
 });
 
-$("export").addEventListener("click", () => {
-  if (!opened?.result) return;
-  const blob = new Blob([recordJSON(opened.result, 2) + "\n"], {type: "application/json"});
+/* ---------- Resolution files ---------- */
+
+function saveResolution(run) {
+  const blob = new Blob([recordJSON(run.result, 2) + "\n"], {type: "application/json"});
   const address = URL.createObjectURL(blob);
   const link = el("a");
   link.href = address;
-  link.download = "resolution-atlas-" + opened.request.mode + ".json";
+  const suffix = runs.length > 1 ? "-" + run.number : "";
+  link.download = "resolution-atlas-" + run.result.mode + suffix + ".json";
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(address), 1000);
+}
+
+// Check the common presentation fields. Keep the whole record, including
+// method-specific evidence, for native replay and subsequent downloads.
+function readResolution(text) {
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const list = (value, check) => Array.isArray(value) && value.every(check);
+  const optionalList = (value, check) => value === undefined || list(value, check);
+  const string = value => typeof value === "string" && value.trim() !== "";
+  const named = value => object(value) && string(value.id);
+  const data = readRecord(text);
+  let record = data;
+  if (object(data) && !("schema_version" in data)) {
+    if (data.state === "completed") record = data.result;
+    else if (Object.keys(data).length === 1 && data.record) record = data.record;
+  }
+  if (!object(record) || !("schema_version" in record)) {
+    throw new Error("Expected an Atlas resolution record.");
+  }
+  if (record.schema_version !== 1) throw new Error("Unsupported resolution format. Expected schema_version 1.");
+  if (!["embedded", "intrinsic"].includes(record.mode) ||
+      !["resolved", "inconclusive", "zetas_computed", "partial", "unsupported"].includes(record.status)) {
+    throw new Error("Missing or invalid resolution mode or status.");
+  }
+  const {variables, polynomial, generators, prime, origin, scope, charts, steps, dual_complex: dual} = record;
+  if (!list(variables, string) || new Set(variables).size !== variables.length ||
+      (record.base_field !== undefined && !string(record.base_field))) {
+    throw new Error("Invalid coordinates or base field.");
+  }
+  if (generators === undefined) {
+    if (!variables.length || !string(polynomial) || prime !== undefined ||
+        !optionalList(origin, x => x === 0) || (scope !== undefined && scope !== "germ_at_origin")) {
+      throw new Error("Invalid polynomial germ.");
+    }
+  } else {
+    const domain = prime === undefined ? "global_affine" : "at_prime";
+    if (!list(generators, string) || polynomial !== undefined || origin !== undefined ||
+        !optionalList(prime, string) || (scope !== undefined && scope !== domain)) {
+      throw new Error("Invalid ideal presentation.");
+    }
+  }
+  const divisor = row => object(row) && optionalList(row.ideal, string);
+  const chartRow = chart => named(chart) && optionalList(chart.coordinates, string) &&
+    (chart.map === undefined || object(chart.map)) && optionalList(chart.projective_coordinates, string) &&
+    optionalList(chart.exceptional, divisor) && optionalList(chart.ambient_components, divisor);
+  if (!list(charts, chartRow) || !list(steps, object) || !optionalList(record.branches, object)) {
+    throw new Error("Invalid charts, steps or branches.");
+  }
+  const cellRow = cell => object(cell) && list(cell.vertices, string) && optionalList(cell.faces, string) &&
+    (cell.dimension === undefined || Number.isSafeInteger(cell.dimension));
+  if (!object(dual) || !["complete", "partial", "unavailable"].includes(dual.status) ||
+      !list(dual.vertices, named) || !list(dual.cells, cellRow)) {
+    throw new Error("Invalid dual complex.");
+  }
+  for (const key of ["monodromy_zeta", "topological_zeta", "monodromy_check"]) {
+    const field = record[key];
+    if (field !== undefined && (!object(field) || !string(field.status) ||
+        !optionalList(field.nearby_strata, object) || !optionalList(field.poles, object))) {
+      throw new Error("Invalid " + labelFor(key).toLowerCase() + ".");
+    }
+  }
+  return record;
+}
+
+// Only rational polynomial germs can use the workspace's search and zeta
+// endpoints. Never use a job ID or a request supplied by a file.
+function savedRequest(record) {
+  if (record.generators || (record.base_field && record.base_field !== "Q") ||
+      ["prime", "finite_extension"].includes(record.coefficient_field?.kind)) return null;
+  const {polynomial, variables, mode} = record;
+  const zetas = zetaChoices.map(({key}) => key).filter(key => record[key + "_zeta"]);
+  return normalizeRequest({polynomial, variables, mode, zetas, search: "quick"});
+}
+
+const fileInput = $("resolution-files");
+const loadButtons = [$("load-resolutions"), $("import-json")];
+for (const button of loadButtons) button.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", async () => {
+  const files = Array.from(fileInput.files);
+  fileInput.value = "";
+  if (!files.length) return;
+  const errors = $("load-errors");
+  errors.hidden = true;
+  errors.replaceChildren();
+  for (const button of loadButtons) button.disabled = true;
+  const loaded = [];
+  try {
+    // Read one file at a time so only one extra copy of a large atlas is live.
+    for (const file of files) {
+      try {
+        loaded.push({fileName: file.name, result: readResolution(await file.text())});
+      } catch (error) {
+        const reason = error instanceof SyntaxError ? "Invalid JSON." : error.message;
+        errors.append(el("li", "", file.name + " — " + reason));
+      }
+    }
+    // New rows are prepended. Keep the picker's order and leave a batch
+    // collapsed so the reader can see all the filenames at once.
+    for (const entry of loaded.reverse()) makeRun(savedRequest(entry.result), entry);
+    if (loaded.length === 1) openRun(runs[0]);
+    if (loaded.length) runs[0].toggle.focus({preventScroll: true});
+    $("announcements").textContent = "Loaded " + plural(loaded.length, "resolution", "resolutions") + ".";
+  } finally {
+    errors.hidden = !errors.childElementCount;
+    for (const button of loadButtons) button.disabled = false;
+    revealResults();
+  }
 });
 
 function addressedRun(request) {
-  return runs.find(run => sameGerm(run.request, request) && run.request.compute === request.compute
+  return runs.find(run => !run.fileName && sameGerm(run.request, request) && run.request.compute === request.compute
     && run.request.search === request.search && run.request.zetas.join() === request.zetas.join());
 }
 function followAddress(request) {
@@ -1456,11 +1616,11 @@ async function restoreRuns() {
     // A submit can race the initial list request. Rows submitted in this tab stay first.
     for (const job of jobs) {
       if (runs.some(run => run.id === job.id)) continue;
-      updateJob(makeRun(normalizeRequest(job.request), true), job);
+      updateJob(makeRun(normalizeRequest(job.request), {restored: true}), job);
     }
   } catch { /* A local server can still accept a new submission. */ }
   if (opened || location.hash !== originalHash) return;
   if (addressed) followAddress(addressed);
-  else if (runs.length) openRun(runs[0]);
+  else if (runs.length && !runs[0].fileName) openRun(runs[0]);
 }
 restoreRuns();

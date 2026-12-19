@@ -25,8 +25,14 @@ class ExhaustiveBrowserTests(BrowserCase):
                     self.page.locator("#run").click()
                 self.assertEqual(started.value.status, 202)
                 expect(self.page.locator("#result")).to_be_visible(timeout=15000)
-                record = json.loads(self.download("#export"), parse_int=str)
+                downloaded = self.download("#export")
+                record = json.loads(downloaded, parse_int=str)
                 self.assertEqual(record["multiplicity"], "1" + "0" * len(n))
                 self.assertIn("search=exhaustive", self.page.url)
+                self.page.locator("#resolution-files").set_input_files({
+                    "name": "wide.json", "mimeType": "application/json", "buffer": downloaded.encode(),
+                })
+                expect(self.page.locator(".run-file")).to_contain_text("wide.json")
+                self.assertEqual(self.download("#export"), downloaded)
             finally:
                 server.terminate()

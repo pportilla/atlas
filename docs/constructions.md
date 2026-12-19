@@ -443,7 +443,7 @@ From the shell, save the record with `--json` and read it back with the replay c
 ./atlas recompute-dual-complex cusp.json
 ```
 
-In a script, `print_json(record=Z.record)` writes the same record. [Save and replay the cusp](thematic/resolution-records.md#save-and-replay-the-cusp) · [Command line](reference/command-line.md#read-a-saved-record)
+In a script, `print_json(record=Z.record)` writes the resolution under the key `record`. In the browser, **Import resolutions** opens files from either source and **Download JSON** downloads a record ready for the shell. [Save and load resolutions in the browser](thematic/resolution-records.md#save-and-load-resolutions-in-the-browser) · [Command line](reference/command-line.md#read-a-saved-record)
 
 ### Search the Resolution Zoo
 
